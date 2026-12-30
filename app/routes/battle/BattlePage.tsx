@@ -1,5 +1,6 @@
 import { styled } from "@linaria/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { setShotHeights, shotHeights, fightByShotHeights } from "~/host/shotHeights";
 import { useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { SoundToggle } from "~/features/battle/SoundToggle";
@@ -161,6 +162,9 @@ export function BattlePage() {
     const [fields, setFields] = useState<SetupFields>(kept?.fields ?? DEFAULT_FIELDS);
     // A setup changed once the battle is under way, waiting for the next Fight or Reset rather than throwing it away.
     const [pending, setPending] = useState(false);
+    // Before the canvas under it builds its first battle.
+    useLayoutEffect(fightByShotHeights, []);
+
     useEffect(() => {
         keepSetup(storage, slots, fields);
         rememberShipSetups(storage, slots, fields);
@@ -168,6 +172,7 @@ export function BattlePage() {
     const orders = useOrderState(view, () => shown.current);
     const motionRows = useMotionRows(view, () => shown.current);
     const [doctrineOpen, setDoctrineOpen] = useState(false);
+    const [heights, setHeights] = useState(shotHeights);
     const help = useHelp(SIMULATOR_HELP_KEY, { auto: false });
 
     const { refit, redesign } = useRefit(view, () => shown.current);
@@ -349,7 +354,21 @@ export function BattlePage() {
                 <PauseMenu
                     title="Paused"
                     pause={pauseView(() => view)}
-                    actions={[{ id: "menuRestart", label: "Restart", onSelect: () => show(view, scene, scene !== CUSTOM) }]}
+                    actions={[
+                        { id: "menuRestart", label: "Restart", onSelect: () => show(view, scene, scene !== CUSTOM) },
+                        {
+                            id: "shotHeights",
+                            label: heights ? "Fight in layers again" : "Try shots in 3D",
+                            title: heights
+                                ? "Restart with shots in the two layers, as everywhere else"
+                                : "An experiment: restart with shots that are aimed up and down, and hit what they pass through",
+                            onSelect: () => {
+                                setShotHeights(!heights);
+                                setHeights(!heights);
+                                show(view, scene, scene !== CUSTOM);
+                            },
+                        },
+                    ]}
                     settings={view === null ? undefined : <LookFields view={view} />}
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                     notes={NOTES}

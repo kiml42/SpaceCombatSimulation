@@ -11,7 +11,6 @@ import {
     shapeOf,
     type ModuleSpec,
     type ModuleStats,
-    type ShipDesign,
     type ShipView,
     WARHEAD_BACKBLAST_FRAGMENTS,
     WARHEAD_BACKBLAST_SPREAD,
@@ -22,6 +21,7 @@ import {
     warheadSideGrade,
     warheadSpread,
 } from "../sim/index.js";
+import { isFighterModule } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
 import { hullBlockPolygon, hullFrontPolygon, hullMountOutline } from "./hullMountShape.js";
 import { BARE_TEAM, type Palette } from "./teams.js";
@@ -532,9 +532,4 @@ export function padMark(spec: ModuleSpec): { x: number; y: number; width: number
     };
 }
 
-/** Whether module `m` is a fighter's, flying or aboard a carrier. */
-export function isFighterModule(design: ShipDesign, m: number): boolean {
-    if (design.fighter) return true;
-    const fighters = design.fighterPieces;
-    return fighters !== undefined && fighters.includes(design.pieces?.[m] ?? 0);
-}
+export { isFighterModule };

@@ -26,6 +26,7 @@ import {
     math,
     nozzleOffset,
     nozzleReach,
+    HEIGHTS,
     HULL_LAYER,
     landedIndex,
     layerCount,
@@ -6639,9 +6640,17 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             if (fx !== null) {
                 // In the world's frame: the last streak left the context in its own.
                 ctx.setTransform(base);
-                fx.along(ends.x0, ends.y0, ends.x1, ends.y1, fx.layerHeight(snapshot.projectileLayers[i] ?? 0));
+                fx.soften(SHOT_HIDDEN_M);
+                if (HEIGHTS.on) {
+                    // Where it was as it passed each end of its streak.
+                    const z = snapshot.projectileZ[i]!;
+                    const climb = snapshot.projectileVz[i]! / max(vx * vx + vy * vy, 1);
+                    const at = (px: number, py: number): number => z + climb * ((px - x) * vx + (py - y) * vy);
+                    fx.along(ends.x0, ends.y0, ends.x1, ends.y1, at(ends.x0, ends.y0), at(ends.x1, ends.y1));
+                } else fx.along(ends.x0, ends.y0, ends.x1, ends.y1, fx.layerHeight(snapshot.projectileLayers[i] ?? 0));
             }
             drawStreak(ctx, base, image, ends.x0, ends.y0, ends.x1, ends.y1, width, vx, vy);
+            fx?.soften(0);
             fx?.flat();
         }
     }
@@ -6657,7 +6666,7 @@ function beamLights(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: C
     const base = ctx.getTransform();
     const layers = fx === null ? null : beamLayers(snapshot);
     for (let i = 0; i < snapshot.beamCount; i++) {
-        lights.standAt = fx === null ? NaN : fx.layerHeight(layers![i]!);
+        lights.standAt = fx === null ? NaN : beamHeights(snapshot, i, layers)[0];
         if (!nearShown(snapshot.beamStartX[i]!, snapshot.beamStartY[i]!, snapshot.beamEndX[i]!, snapshot.beamEndY[i]!)) continue;
         const halo = BEAM_GLOW_WIDTHS * snapshot.beamWidth[i]!;
         lights.line(
@@ -6677,6 +6686,17 @@ function beamLights(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: C
         );
     }
     lights.standAt = NaN;
+}
+
+/** How far behind what hides it a round or a beam fades out in 3D, metres: enough that one grazing a hull does not flicker. */
+const SHOT_HIDDEN_M = 0.2;
+
+/** How high beam `i` starts and ends, as drawn in 3D. */
+function beamHeights(snapshot: Snapshot, i: number, layers: Uint8Array | null): readonly [number, number] {
+    if (fx === null || layers === null) return [0, 0];
+    if (HEIGHTS.on) return [snapshot.beamStartZ[i]!, snapshot.beamEndZ[i]!];
+    const height = fx.layerHeight(layers[i]!);
+    return [height, height];
 }
 
 /**
@@ -6731,7 +6751,9 @@ function drawBeams(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
         const span = length(dx, dy);
         const flame = snapshot.beamPlasma[i] === 1 && span > 0 ? flameSprite(PULSE, PULSE_CORE) : null;
         const rod = flame === null && width * camera.scale >= MIN_ROD_PX && span > 0 ? sprite("rod", colour) : null;
-        if (fx !== null) fx.along(x0, y0, x0 + dx, y0 + dy, fx.layerHeight(layers![i]!));
+        const [from, to] = beamHeights(snapshot, i, layers);
+        fx?.soften(SHOT_HIDDEN_M);
+        fx?.along(x0, y0, x0 + dx, y0 + dy, from, to);
         if (flame !== null) {
             // Hot gas rather than light: brightest at the prongs, gone at its reach,
             // and cut off where it lands, as a flame is, rather than drawn whole into
@@ -6757,11 +6779,12 @@ function drawBeams(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
             ctx.lineTo(x0 + dx, y0 + dy);
             ctx.stroke();
         }
+        fx?.soften(0);
         fx?.flat();
         // A pulse of hot gas lights what is round it as a flame does, not as an emitter.
         if (flame !== null) continue;
         const halo = BEAM_GLOW_WIDTHS * calibre;
-        if (fx !== null) lights.standAt = fx.layerHeight(layers![i]!);
+        if (fx !== null) lights.standAt = from;
         lights.point(
             base,
             x0,

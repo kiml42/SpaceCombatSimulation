@@ -2229,6 +2229,7 @@ What the plane costs:
   [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329). The other way out, also open, is to make height
   real while ships still move, mostly, in a plane: guns that aim up and down, shots that climb or fall past the plane,
   and fighters that leave it. That would keep turrets on decks, landing pads and strafing, and show why a shot hit or missed.
+  Shots alone can be tried that way in the Simulator, from its menu (`HEIGHTS`, `sim/heights.ts`), to help decide.
 
 A fully 3D sequel is a possible long-term outcome, not a near-term option.
 

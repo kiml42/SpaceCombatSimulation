@@ -1,4 +1,5 @@
 import { Bodies } from "./bodies.js";
+import { HEIGHTS } from "./heights.js";
 import { BOTH_LAYERS, HULL_LAYER, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect, IMPACT_MUZZLE, type Credit, type ImpactLog } from "./damage.js";
 import { Claim, Resource } from "./supply.js";
@@ -151,6 +152,7 @@ export function fire(
             ships.turrets.firingSolution(bodies, ti, ships.solution, lateralOffset);
 
             const scatter = gun.scatter > 0 ? gunScatter(ships, bodyIdx, design.turrets[t]!) : 0;
+            shipAim.aimUp(ships, bodies, i, bodyIdx, t, target, gun.muzzleSpeed);
 
             // A burst already committed is seen through: the emitter is lit and
             // there is nothing to hold. Discipline is about pulling the trigger.
@@ -216,6 +218,11 @@ export function fire(
                         gun.casing,
                         firesShells(fuse) ? 1 - chargeShare(fuse.burstSpeed ?? DEFAULT_BURST_SPEED) : 1,
                     );
+                    if (HEIGHTS.on) {
+                        // As likely to stray up or down as to either side.
+                        const slope = shipAim.SHOT_LINE.slope + strayAngle(world.rng, scatter);
+                        projectiles.climb(round, shipAim.SHOT_LINE.z, slope * gun.muzzleSpeed);
+                    }
                     projectiles.launch[round] = gun.muzzleEnergy / gun.roundMass;
                     projectiles.rail[round] = volley ? 1 : 0;
                     log?.push(ships.solution.x, ships.solution.y, gun.muzzleEnergy, IMPACT_MUZZLE, bodies, bodyIdx, 0, 0, 0, dirX, dirY);
@@ -255,7 +262,7 @@ export function fire(
                 // module takes both, and what is in one layer only takes its half
                 // and lets the other go on past it, as a thick engine's flame does.
                 const layers = shipAim.mountLayers(ships, i, design.turrets[t]!);
-                const split = layers === BOTH_LAYERS;
+                const split = layers === BOTH_LAYERS && !HEIGHTS.on;
                 for (let k = 0; k < (split ? 2 : 1); k++) {
                     const layer = split ? (k === 0 ? HULL_LAYER : WEAPONS_LAYER) : layers;
                     beams.fireFrom(
@@ -274,6 +281,8 @@ export function fire(
                         design.turrets[t]!.module,
                         layer,
                         gun.plasmaReach > 0 ? gun.plasmaReach : MAX_BEAM_LENGTH,
+                        shipAim.SHOT_LINE.z,
+                        shipAim.SHOT_LINE.slope,
                     );
                 }
                 // A lance's jet pushes back for as long as it burns.
@@ -310,6 +319,9 @@ export function fire(
         }
     }
 
+    // Not left for whatever is looked at next.
+    shipAim.SHOT_LINE.z = NaN;
+    shipAim.SHOT_LINE.slope = 0;
     return { projectilesFired, beamsFired };
 }
 

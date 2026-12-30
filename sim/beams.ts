@@ -2,6 +2,7 @@ import type { Bodies } from "./bodies.js";
 import { sqrt } from "./math.js";
 import { RayHit, type SpatialGrid, MAX_CELLS_PER_RAY } from "./spatialGrid.js";
 import { NO_OWNER } from "./projectiles.js";
+import { HEIGHTS, layerHeight } from "./heights.js";
 import { HULL_LAYER, WEAPONS_LAYER, type Hulls } from "./hull.js";
 import { BEAM_ABSORBED_SHARE } from "./damage.js";
 
@@ -204,6 +205,9 @@ export class Beams {
     startY!: Float64Array;
     endX!: Float64Array;
     endY!: Float64Array;
+    /** How high it starts, and how much it climbs a metre: what it meets with `HEIGHTS.on`, and nothing without. */
+    startZ!: Float64Array;
+    slope!: Float64Array;
     width!: Float64Array;
     power!: Float64Array;
     owner!: Int32Array;
@@ -244,6 +248,7 @@ export class Beams {
     private queueParent: Int32Array = new Int32Array(16);
     private queueBody: Int32Array = new Int32Array(16);
     private queueDepth: Int32Array = new Int32Array(16);
+    private queueZ: Float64Array = new Float64Array(16);
     private queued = 0;
 
     constructor(initialCapacity = 1024) {
@@ -265,6 +270,8 @@ export class Beams {
         this.startY = f64(this.startY);
         this.endX = f64(this.endX);
         this.endY = f64(this.endY);
+        this.startZ = f64(this.startZ);
+        this.slope = f64(this.slope);
         this.width = f64(this.width);
         this.power = f64(this.power);
         this.owner = i32(this.owner);
@@ -310,8 +317,10 @@ export class Beams {
         hulls?: Hulls,
         fromModule = -1,
         layers = HULL_LAYER,
+        z = layerHeight(layers),
+        slope = 0,
     ): number {
-        const i = this.allocate(startX, startY, endX, endY, width, power, owner, kind, fromModule, layers);
+        const i = this.allocate(startX, startY, endX, endY, width, power, owner, kind, fromModule, layers, z, slope);
         this.detectHits(i, bodies, grid, hits, hulls, -1, 0);
         // What it threw off, and what that threw off, each a beam of its own.
         for (let q = 0; q < this.queued; q++) {
@@ -329,6 +338,8 @@ export class Beams {
                 this.kind[parent]!,
                 -1,
                 this.layers[parent]!,
+                this.queueZ[q]!,
+                this.slope[parent]!,
             );
             this.bounces[child] = this.queueDepth[q]!;
             this.detectHits(child, bodies, grid, hits, hulls, this.queueBody[q]!, this.queueDepth[q]!);
@@ -348,6 +359,8 @@ export class Beams {
         kind: number,
         fromModule: number,
         layers: number,
+        z: number,
+        slope: number,
     ): number {
         let i: number;
         const reused = this.free.pop();
@@ -362,6 +375,8 @@ export class Beams {
         this.startY[i] = startY;
         this.endX[i] = endX;
         this.endY[i] = endY;
+        this.startZ[i] = HEIGHTS.on ? z : 0;
+        this.slope[i] = HEIGHTS.on ? slope : 0;
         this.width[i] = width;
         this.power[i] = power;
         this.owner[i] = owner;
@@ -376,7 +391,17 @@ export class Beams {
         return i;
     }
 
-    private queue(x: number, y: number, dx: number, dy: number, power: number, parent: number, body: number, depth: number): void {
+    private queue(
+        x: number,
+        y: number,
+        z: number,
+        dx: number,
+        dy: number,
+        power: number,
+        parent: number,
+        body: number,
+        depth: number,
+    ): void {
         if (this.queued >= this.queueX.length) {
             const size = this.queueX.length * 2;
             const f64 = (old: Float64Array): Float64Array => {
@@ -397,10 +422,12 @@ export class Beams {
             this.queueParent = i32(this.queueParent);
             this.queueBody = i32(this.queueBody);
             this.queueDepth = i32(this.queueDepth);
+            this.queueZ = f64(this.queueZ);
         }
         const q = this.queued++;
         this.queueX[q] = x;
         this.queueY[q] = y;
+        this.queueZ[q] = z;
         this.queueDx[q] = dx;
         this.queueDy[q] = dy;
         this.queuePower[q] = power;
@@ -453,6 +480,13 @@ export class Beams {
         this.highWater = 0;
     }
 
+    /** How high beam `i` is at a point along it. */
+    private heightAt(i: number, x: number, y: number): number {
+        const dx = x - this.startX[i]!;
+        const dy = y - this.startY[i]!;
+        return this.startZ[i]! + this.slope[i]! * sqrt(dx * dx + dy * dy);
+    }
+
     /**
      * Detect hits.
      */
@@ -493,7 +527,7 @@ export class Beams {
         let stopX = endX;
         let stopY = endY;
         while (share > MIN_BEAM_SHARE) {
-            hulls?.castFrom(this.layers[i]!, owner, from);
+            hulls?.castFrom(this.layers[i]!, owner, from, this.heightAt(i, x0, y0), this.slope[i]!);
             if (!grid.raycast(bodies, x0, y0, endX, endY, hit, ignore, hulls, passed)) {
                 hulls?.reset();
                 break;
@@ -541,7 +575,17 @@ export class Beams {
                 const along = ux * nx + uy * ny;
                 const power = this.power[i]! * share * (1 - clear) * reflectance(-along);
                 if (along < 0 && power >= MIN_REFLECTED_POWER) {
-                    this.queue(hit.x, hit.y, ux - 2 * along * nx, uy - 2 * along * ny, power, i, bi, depth + 1);
+                    this.queue(
+                        hit.x,
+                        hit.y,
+                        this.heightAt(i, hit.x, hit.y),
+                        ux - 2 * along * nx,
+                        uy - 2 * along * ny,
+                        power,
+                        i,
+                        bi,
+                        depth + 1,
+                    );
                 }
             }
             stopX = hit.x;
@@ -621,6 +665,8 @@ export class Beams {
         layers = HULL_LAYER,
         /** How far it reaches, for a plasma pulse; a beam goes on out to `MAX_BEAM_LENGTH`. */
         reach = MAX_BEAM_LENGTH,
+        z = layerHeight(layers),
+        slope = 0,
     ): number {
         return this.shootRaw(
             muzzleX,
@@ -637,6 +683,8 @@ export class Beams {
             hulls,
             fromModule,
             layers,
+            z,
+            slope,
         );
     }
 }

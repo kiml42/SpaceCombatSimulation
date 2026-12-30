@@ -1,9 +1,10 @@
 import type { Bodies } from "./bodies.js";
 import type { PushField, WellSpec } from "./gravity.js";
 import { wellPull } from "./gravity.js";
-import { cos, sin, sqrt, TAU } from "./math.js";
+import { cos, max, sin, sqrt, TAU } from "./math.js";
 import type { Rng } from "./rng.js";
 import { RayHit, type SpatialGrid } from "./spatialGrid.js";
+import { HEIGHTS, layerHeight } from "./heights.js";
 import { BOTH_LAYERS, HULL_LAYER, WEAPONS_LAYER, type Hulls } from "./hull.js";
 
 /**
@@ -252,6 +253,10 @@ export class Projectiles {
     startY!: Float64Array;
     vx!: Float64Array;
     vy!: Float64Array;
+    /** How high it is, how fast it climbs, and where it started: what it meets with `HEIGHTS.on`, and nothing without. */
+    z!: Float64Array;
+    vz!: Float64Array;
+    startZ!: Float64Array;
     width!: Float64Array;
     ttl!: Float64Array;
     /** The `ttl` it started with, for drawing; nothing in the simulation reads it. */
@@ -324,6 +329,9 @@ export class Projectiles {
     lineY!: Float64Array;
     lineUx!: Float64Array;
     lineUy!: Float64Array;
+    /** How high that line starts, and how much it climbs a metre. */
+    lineZ!: Float64Array;
+    lineSlope!: Float64Array;
     /** How far along that line it has got, metres. */
     along!: Float64Array;
     /** The next crossing on the line it has yet to strike, or -1 to find it. */
@@ -366,6 +374,9 @@ export class Projectiles {
         this.startY = f64(this.startY);
         this.vx = f64(this.vx);
         this.vy = f64(this.vy);
+        this.z = f64(this.z);
+        this.vz = f64(this.vz);
+        this.startZ = f64(this.startZ);
         this.width = f64(this.width);
         this.ttl = f64(this.ttl);
         this.life = f64(this.life);
@@ -414,6 +425,8 @@ export class Projectiles {
         this.lineY = f64(this.lineY);
         this.lineUx = f64(this.lineUx);
         this.lineUy = f64(this.lineUy);
+        this.lineZ = f64(this.lineZ);
+        this.lineSlope = f64(this.lineSlope);
         this.along = f64(this.along);
         this.crossing = i32(this.crossing);
 
@@ -462,6 +475,8 @@ export class Projectiles {
         this.startY[i] = y;
         this.vx[i] = vx;
         this.vy[i] = vy;
+        this.vz[i] = 0;
+        this.z[i] = this.startZ[i] = HEIGHTS.on ? layerHeight(layers) : 0;
         this.width[i] = width;
         this.ttl[i] = ttl;
         this.life[i] = ttl;
@@ -558,9 +573,9 @@ export class Projectiles {
 
     /**
      * Take a pending round into the hull it hit, to be walked through it along
-     * `(ux, uy)` from `(x, y)`, both in that hull's frame.
+     * `(ux, uy)` from `(x, y)`, both in that hull's frame, climbing `slope` a metre.
      */
-    enter(i: number, body: number, x: number, y: number, ux: number, uy: number): void {
+    enter(i: number, body: number, x: number, y: number, ux: number, uy: number, slope = 0): void {
         if (i < 0 || i >= this.highWater || this.alive[i] === 0) return;
         this.resume(i);
         if (this.inside[i] === NOT_INSIDE) this.insideCount++;
@@ -569,8 +584,16 @@ export class Projectiles {
         this.lineY[i] = y;
         this.lineUx[i] = ux;
         this.lineUy[i] = uy;
+        this.lineZ[i] = this.z[i]!;
+        this.lineSlope[i] = slope;
         this.along[i] = 0;
         this.crossing[i] = -1;
+    }
+
+    /** Send round `i` off from `z` high, climbing at `vz` m/s. */
+    climb(i: number, z: number, vz: number): void {
+        this.z[i] = this.startZ[i] = z;
+        this.vz[i] = vz;
     }
 
     /** Return a round that has come out of a hull to open flight. */
@@ -647,7 +670,7 @@ export class Projectiles {
             const dy = (this.vy[i] - this.carryY[i]) * dt;
             this.carryX[i] = 0;
             this.carryY[i] = 0;
-            if (this.cast(i, dx, dy, 0, 1, bodies, grid, hits, hulls, this.cleared[i]!)) continue;
+            if (this.cast(i, dx, dy, 0, 1, bodies, grid, hits, hulls, this.cleared[i]!, dt)) continue;
             this.ttl[i] -= dt;
             if (this.ttl[i] <= 0) {
                 this.expiredPx += this.mass[i] * this.vx[i];
@@ -686,6 +709,8 @@ export class Projectiles {
     spentStartY: number[] = [];
     spentVx: number[] = [];
     spentVy: number[] = [];
+    spentZ: number[] = [];
+    spentVz: number[] = [];
     spentWidth: number[] = [];
     spentOwner: number[] = [];
     spentKind: number[] = [];
@@ -706,6 +731,8 @@ export class Projectiles {
         this.spentStartY[k] = this.startY[i]!;
         this.spentVx[k] = this.vx[i]!;
         this.spentVy[k] = this.vy[i]!;
+        this.spentZ[k] = this.z[i]!;
+        this.spentVz[k] = this.vz[i]!;
         this.spentWidth[k] = this.width[i]!;
         this.spentOwner[k] = this.owner[i]!;
         this.spentKind[k] = this.kind[i]!;
@@ -726,8 +753,9 @@ export class Projectiles {
     burstCharge: number[] = [];
     burstCount = 0;
 
-    /** Mark round `i` a fragment thrown at `speed` from a round that left its gun with `launch` J/kg. */
-    asFragment(i: number, launch: number, rail: number, speed: number): void {
+    /** Mark round `i` a fragment thrown at `speed` from a round that left its gun with `launch` J/kg, at `z` high and climbing at `vz`. */
+    asFragment(i: number, launch: number, rail: number, speed: number, z = this.z[i]!, vz = this.vz[i]!): void {
+        this.climb(i, z, vz);
         this.fragment[i] = 1;
         this.launch[i] = launch;
         this.rail[i] = rail;
@@ -742,7 +770,7 @@ export class Projectiles {
      * spread evenly over a disc, and its twin with the opposite kick, so the
      * casing carries on with its own momentum; an odd one out takes none. The
      * charge is gone to gas. Each fragment lands in one layer (`fragmentLayer`),
-     * and does not burst again.
+     * and does not burst again. With `HEIGHTS.on` they are thrown over a ball instead.
      */
     private burst(i: number, rng: Rng): void {
         const n = this.fragments[i]!;
@@ -769,13 +797,23 @@ export class Projectiles {
         const spread = this.spread[i]!;
         const home = this.layers[i]!;
         const lone = n === 1;
+        const z = this.z[i]!;
+        const vz = this.vz[i]!;
         const launch = this.launch[i]!;
         const rail = this.rail[i]!;
         this.spend(i);
         this.kill(i);
         for (let k = 0; k + 1 < n; k += 2) {
             const angle = rng.nextFloat() * TAU;
-            const speed = spread * sqrt(rng.nextFloat());
+            let speed = spread * sqrt(rng.nextFloat());
+            let kz = 0;
+            if (HEIGHTS.on) {
+                // Evenly over a ball: the furthest of three evenly spread is as far out as one in it.
+                const out = spread * max(rng.nextFloat(), max(rng.nextFloat(), rng.nextFloat()));
+                const up = rng.nextRange(-1, 1);
+                speed = out * sqrt(1 - up * up);
+                kz = out * up;
+            }
             const kx = cos(angle) * speed;
             const ky = sin(angle) * speed;
             this.asFragment(
@@ -792,11 +830,13 @@ export class Projectiles {
                     owner,
                     kind,
                     from,
-                    fragmentLayer(home, rng, lone),
+                    HEIGHTS.on ? home : fragmentLayer(home, rng, lone),
                 ),
                 launch,
                 rail,
                 spread,
+                z,
+                vz + kz,
             );
             this.asFragment(
                 this.spawnRaw(
@@ -812,11 +852,13 @@ export class Projectiles {
                     owner,
                     kind,
                     from,
-                    fragmentLayer(home, rng, lone),
+                    HEIGHTS.on ? home : fragmentLayer(home, rng, lone),
                 ),
                 launch,
                 rail,
                 spread,
+                z,
+                vz - kz,
             );
         }
         if (n % 2 === 1) {
@@ -834,11 +876,13 @@ export class Projectiles {
                     owner,
                     kind,
                     from,
-                    fragmentLayer(home, rng, lone),
+                    HEIGHTS.on ? home : fragmentLayer(home, rng, lone),
                 ),
                 launch,
                 rail,
                 spread,
+                z,
+                vz,
             );
         }
     }
@@ -854,7 +898,7 @@ export class Projectiles {
      */
     flyOn(i: number, left: number, t: number, dt: number, bodies: Bodies, grid: SpatialGrid, hits: ProjectileHits, hulls?: Hulls): boolean {
         const time = (1 - t) * dt;
-        return this.cast(i, this.vx[i]! * time, this.vy[i]! * time, t, 1 - t, bodies, grid, hits, hulls, left);
+        return this.cast(i, this.vx[i]! * time, this.vy[i]! * time, t, 1 - t, bodies, grid, hits, hulls, left, time);
     }
 
     /**
@@ -873,6 +917,8 @@ export class Projectiles {
         hits: ProjectileHits,
         hulls?: Hulls,
         skip = NOT_INSIDE,
+        /** How long the segment takes to fly, seconds. */
+        climbing = 0,
     ): boolean {
         const hit = this.hit;
         const x0 = this.x[i]!;
@@ -881,12 +927,15 @@ export class Projectiles {
         // own ship; one that does not passes through all of it.
         const from = this.fromModule[i]!;
         const owner = this.owner[i]!;
-        hulls?.castFrom(this.layers[i]!, owner, from);
+        const run = HEIGHTS.on ? sqrt(dx * dx + dy * dy) : 0;
+        const slope = run > 0 ? (this.vz[i]! * climbing) / run : 0;
+        hulls?.castFrom(this.layers[i]!, owner, from, this.z[i]!, slope);
         const found = grid.raycast(bodies, x0, y0, x0 + dx, y0 + dy, hit, from >= 0 ? -1 : owner, hulls, skip);
         if (!found) {
             hulls?.reset();
             this.x[i] = x0 + dx;
             this.y[i] = y0 + dy;
+            this.z[i]! += this.vz[i]! * climbing;
             if (this.tracing) this.trace(x0, y0, x0 + dx, y0 + dy);
             return false;
         }
@@ -921,6 +970,7 @@ export class Projectiles {
         // deliberately left alive: see the note at the top of this file.
         this.x[i] = hit.x;
         this.y[i] = hit.y;
+        this.z[i]! += this.vz[i]! * climbing * hit.t;
         if (this.tracing) this.trace(x0, y0, hit.x, hit.y);
         this.pending[i] = 1;
         this.pendingCount++;

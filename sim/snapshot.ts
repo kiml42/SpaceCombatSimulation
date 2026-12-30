@@ -16,7 +16,7 @@ import type { TakenApart } from "./shipRebuild.js";
 import type { ShipModuleKind } from "./modules.js";
 import type { Turrets } from "./turrets.js";
 import type { World } from "./world.js";
-import { cos, sin } from "./math.js";
+import { cos, length, sin } from "./math.js";
 import * as shipRoute from "./shipRoute.js";
 import { fittingOf } from "./rebuild.js";
 import { warheadCone, type FragmentCone } from "./warheads.js";
@@ -495,6 +495,9 @@ export class Snapshot {
     projectileStartY = new Float64Array(0);
     projectileVx = new Float64Array(0);
     projectileVy = new Float64Array(0);
+    /** How high each is and how fast it climbs, where shots are at heights of their own (`HEIGHTS`). */
+    projectileZ = new Float64Array(0);
+    projectileVz = new Float64Array(0);
     projectileWidth = new Float64Array(0);
     /** 1 for a round passing through a hull, 0 for one in open flight. */
     projectileInside = new Uint8Array(0);
@@ -523,6 +526,9 @@ export class Snapshot {
     beamStartY = new Float64Array(0);
     beamEndX = new Float64Array(0);
     beamEndY = new Float64Array(0);
+    /** How high each starts and ends, as `projectileZ`. */
+    beamStartZ = new Float64Array(0);
+    beamEndZ = new Float64Array(0);
     beamWidth = new Float64Array(0);
     beamPower = new Float64Array(0);
     /** The side whose ship fired it, or -1 where that ship is gone. */
@@ -627,6 +633,8 @@ function growProjectiles(snapshot: Snapshot, needed: number): void {
     snapshot.projectileStartY = new Float64Array(size);
     snapshot.projectileVx = new Float64Array(size);
     snapshot.projectileVy = new Float64Array(size);
+    snapshot.projectileZ = new Float64Array(size);
+    snapshot.projectileVz = new Float64Array(size);
     snapshot.projectileWidth = new Float64Array(size);
     snapshot.projectileInside = new Uint8Array(size);
     snapshot.projectileTeam = new Int16Array(size);
@@ -645,6 +653,8 @@ function growBeams(snapshot: Snapshot, needed: number): void {
     snapshot.beamStartY = new Float64Array(size);
     snapshot.beamEndX = new Float64Array(size);
     snapshot.beamEndY = new Float64Array(size);
+    snapshot.beamStartZ = new Float64Array(size);
+    snapshot.beamEndZ = new Float64Array(size);
     snapshot.beamWidth = new Float64Array(size);
     snapshot.beamPower = new Float64Array(size);
     snapshot.beamTeam = new Int16Array(size);
@@ -1201,6 +1211,8 @@ export function capture(
         out.projectileStartY[p] = projectiles.startY[i]!;
         out.projectileVx[p] = projectiles.vx[i]!;
         out.projectileVy[p] = projectiles.vy[i]!;
+        out.projectileZ[p] = projectiles.z[i]!;
+        out.projectileVz[p] = projectiles.vz[i]!;
         out.projectileWidth[p] = projectiles.width[i]!;
         out.projectileInside[p] = projectiles.inside[i] === NOT_INSIDE ? 0 : 1;
         out.projectileTeam[p] = bodyTeam[projectiles.owner[i]!] ?? -1;
@@ -1220,6 +1232,8 @@ export function capture(
         out.projectileStartY[p] = projectiles.spentStartY[k]!;
         out.projectileVx[p] = projectiles.spentVx[k]!;
         out.projectileVy[p] = projectiles.spentVy[k]!;
+        out.projectileZ[p] = projectiles.spentZ[k]!;
+        out.projectileVz[p] = projectiles.spentVz[k]!;
         out.projectileWidth[p] = projectiles.spentWidth[k]!;
         out.projectileInside[p] = 0;
         out.projectileTeam[p] = bodyTeam[projectiles.spentOwner[k]!] ?? -1;
@@ -1240,6 +1254,8 @@ export function capture(
         out.beamStartY[b] = beams.startY[i]!;
         out.beamEndX[b] = beams.endX[i]!;
         out.beamEndY[b] = beams.endY[i]!;
+        out.beamStartZ[b] = beams.startZ[i]!;
+        out.beamEndZ[b] = beams.startZ[i]! + beams.slope[i]! * length(beams.endX[i]! - beams.startX[i]!, beams.endY[i]! - beams.startY[i]!);
         out.beamWidth[b] = beams.width[i]!;
         out.beamPower[b] = beams.power[i]!;
         out.beamTeam[b] = bodyTeam[beams.owner[i]!] ?? -1;
