@@ -1,5 +1,6 @@
 import { blockCentre, bodySpec, math, moduleCentre, shapeOf, type ModuleSpec, type ShipDesign } from "../sim/index.js";
 import { describeStep, snapStep, type Camera } from "../render/camera.js";
+import { drawSilhouette } from "../render/canvas2d.js";
 import { curveAt, efficiencyAtShare, efficiencyIsp, inUnits, pointedThrust, type Envelopes } from "./stats.js";
 import type { AssemblyOutline } from "./document.js";
 import { turnArrowArc, type Handle } from "./handles.js";
@@ -150,7 +151,8 @@ const ATTACK_POINTED = "#f0f4f8";
 const ROSETTE_GAP_PX = 16;
 /** The share of a rosette's radius the ship is drawn across. */
 const SILHOUETTE_SHARE = 0.35;
-const SILHOUETTE = "rgba(160, 176, 196, 0.55)";
+const SILHOUETTE = "#a0b0c4";
+const SILHOUETTE_ALPHA = 0.55;
 /** The narrowest a sector is drawn, radians, so a gun that does not train still shows. */
 const ATTACK_MIN_WEDGE = 0.06;
 
@@ -498,24 +500,10 @@ function clock(seconds: number): string {
 }
 
 /** The ship from above in a rosette, about its centre of mass, which the rosette's bearings are measured from. */
-function silhouette(ctx: CanvasRenderingContext2D, view: OverlayView, design: ShipDesign, cx: number, cy: number, radius: number): void {
-    const scale = (radius * SILHOUETTE_SHARE) / Math.max(design.radius, 1e-6);
+function silhouette(ctx: CanvasRenderingContext2D, design: ShipDesign, cx: number, cy: number, radius: number): void {
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(scale, -scale);
-    ctx.translate(-design.centreOfMassX, -design.centreOfMassY);
-    ctx.fillStyle = SILHOUETTE;
-    for (const placed of view.modules) {
-        const spec = bodySpec(placed);
-        if (!(spec.length > 0) || !(spec.width > 0)) continue;
-        const mid = moduleCentre(spec);
-        ctx.save();
-        ctx.translate(mid.x, mid.y);
-        ctx.rotate(spec.angle ?? 0);
-        outline(ctx, spec);
-        ctx.fill();
-        ctx.restore();
-    }
+    ctx.globalAlpha = SILHOUETTE_ALPHA;
+    drawSilhouette(ctx, design, cx, cy, 2 * radius * SILHOUETTE_SHARE, SILHOUETTE);
     ctx.restore();
 }
 
@@ -572,7 +560,7 @@ function drawAttack(
         ctx.stroke();
     }
 
-    silhouette(ctx, view, design, cx, cy, radius);
+    silhouette(ctx, design, cx, cy, radius);
     crosshair(ctx, cx, cy, 2.5, 1);
 
     const bearing = view.attackBearing ?? null;
@@ -1187,7 +1175,7 @@ function drawEnvelope(
         ctx.stroke();
     }
 
-    if (view.design !== null) silhouette(ctx, view, view.design, cx, cy, radius);
+    if (view.design !== null) silhouette(ctx, view.design, cx, cy, radius);
 
     /** Trace one curve, scaled against `scale` so the gap is to scale, or against `against`. */
     const trace = (values: Float64Array, against = scale): void => {

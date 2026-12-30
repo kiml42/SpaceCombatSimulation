@@ -67,7 +67,7 @@ import {
     PROBE_RADIUS,
 } from "../sim/index.js";
 import { BACKGROUND, BEYOND, bubbleOf, bubbleSegments, GRID, Segments, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
-import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
+import { barrelLines, drawBarrels, MIN_BARREL_PX } from "./barrels.js";
 import { capEdge, hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
 import { DEFAULT_LIGHT, fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
@@ -127,7 +127,7 @@ import {
     type ViewPoint,
 } from "./inset.js";
 import {
-    bowOf,
+    hullReach,
     stripsFor,
     type StripZoom,
     stripTileAt,
@@ -4791,28 +4791,33 @@ const LOST_PICTURE_ALPHA = 0.35;
 /** A ship alone, as it was built, to draw a lost one's tile from. */
 const lostAlone = new Snapshot();
 
+/** A ship of `design` as built and in no battle, to draw a picture of. */
+function loneView(design: ShipDesign, team: number, angle: number): ShipView {
+    return {
+        currentStructure: design,
+        body: -1,
+        team,
+        serial: 0,
+        x: 0,
+        y: 0,
+        angle,
+        vx: 0,
+        vy: 0,
+        turretBearings: [],
+        turretReady: [],
+        throttles: design.engines.map(() => 0),
+        landed: [],
+        integrity: design.modules.map(() => 1),
+    } as unknown as ShipView;
+}
+
 /** A ship out of the fight: what it was built as, faded, with when it went. */
 function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: number, ratio: number): void {
     ctx.fillStyle = "#000000";
     ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
     if (tile.built !== undefined) {
         const design = tile.built;
-        const view = {
-            currentStructure: design,
-            body: -1,
-            team: tile.team,
-            serial: 0,
-            x: 0,
-            y: 0,
-            angle: tile.heading ?? 0,
-            vx: 0,
-            vy: 0,
-            turretBearings: [],
-            turretReady: [],
-            throttles: design.engines.map(() => 0),
-            landed: [],
-            integrity: design.modules.map(() => 1),
-        } as unknown as ShipView;
+        const view = loneView(design, tile.team, tile.heading ?? 0);
         lostAlone.ships[0] = view;
         lostAlone.shipCount = 1;
         const camera: Camera = {
@@ -4891,8 +4896,10 @@ function drawCompared(ctx: CanvasRenderingContext2D, tile: StripTile, ship: Ship
     const { radius } = ship.currentStructure;
     const across = Math.max(COMPARED_LEAST_PX * ratio, 2 * radius * tile.camera.scale);
     const inCorner = radius <= shown * COMPARED_SOLID_TIMES;
-    const isBow = !inCorner && across > tile.size;
-    const picture = silhouetteOf(ship, across, inCorner ? 0 : ratio, isBow ? Math.round(tile.size) : null);
+    // Its barrels may run off the edge.
+    const isBow = !inCorner && 2 * hullReach(ship.currentStructure).reach * tile.camera.scale > tile.size;
+    const colour = markerOf(shipColours(ship.team)).trim;
+    const picture = silhouetteOf(ship, across, colour, inCorner ? 0 : ratio, isBow ? Math.round(tile.size) : null);
     if (picture === null) return;
     ctx.save();
     ctx.beginPath();
@@ -4915,43 +4922,57 @@ const SILHOUETTE_COATS = 5;
 const silhouettes = new WeakMap<ShipDesign, Map<string, HTMLCanvasElement | OffscreenCanvas | null>>();
 
 /**
- * A ship facing right in its side's colour, `across` pixels: filled in, or
- * outlined, `outline` pixels thick. Where `bowIn` is given, only its bow, as
+ * A ship facing right in `colour`, `across` pixels, its barrels at rest: filled
+ * in, or outlined, `outline` pixels thick. Where `bowIn` is given, only its bow, as
  * comes into a tile of that many pixels, lightly filled too.
  */
-function silhouetteOf(ship: ShipView, across: number, outline: number, bowIn: number | null): HTMLCanvasElement | OffscreenCanvas | null {
+function silhouetteOf(
+    ship: ShipView,
+    across: number,
+    colour: string,
+    outline: number,
+    bowIn: number | null,
+): HTMLCanvasElement | OffscreenCanvas | null {
     const size = Math.round(across);
     const design = ship.currentStructure;
     let kept = silhouettes.get(design);
     if (kept === undefined) silhouettes.set(design, (kept = new Map()));
     // Only its shape shows, which damage leaves alone until a module goes.
     const gone = design.modules.flatMap((_, i) => (ship.drawn?.[i] === false ? [i] : [])).join(",");
-    const key = `${size} ${outline} ${bowIn} ${paletteKey(ship.team)} ${gone}`;
+    const key = `${size} ${outline} ${bowIn} ${colour} ${gone}`;
     let made = kept.get(key);
     if (made !== undefined) return made;
     if (kept.size >= PICTURES_KEPT) kept.clear();
-    made = makeSilhouette(ship, size, outline, bowIn);
+    made = makeSilhouette(ship, size, colour, outline, bowIn);
     kept.set(key, made);
     return made;
 }
 
-function makeSilhouette(ship: ShipView, size: number, outline: number, bowIn: number | null): HTMLCanvasElement | OffscreenCanvas | null {
+function makeSilhouette(
+    ship: ShipView,
+    size: number,
+    colour: string,
+    outline: number,
+    bowIn: number | null,
+): HTMLCanvasElement | OffscreenCanvas | null {
     const scale = size / (2 * ship.currentStructure.radius);
     const side = bowIn ?? size + 2 * PICTURE_MARGIN_PX;
-    const bow = bowOf(ship.currentStructure);
-    const [x, y] = bowIn === null ? [side / 2, side / 2] : [side * COMPARED_BOW_AT - bow.x * scale, side / 2 + bow.y * scale];
+    const { bowX, bowY } = hullReach(ship.currentStructure);
+    const [x, y] = bowIn === null ? [side / 2, side / 2] : [side * COMPARED_BOW_AT - bowX * scale, side / 2 + bowY * scale];
     const hull = hullPicture(ship, false, false, scale, side, x, y);
     // A fighter's hull is in a pass of its own.
     const fighters = hullPicture(ship, true, false, scale, side, x, y);
     const edge = blankPicture(side);
     if (hull === null || fighters === null || edge === null) return null;
     const ctx = hull.getContext("2d") as CanvasRenderingContext2D;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
+    ctx.strokeStyle = colour;
+    drawBarrels(ctx, ship.currentStructure, scale, (module) => ship.drawn?.[module] !== false);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(fighters, 0, 0);
     for (let k = 0; k < SILHOUETTE_COATS; k++) ctx.drawImage(hull, 0, 0);
     ctx.globalCompositeOperation = "source-in";
-    ctx.fillStyle = markerOf(shipColours(ship.team)).trim;
+    ctx.fillStyle = colour;
     ctx.fillRect(0, 0, side, side);
     if (outline === 0) return hull;
     const line = edge.getContext("2d") as CanvasRenderingContext2D;
@@ -4964,6 +4985,23 @@ function makeSilhouette(ship: ShipView, size: number, outline: number, bowIn: nu
         line.drawImage(hull, 0, 0);
     }
     return edge;
+}
+
+/** A design's silhouette in `colour`, bow to the right and `across` units of the canvas wide, about its centre of mass at (`x`, `y`). */
+export function drawSilhouette(
+    ctx: CanvasRenderingContext2D,
+    design: ShipDesign,
+    x: number,
+    y: number,
+    across: number,
+    colour: string,
+): void {
+    // As sharp as the canvas is.
+    const ratio = Math.hypot(ctx.getTransform().a, ctx.getTransform().b);
+    const picture = silhouetteOf(loneView(design, 0, 0), across * ratio, colour, 0, null);
+    if (picture === null) return;
+    const side = picture.width / ratio;
+    ctx.drawImage(picture, x - side / 2, y - side / 2, side, side);
 }
 
 /** Draw the strips: each tile its ship live, framed in its side's colours, the picked one brightest, and what it is mining as income. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-    bowOf,
+    hullReach,
     FILL,
     MOST_TILES,
     outFor,
@@ -419,7 +419,10 @@ describe("the bow of a ship too large for a tile", () => {
         angle,
         spec: { kind: "structure", length, width },
     });
-    const bow = (...modules: object[]): { x: number; y: number } => bowOf({ radius: 10, modules } as unknown as ShipDesign);
+    const bow = (...modules: object[]): { x: number; y: number } => {
+        const { bowX: x, bowY: y } = hullReach({ radius: 10, modules } as unknown as ShipDesign);
+        return { x, y };
+    };
 
     it("is the middle of whatever is foremost", () => {
         expect(bow(box(0, 0, 4, 4), box(5, 3, 2, 1))).toEqual({ x: 6, y: 3 });
@@ -429,8 +432,9 @@ describe("the bow of a ship too large for a tile", () => {
 
     it("is where the hull is drawn to: a wedge's point, not its box's end, and not a gun's barrels", () => {
         const destroyer = compileBlueprint(STAR_DESTROYER);
-        expect(bowOf(destroyer).x / destroyer.radius).toBeCloseTo(1, 3);
+        expect(hullReach(destroyer).bowX / destroyer.radius).toBeCloseTo(1, 3);
         const gunship = compileBlueprint(GUNSHIP);
-        expect(bowOf(gunship).x).toBeLessThan(0.9 * gunship.radius);
+        expect(hullReach(gunship).bowX).toBeLessThan(0.9 * gunship.radius);
+        expect(hullReach(gunship).reach).toBeLessThan(0.9 * gunship.radius);
     });
 });
