@@ -424,6 +424,37 @@ describe("the skirmish in a browser", () => {
         expect(problems).toEqual([]);
     });
 
+    it("lists being over budget with the ship editor's problems", async () => {
+        // The Gunship against the Bare core's budget.
+        const route = designRoute({
+            fleet: shipFleet(GUNSHIP),
+            design: GUNSHIP.name,
+            skirmish: { ...newSkirmish(shipFleet(BARE_CORE), shipFleet(BARE_CORE), 3), player: shipFleet(GUNSHIP) },
+        });
+        // A fresh load: only the hash would change from the test before, which keeps its ship.
+        await page.goto("about:blank");
+        await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${route}`);
+        await page.waitForFunction(() => /Over budget/.test(document.getElementById("problems")?.textContent ?? ""));
+        expect(await page.textContent("#problems")).not.toMatch(/No problems stop it launching/);
+        expect(problems).toEqual([]);
+    });
+
+    it("opens a sound design of a fleet with a broken one in a skirmish without throwing", async () => {
+        const broken: Blueprint = { ...GUNSHIP, name: "Broken", modules: [...GUNSHIP.modules, { ...GUNSHIP.modules[0]! }] };
+        const fleet = { ...shipFleet(CORVETTE), designs: { Corvette: CORVETTE, Broken: broken } };
+        fleet.ships = [...fleet.ships, { design: "Broken", x: 300, y: 0 }];
+        const route = designRoute({
+            fleet,
+            design: "Corvette",
+            skirmish: { ...newSkirmish(shipFleet(GUNSHIP), shipFleet(GUNSHIP), 3), player: fleet },
+        });
+        await page.goto("about:blank");
+        await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${route}`);
+        await page.waitForSelector("#backToFleet");
+        expect(await page.isVisible("#problems")).toBe(true);
+        expect(problems).toEqual([]);
+    });
+
     it("edits a fleet of one design straight from the skirmish, and comes back to it", async () => {
         const mixed = { ...shipFleet(GUNSHIP), designs: { Gunship: GUNSHIP, Corvette: CORVETTE } };
         mixed.ships = [...mixed.ships, { design: "Corvette", x: 300, y: 0 }];
@@ -672,6 +703,9 @@ describe("the skirmish in a browser", () => {
         // Only the player's side is stamped.
         expect(await first.locator(".stamp").allTextContents()).toEqual(["DEFEAT"]);
         expect(await page.locator("#timeline canvas").count()).toBeGreaterThan(0);
+        // Saving a fleet from it says, beside the button, the name it was saved under.
+        await first.locator(".row-buttons button", { hasText: "Save" }).first().click();
+        expect(await first.locator(".row-buttons .saved").first().textContent()).toMatch(/^Saved to your fleets as \S/);
         await first.locator(".match-head button").click();
         expect(await page.isVisible("#replaying")).toBe(true);
         // A match played again winds back, though no orders were given in it.

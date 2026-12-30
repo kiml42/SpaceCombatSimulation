@@ -25,6 +25,12 @@ import { WELD_SETTLE } from "./shipWeld.js";
 import { URGE_REFERENCE, stoppingSpeed } from "./shipFlight.js";
 import { NONE } from "./none.js";
 
+/** Each place a module is asked for every step, kept so asking allocates nothing. */
+const PLACE_WEIGHED = newPlace();
+const PLACE_LANDING = newPlace();
+const PLACE_PORT = newPlace();
+const PLACE_LANDED = newPlace();
+
 /**
  * Coming aboard another hull: landing on a carrier's pad and parking there,
  * docking port to port, and finding a way in round the carrier's hull.
@@ -220,7 +226,7 @@ export function pickPad(
             if (!(take > 0 || chargeTake > 0 || mends) || !(pump > 0)) continue;
             // To the pad, not the carrier's middle: one waiting at a pad would otherwise
             // take the far one as soon as it is free, and cross whoever is coming the other way.
-            const place = modulePlace(bodies, tb, design, pad);
+            const place = modulePlace(bodies, tb, design, pad, PLACE_WEIGHED);
             // Not a pad down a well it cannot hold itself up in: it would hang over it until its
             // fuel ran out, or fall on it. Some damage leaves a fighter unable to land at all.
             if (!shipFlight.keepsWith(ships, bodies, lift, t, place.x, place.y)) continue;
@@ -361,16 +367,25 @@ export function pin(ships: Ships, bodies: Bodies, f: number): void {
     if (bodies.mass[fb] !== ships.parkedMass[f]) shipBreakup.settleMass(ships, bodies, cb);
 }
 
+/** Where a module is and how it is moving, world frame, and which way it faces. */
+export interface Place {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    angle: number;
+}
+
+/** A place to fill in: one kept by each caller that asks every step, so asking allocates nothing. */
+export function newPlace(): Place {
+    return { x: 0, y: 0, vx: 0, vy: 0, angle: 0 };
+}
+
 /**
  * Where module `m` of body `tb` is and how it is moving, world frame, and
- * which way it faces.
+ * which way it faces; written into `out` where given.
  */
-export function modulePlace(
-    bodies: Bodies,
-    tb: number,
-    design: ShipDesign,
-    m: number,
-): { x: number; y: number; vx: number; vy: number; angle: number } {
+export function modulePlace(bodies: Bodies, tb: number, design: ShipDesign, m: number, out: Place = newPlace()): Place {
     const module = design.modules[m]!;
     const angle = bodies.angle[tb]!;
     const c = cos(angle);
@@ -378,13 +393,12 @@ export function modulePlace(
     const rx = module.x * c - module.y * s;
     const ry = module.x * s + module.y * c;
     const spin = bodies.angularVel[tb]!;
-    return {
-        x: bodies.x[tb]! + rx,
-        y: bodies.y[tb]! + ry,
-        vx: bodies.vx[tb]! - spin * ry,
-        vy: bodies.vy[tb]! + spin * rx,
-        angle: angle + (module.spec.angle ?? 0),
-    };
+    out.x = bodies.x[tb]! + rx;
+    out.y = bodies.y[tb]! + ry;
+    out.vx = bodies.vx[tb]! - spin * ry;
+    out.vy = bodies.vy[tb]! + spin * rx;
+    out.angle = angle + (module.spec.angle ?? 0);
+    return out;
 }
 
 /**
@@ -400,7 +414,7 @@ export function landOn(ships: Ships, dt: number, bodies: Bodies, i: number, b: n
     if (host === null || host.modules[pad] === undefined) return bodies.angle[b]!;
     const design = ships.designs[i]!;
     const approach = ships.doctrines[i]!.approach;
-    const place = modulePlace(bodies, tb, host, pad);
+    const place = modulePlace(bodies, tb, host, pad, PLACE_LANDING);
     // Matching how the pad is speeding up as well as how it is moving, as if it keeps on.
     shipFlight.dockingAccel(ships, i, place.vx, place.vy, dt);
     const ax = ships.dockAx[i]!;
@@ -734,7 +748,7 @@ export function dockOn(ships: Ships, dt: number, bodies: Bodies, i: number, b: n
     const design = ships.designs[i]!;
     if (host === null || host.modules[theirs] === undefined || design.modules[own] === undefined) return bodies.angle[b]!;
     const approach = ships.doctrines[i]!.approach;
-    const place = modulePlace(bodies, tb, host, theirs);
+    const place = modulePlace(bodies, tb, host, theirs, PLACE_PORT);
     shipFlight.dockingAccel(ships, i, place.vx, place.vy, dt);
     const ax = ships.dockAx[i]!;
     const ay = ships.dockAy[i]!;
@@ -864,7 +878,7 @@ export function land(ships: Ships, world: World): number {
         if (b < 0 || cb < 0 || b === cb || !padFree(ships, bodies, c, pad)) continue;
         if (ships.damage.isProtected(b) || ships.damage.isProtected(cb) || shipSupply.threatened(ships, bodies, i, cb, true)) continue;
         const host = ships.designs[c]!;
-        const place = modulePlace(bodies, cb, host, pad);
+        const place = modulePlace(bodies, cb, host, pad, PLACE_LANDED);
         // Held by a powered pad, it lands once lowered all the way, which it is only while in place and squared up;
         // a pad with no charge to hold it takes it as it settles, at any angle it fits.
         if (ships.padHeld[i] === 1 && ships.lowered[i]! < HELD_LOWEST) continue;
