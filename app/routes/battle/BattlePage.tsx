@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { ArcsNote } from "~/features/battle/ArcsNote";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
@@ -435,6 +436,7 @@ export function BattlePage() {
                     onRewound={(rewound) => (battle.current = rewound)}
                 >
                     <AsteroidCard contents={orders.asteroid} mining={orders.mining} />
+                    <ArcsNote view={view} />
                     <MotionKey rows={motionRows} />
                     <Verdict lines={shownVerdict?.lines ?? null} colour={shownVerdict?.colour} />
                     {view !== null && doctrineOpen && orders.side !== null && (
