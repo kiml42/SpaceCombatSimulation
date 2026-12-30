@@ -707,6 +707,10 @@ export class Ships {
     /** The weld-cut version each ship was last checked at, so a hull is walked
      * only when something has taken a fresh bite out of one of its welds. */
     readonly cutSeen: number[] = [];
+    /** How many of each ship's welds were cut through when its pieces were last worked out: only another can split it. */
+    readonly throughSeen: number[] = [];
+    /** The set-up of its body's welds `throughSeen` counts in (`Damage.cutSetUp`). */
+    readonly throughSetUp: number[] = [];
     /** The world tick each ship last came apart at, or was broken off at. */
     readonly partedAt: number[] = [];
     /** The world tick each ship's claws last tried to close, so a miss waits `CLAW_RETRY`. */
@@ -1820,6 +1824,8 @@ export class Ships {
         this.passSide.push(0);
         this.brakingOnMains.push(0);
         this.cutSeen.push(-1);
+        this.throughSeen.push(0);
+        this.throughSetUp.push(-1);
         this.partedAt.push(-Infinity);
         this.clawTried.push(-Infinity);
         this.waitsOnWreck.push(0);
@@ -2941,6 +2947,8 @@ export class Ships {
         this.layoutLeft[r] = new Float64Array(design.engines.length);
         this.ownLayouts[r] = null;
         this.cutSeen[r] = this.cutSeen[p]!;
+        this.throughSeen[r] = this.throughSeen[p]!;
+        this.throughSetUp[r] = this.throughSetUp[p]!;
     }
 
     /** The ship a body is, or -1 — guarded, since a body's slot is reused. */
