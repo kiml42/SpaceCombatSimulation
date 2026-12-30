@@ -267,7 +267,8 @@ export function BattlePage() {
     const changeSetup = (nextSlots: readonly Slot[], nextFields: SetupFields, whole = false): void => {
         setSlots(nextSlots);
         setFields(nextFields);
-        if (!whole && (battle.current?.world.tick ?? 0) > 0) {
+        // By the step on screen: winding back swaps in a copy of the battle.
+        if (!whole && (shown.current?.tick ?? 0) > 0) {
             setPending(true);
             return;
         }
