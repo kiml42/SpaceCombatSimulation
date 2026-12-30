@@ -68,6 +68,11 @@ const Controls = styled.div`
     padding: 0.6rem 0.9rem;
     border-bottom: 1px solid var(--colour-border);
 
+    /* The timeline across as much of its row as it can have, so a long battle's moments can be told apart. */
+    > ${Playback} {
+        flex: 1 1 24rem;
+    }
+
     label {
         display: flex;
         gap: 0.4rem;
