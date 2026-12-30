@@ -5013,7 +5013,6 @@ export function drawFleetStrips(
     also: readonly number[],
     ratio = 1,
     flashes?: Flashes,
-    arcs: Arcs = "none",
     teamShots = false,
     cache?: StripCache,
     compared = -1,
@@ -5042,7 +5041,8 @@ export function drawFleetStrips(
             ctx.beginPath();
             ctx.rect(tile.x, tile.y, tile.size, tile.size);
             ctx.clip();
-            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, arcs, teamShots, selected, also);
+            // No arcs, and as though nothing were selected: a tile is too small for what is drawn over the view.
+            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, "none", teamShots, -1);
             ctx.restore();
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
