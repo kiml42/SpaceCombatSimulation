@@ -24,7 +24,7 @@ DECISIONS.md.
 
 Play-test notes go in the Linear document
 [Play-test feedback](https://linear.app/space-combat-simulation/document/play-test-feedback-84eca2887a5b), a
-new heading for each play test, with each point linked to the issue it led to. Issues raised from them link
+new heading for each play test, with each point linked to the issue or PR it led to. Issues raised from them link
 back to it.
 
 Linear is reached through its GraphQL API (`https://api.linear.app/graphql`) with the key in
