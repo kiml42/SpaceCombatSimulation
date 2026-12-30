@@ -61,6 +61,8 @@ export interface CustomPanelProps {
     /** Take a side to its editor. */
     readonly onEdit: (index: number) => void;
     readonly onFight: () => void;
+    /** Whether the setup was changed once the battle was under way, so it applies only on the next Fight or Reset. */
+    readonly pending?: boolean;
     /** The battle being fought from this setup, for the sides table, or null. */
     readonly current: () => CustomBattle | null;
     /** Its decision, once there is one. */
@@ -70,7 +72,7 @@ export interface CustomPanelProps {
 }
 
 /** A custom battle's setup — which fleets, how far apart, how fast, what among — and how each side is doing. */
-export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current, decided, orders }: CustomPanelProps) {
+export function CustomPanel({ slots, fields, onChange, onEdit, onFight, pending = false, current, decided, orders }: CustomPanelProps) {
     const [problem, setProblem] = useState<string | null>(null);
     const [linked, setLinked] = useState(false);
     const battleFile = useRef<HTMLInputElement>(null);
@@ -207,6 +209,11 @@ export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current,
                     {linked ? "Copied" : "Link"}
                 </Button>
             </Buttons>
+            {pending && (
+                <Hint id="setupPending" role="status">
+                    Changed while the battle runs: this setup is used on the next <strong>Fight</strong> or <strong>Reset</strong>.
+                </Hint>
+            )}
             {slots.length === 1 && (
                 <Hint id="fightAlone">
                     One side has nothing to fight: <strong>Add fleet</strong>, above, sets another against it.

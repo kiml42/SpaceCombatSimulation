@@ -153,6 +153,8 @@ export function BattlePage() {
     const [kept] = useState(() => keptSetup(storage));
     const [slots, setSlots] = useState<readonly Slot[]>(kept?.slots ?? []);
     const [fields, setFields] = useState<SetupFields>(kept?.fields ?? DEFAULT_FIELDS);
+    // A setup changed once the battle is under way, waiting for the next Fight or Reset rather than throwing it away.
+    const [pending, setPending] = useState(false);
     useEffect(() => {
         keepSetup(storage, slots, fields);
         rememberShipSetups(storage, slots, fields);
@@ -187,6 +189,7 @@ export function BattlePage() {
         which = index === scene ? variant : 0,
     ): void => {
         if (next === null) return;
+        if (index === CUSTOM) setPending(false);
         battle.current = index === CUSTOM ? customBattle(setup ?? setupOf(slots, fields)) : SCENES[index]!.create(which);
         decider.reset();
         next.show(battle.current, run, true, logged);
@@ -263,6 +266,10 @@ export function BattlePage() {
     const changeSetup = (nextSlots: readonly Slot[], nextFields: SetupFields): void => {
         setSlots(nextSlots);
         setFields(nextFields);
+        if ((battle.current?.world.tick ?? 0) > 0) {
+            setPending(true);
+            return;
+        }
         show(view, CUSTOM, false, setupOf(nextSlots, nextFields));
     };
     /** Take a side to its editor, keeping the setup to come back to: the editor's Battle link brings it back in its place. */
@@ -459,6 +466,7 @@ export function BattlePage() {
                         onChange={changeSetup}
                         onEdit={editSide}
                         onFight={() => show(view, CUSTOM, true)}
+                        pending={pending}
                         current={() => (scene === CUSTOM ? (battle.current as CustomBattle | null) : null)}
                         decided={() => decider.decided}
                         orders={() => view?.orders ?? []}
