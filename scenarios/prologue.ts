@@ -146,7 +146,7 @@ export const GUN_WRECK: Blueprint = {
 /** How much of a derelict's parts is shot away: all of the claw, so that no knock can damage it further. */
 const WEAR: Readonly<Partial<Record<ShipModuleKind, number>>> = { core: 1, claw: 1, engine: 0.8 };
 
-/** With no gun left, a raider rams instead, from as far off as it is. */
+/** With no gun left, it rams instead, from as far off as it is. */
 const RAMS: Doctrine = { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, ramRadii: 1000 } };
 
 /** Its gun is small and fires solid shot, as anything more strips a ship this size of its engines. */
@@ -166,7 +166,6 @@ export const RAIDER_SHIP: Blueprint = {
 /** Armoured all over, its gun and engines too, so that a small gun takes too long to stop it. */
 const HEAVY_RAIDER: Blueprint = {
     name: "Heavy Raider",
-    doctrine: RAMS,
     modules: [
         { kind: "core", x: 0, y: 0, length: 2, width: 2, reinforcement: 4 },
         { kind: "structure", x: 1.5, y: 0, length: 1, width: 3, reinforcement: 6 },
@@ -200,9 +199,21 @@ const has =
 
 /** A raider coming in facing the player. */
 const raider = (blueprint: Blueprint, x: number, y: number): Arrival => ({ blueprint, team: RAIDERS, x, y, angle: math.PI });
-/** The raiders that can still fight: the derelicts on their side have no working core. */
-const raiders = (seen: Snapshot): ShipView[] =>
-    seen.ships.slice(0, seen.shipCount).filter((ship) => ship.team === RAIDERS && ship.hasControl && ship.disarmed !== true);
+/** A raider with no guns left this far off, and getting further, is not coming back, m. */
+const GONE_OFF = 2000;
+const hasGone = (ship: ShipView, from: ShipView): boolean => {
+    const dx = ship.x - from.x;
+    const dy = ship.y - from.y;
+    return math.distance(ship.x, ship.y, from.x, from.y) > GONE_OFF && dx * (ship.vx - from.vx) + dy * (ship.vy - from.vy) > 0;
+};
+/** The raiders not beaten yet: with its guns gone one may still ram, until it is out of control, cannot move, or has gone. The derelicts have no working core. */
+const raiders = (seen: Snapshot): ShipView[] => {
+    const player = shipIn(seen, PLAYER);
+    return seen.ships
+        .slice(0, seen.shipCount)
+        .filter((ship) => ship.team === RAIDERS && ship.hasControl && !ship.isMissionKilled)
+        .filter((ship) => ship.disarmed !== true || player === undefined || !hasGone(ship, player));
+};
 const hostile = (seen: Snapshot): readonly number[] => raiders(seen).map((ship) => ship.ship!);
 const fight: Orders = (_, seen) =>
     raiders(seen).map((ship, k) => ({

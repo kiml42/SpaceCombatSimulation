@@ -35,7 +35,7 @@ external entity Ship {
     has_orders: Boolean
     engine_count: Integer
     has_control: Boolean             -- a working core flies it; false makes it a wreck
-    can_fight: Boolean               -- false once it is out of the fight
+    can_fight: Boolean               -- false once it is out of control, can neither shoot nor move, or has no guns and is going away for good
     is_beaten: Boolean               -- out of control for a minute with an enemy that can fight still about
     is_stripped: Boolean             -- nothing of it is left to take apart
     refit_target: Design?            -- what its robots are building it into
