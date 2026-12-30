@@ -215,6 +215,17 @@ describe("the fleet editor in a browser", () => {
         expect(await page.textContent("#problems")).not.toMatch(/differs/);
     });
 
+    it("saves a changed fleet from the bar, and offers no save once it is", async () => {
+        await page.fill("#fleetName", "Bar Fleet");
+        await page.press("#fleetName", "Enter");
+        expect(await page.isEnabled("#save")).toBe(true);
+        await page.click("#save");
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("scs2d.fleet.Bar Fleet") ?? "null"));
+        expect(saved?.formatVersion).toBe(1);
+        await page.waitForFunction(() => (document.getElementById("save") as HTMLButtonElement).disabled);
+        expect(problems).toEqual([]);
+    });
+
     it("saves a fleet to browser storage as a fleet file", async () => {
         await page.fill("#fleetName", "Saved Fleet");
         await page.press("#fleetName", "Enter");
