@@ -296,6 +296,8 @@ export class Damage {
      */
     private readonly cut: (Float64Array | null)[] = [];
     private readonly cutVersions: number[] = [];
+    /** How many times each body's welds have been set up afresh, each cut in them starting over. */
+    private readonly cutSetUps: number[] = [];
     /** Joules each module can take before it stops working. */
     private readonly capacity: (Float64Array | null)[] = [];
     private readonly kinds: (ModuleSpec["kind"][] | null)[] = [];
@@ -409,6 +411,7 @@ export class Damage {
         }
         this.cut[bodyIndex] = cut;
         this.cutVersions[bodyIndex] = (this.cutVersions[bodyIndex] ?? 0) + 1;
+        this.cutSetUps[bodyIndex] = (this.cutSetUps[bodyIndex] ?? 0) + 1;
         this.capacity[bodyIndex] = fixed(capacity);
         this.kinds[bodyIndex] = kinds;
         this.versions[bodyIndex] = (this.versions[bodyIndex] ?? 0) + 1;
@@ -665,6 +668,11 @@ export class Damage {
     /** Metres already cut out of a weld, for carrying scars across a sever. */
     cutAt(bodyIndex: number, joint: number): number {
         return this.cut[bodyIndex]?.[joint] ?? 0;
+    }
+
+    /** How many times this body's welds have been set up afresh: between two, a weld's cut only deepens. */
+    cutSetUp(bodyIndex: number): number {
+        return this.cutSetUps[bodyIndex] ?? 0;
     }
 
     /** How many times this body's welds have been cut into. */
