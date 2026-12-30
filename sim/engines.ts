@@ -1,6 +1,6 @@
 import type { PlumeSlice } from "./exhaust.js";
 import type { Bodies, BodyId } from "./bodies.js";
-import { clamp, sqrt } from "./math.js";
+import { clamp, max, sqrt } from "./math.js";
 
 /**
  * Engine allocation: turning a desired body-frame wrench into throttles.
@@ -206,6 +206,9 @@ const OPPOSED_TOLERANCE = 1e-3;
  */
 export const USEFUL_ARM_FRACTION = 0.01;
 
+/** Each layout's `mostThrust`, kept beside it rather than in it so that a battle's file does not hold it. */
+const MOST_THRUST = new WeakMap<EngineLayout, number>();
+
 /**
  * How much a throttle on an engine pushing at right angles to the force asked
  * for costs, in the allocation's Σcᵢuᵢ², over one pushing along it: 1 more
@@ -323,6 +326,7 @@ export class EngineLayout {
      * of them would hold. `specs` must have the engines this was built with.
      */
     refit(specs: readonly EngineSpec[], left?: ArrayLike<number>): void {
+        MOST_THRUST.delete(this);
         const n = this.count;
         for (let i = 0; i < n; i++) {
             const s = specs[i]!;
@@ -909,6 +913,17 @@ export class EngineLayout {
         const len = sqrt(dirX * dirX + dirY * dirY);
         if (len === 0) return 0;
         return this.support(dirX / len, dirY / len, 0);
+    }
+
+    /** The hardest it pushes along any of its engines, worked out once a fit. */
+    get mostThrust(): number {
+        let most = MOST_THRUST.get(this);
+        if (most === undefined) {
+            most = 0;
+            for (let t = 0; t < this.count; t++) most = max(most, this.maxThrustAlong(this.dirX[t]!, this.dirY[t]!));
+            MOST_THRUST.set(this, most);
+        }
+        return most;
     }
 
     /**
