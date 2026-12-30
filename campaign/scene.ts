@@ -35,12 +35,17 @@ export interface Scene {
     readonly tellsOf?: readonly ShipModuleKind[];
 }
 
+/** One of the lights on the player's core: its generator, the bars of its stores, and whether it has control. */
+export type CoreLight = "generator" | "battery" | "fuel" | "metal" | "control";
+
 export interface SceneStep {
     readonly name: string;
     /** The step it took the place of, by name, which one saved there goes on from this. */
     readonly was?: string;
     /** What the companion says as it begins, a line at a time: a player reads each before the battle goes on. */
     readonly says?: readonly string[];
+    /** Whether the battle goes on while that is read, for a step the player reads on from (`goal`) with nothing in it to miss. */
+    readonly runsOn?: true;
     /** What it says of how the player is getting on, each time that changes, the battle going on; nothing where it has nothing to add. */
     readonly remarks?: (player: ShipView, seen: Snapshot, spent: number) => string | undefined;
     /** Nudges for a player who is stuck, each said once at most. */
@@ -51,6 +56,8 @@ export interface SceneStep {
     readonly repeats?: (n: number) => string;
     /** How far from their ship the player sees, m: 0 for nothing at all, and everything where not given. The battle itself knows nothing of it. */
     readonly sight?: number;
+    /** Which of their core's lights the player sees, even with nothing else in sight: all where not given. Of the view alone too. */
+    readonly lights?: readonly CoreLight[];
     /** Ships it is about, by the simulation's index, to keep in view beside the player's and point out. */
     readonly shows?: (seen: Snapshot) => readonly number[];
     readonly arrives?: readonly Arrival[];

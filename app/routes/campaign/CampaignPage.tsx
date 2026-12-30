@@ -20,6 +20,7 @@ import { useOrderState } from "~/features/orders/orderState";
 import { ExportKept } from "~/features/campaign/ExportKept";
 import type { BattleView } from "~/host/battleView";
 import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
+import { CoreLights } from "~/host/coreLights";
 import { Sight } from "~/host/sight";
 import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
 import type { Battle } from "~/scenarios/types";
@@ -70,6 +71,15 @@ const Dark = styled.div`
     &[data-blind="true"] {
         pointer-events: auto;
     }
+`;
+
+/** The lights of the player's core over the black, drawn each frame by `CoreLights`. */
+const Lights = styled.canvas`
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 `;
 
 /** Round a ship the step is about, placed each frame, as at this range it may be a few pixels across. */
@@ -140,7 +150,12 @@ const newsOf = (learnt: readonly ShipModuleKind[]): string[] =>
         .map((kind) => `One more for the list of things I can build: ${KIND_NAMES[kind].toLowerCase()}.`);
 
 /** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
-const wasRead = (loaded: Loaded | null): boolean => loaded !== null && loaded.play.ran > (loaded.play.finished.at(-1) ?? 0);
+const wasRead = (loaded: Loaded | null): boolean => {
+    if (loaded === null) return false;
+    const { playing, readOn, ran, finished } = loaded.play;
+    // Where the battle goes on behind the words, only reading on says they were read.
+    return PROLOGUE.steps[playing]?.runsOn === true ? readOn : ran > (finished.at(-1) ?? 0);
+};
 
 /** Whether `battle`, the scene played, is just beginning a step with something for the player to do, and not already lost. */
 const begins = (battle: Battle): boolean => {
@@ -266,6 +281,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const dark = useRef<HTMLDivElement>(null);
     const rings = useRef<HTMLDivElement>(null);
     const [sight] = useState(() => new Sight());
+    const lights = useRef<HTMLCanvasElement>(null);
+    const [coreLights] = useState(() => new CoreLights());
     const navigate = useNavigate();
 
     const at = JSON.parse(
@@ -291,16 +308,17 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const { refit, redesign } = useRefit(view, () => shown.current, at.learnt ?? [], at.learning);
 
     useEffect(() => view?.playAs(PLAYER), [view]);
-    const awake = step?.sight !== 0;
+    const isDark = step?.sight === 0;
+    /** Whether there is anything to look at yet. */
+    const awake = !isDark || (step?.lights?.length ?? 0) > 0;
     // Nothing to order while all there is to see is the ship itself. Once it is over, the player may stay and play on.
     const isSensing = step?.sight === undefined;
     const ordering = view !== null && isSensing && (at.ended === null || at.ended === "over");
     useEffect(() => {
-        if (!awake) return;
-        // Whatever is picked: framing everything would show what the player has yet to find.
+        // While it is still dark, so that the view is where it will be by the first light. Whatever is picked: framing everything would show what the player has yet to find.
         view?.frameOn([PLAYER]);
         view?.pick([PLAYER]);
-    }, [view, awake]);
+    }, [view]);
     // The long-range sensors find them.
     useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
     // As each step begins, and as it is paused, as someone about to leave might.
@@ -310,7 +328,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
 
     // Clear of the companion's words, beside or below them, whichever leaves more, and of the orders.
     useEffect(() => {
-        if (view === null || !awake) return;
+        if (view === null) return;
         const measure = (): void => {
             const canvas = document.getElementById("view")?.getBoundingClientRect();
             const words = document.getElementById("companion")?.getBoundingClientRect();
@@ -329,7 +347,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             if (box !== null) watched.observe(box);
         }
         return () => watched.disconnect();
-    }, [view, awake, ordering]);
+    }, [view, ordering]);
 
     const onView = (next: BattleView | null): void => {
         setView(next);
@@ -351,7 +369,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         const play = view?.battle as ScenePlay | null | undefined;
         if (dark.current === null || view === null || play == null) return;
         const player = shipIn(seen, PLAYER);
-        const wanted = PROLOGUE.steps[play.playing]?.sight;
+        const at = PROLOGUE.steps[play.playing];
         for (const ring of rings.current?.children ?? []) {
             const of = (ring as HTMLElement).dataset["ship"];
             if (of === undefined) {
@@ -372,7 +390,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             const across = 2 * Math.max(RING_PX, ship.currentStructure.radius * scale);
             (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${across}px; height: ${across}px`;
         }
-        sight.draw(dark.current, wanted, player === undefined ? null : view.placeOf(player.x, player.y));
+        sight.draw(dark.current, at?.sight, player === undefined ? null : view.placeOf(player.x, player.y));
+        if (lights.current !== null) coreLights.draw(lights.current, at?.lights, at?.sight !== 0, player, view.placeOf);
     };
 
     return (
@@ -394,7 +413,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
                 <FullScreenButton />
-                <Button id="play" disabled={talk.waits === "reading"} onClick={() => view?.setRunning(!running)}>
+                <Button id="play" disabled={talk.isHeld} onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
                 </Button>
                 <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>
@@ -422,7 +441,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     ))}
                     {at.adrift && <Ringed id="adrift" hidden />}
                 </div>
-                <Dark ref={dark} id="dark" data-blind={!awake} />
+                <Dark ref={dark} id="dark" data-blind={isDark} />
+                <Lights ref={lights} id="coreLights" hidden />
                 <Companion
                     key={talk.wound}
                     said={talk.said}
@@ -434,7 +454,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                               ? "Click, tap or press any key"
                               : step?.asks
                     }
-                    isAlone={!awake}
+                    isAlone={step?.repeats !== undefined}
+                    isBlank={!awake}
                     waits={talk.waits}
                     passes={talk.isLast && (step?.asks !== undefined || at.call !== null)}
                     onAnswer={talk.answer}
