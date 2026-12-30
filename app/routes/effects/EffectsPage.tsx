@@ -4,7 +4,7 @@ import { useSampled } from "~/features/battle/useSampled";
 import { EFFECTS_SCENES, STEP } from "~/host/effectsScene";
 import { effectsView, type EffectsView } from "~/host/effectsView";
 import { BUILDER_LIGHT, DEFAULT_LIGHT, type Light } from "~/render/light";
-import { LIGHTS } from "~/scenarios/lights";
+import { lightName, LIGHTS } from "~/scenarios/lights";
 import { Playback } from "~/features/battle/Playback";
 import { PauseMenu } from "~/features/menu/PauseMenu";
 import { Button } from "~/ui/buttons/Button";
@@ -213,7 +213,7 @@ export function EffectsPage() {
                     <select id="light" value={light} onChange={(event) => setLight(Number(event.target.value))}>
                         {LIGHT_CHOICES.map(([name], k) => (
                             <option key={name} value={k}>
-                                {name}
+                                {lightName(name)}
                             </option>
                         ))}
                     </select>

@@ -7,6 +7,12 @@ export function lit<B extends Battle>(battle: B, light: Light): B {
     return Object.assign(battle, { light });
 }
 
+/** A light's name as a player reads it: `redDwarf` as "Red dwarf". */
+export function lightName(key: string): string {
+    const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 const degrees = (d: number): number => (d * math.PI) / 180;
 
 /**
