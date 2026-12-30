@@ -2,7 +2,7 @@ import { Bodies } from "./bodies.js";
 import { moduleLayers } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { clawReach, isHullMount, moduleOutline, weldBox, type ModuleSpec } from "./modules.js";
-import { abs, asin, atan2, angleDelta, clamp, cos, distanceToSegment, HALF_PI, length, max, min, sin, sqrt } from "./math.js";
+import { abs, asin, atan2, angleDelta, clamp, cos, distanceToSegment, HALF_PI, length, max, min, PI, sin, sqrt } from "./math.js";
 import { pushBearing } from "./helm.js";
 import { CLAW_GRIP_DEPTH, CLAW_STRENGTH } from "./collision.js";
 import * as shipForage from "./shipForage.js";
@@ -195,6 +195,59 @@ const SPIN_HOLD = 0.5;
 
 /** `Ships.gripClosing` of a ship going straight in on a source spinning too fast to line up with. */
 export const GOING_STRAIGHT_IN = 2;
+
+/** `Ships.gripClosing` of a ship turned to burn off its way across, having nothing to push sideways with. */
+export const BURNING_ACROSS = 3;
+
+/** The least of its mains' push a ship must have sideways, either way, to line up with a face by it. */
+const SIDEWAYS_SHARE = 0.1;
+
+/** How fast a ship with nothing to push sideways with may be going across its way in before it turns to burn that off, and once it has, m/s. */
+const ACROSS_MOST = 0.5;
+const ACROSS_DONE = 0.15;
+
+/** Whether ship `i` has engines to push it sideways, its jaws held on, at least one way. */
+export function pushesSideways(ships: Ships, i: number, claw: number): boolean {
+    const design = ships.designs[i]!;
+    const layout = ships.layoutOf(i);
+    const jaws = design.modules[claw]!.spec.angle ?? 0;
+    const c = cos(jaws);
+    const s = sin(jaws);
+    const mains = pushBearing(layout, design.thrustBearing);
+    const least = SIDEWAYS_SHARE * layout.maxThrustAlong(cos(mains), sin(mains));
+    return layout.maxThrustAlong(-s, c) >= least || layout.maxThrustAlong(s, -c) >= least;
+}
+
+/**
+ * The heading for ship `i` to turn off its jaws and burn on to the speed it
+ * wants, on its mains or on what pushes the other way if that is less of a
+ * turn; NaN with too little across its way in to body `tb` to be worth it, or
+ * no time to turn, burn and turn back before it is there.
+ */
+export function burnAcross(ships: Ships, bodies: Bodies, i: number, b: number, tb: number): number {
+    if (!(ships.urgeWeight > 0)) return NaN;
+    const ex = ships.urgeVx / ships.urgeWeight - bodies.vx[b]!;
+    const ey = ships.urgeVy / ships.urgeWeight - bodies.vy[b]!;
+    const dx = bodies.x[tb]! - bodies.x[b]!;
+    const dy = bodies.y[tb]! - bodies.y[b]!;
+    const range = length(dx, dy);
+    const gap = range - bodies.radius[tb]! - bodies.radius[b]!;
+    if (!(gap > 0)) return NaN;
+    const turned = ships.gripClosing[i] === BURNING_ACROSS;
+    if (!(abs(ex * dy - ey * dx) / range > (turned ? ACROSS_DONE : ACROSS_MOST))) return NaN;
+    const layout = ships.layoutOf(i);
+    const mains = pushBearing(layout, ships.designs[i]!.thrustBearing);
+    const push = layout.maxThrustAlong(cos(mains), sin(mains));
+    if (!(push > 0)) return NaN;
+    if (!turned) {
+        const closing = ((bodies.vx[b]! - bodies.vx[tb]!) * dx + (bodies.vy[b]! - bodies.vy[tb]!) * dy) / range;
+        const time = 2 * shipFlight.halfTurnTime(ships, bodies, i, b) + (length(ex, ey) * movable(bodies.mass[b]!)) / push;
+        if (closing * time > gap) return NaN;
+    }
+    const heading = atan2(ey, ex) - mains;
+    const reverses = layout.maxThrustAlong(-cos(mains), -sin(mains)) > 0.5 * push;
+    return reverses && abs(angleDelta(bodies.angle[b]!, heading)) > HALF_PI ? heading + PI : heading;
+}
 
 /** How much slower than too fast a spin must be, as a share, for a ship already going straight in to line up after all. */
 const SPIN_SLACK = 5 / 6;
@@ -670,6 +723,12 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
             meeting = entry.speed;
             baseX = bodies.vx[tb]! - vx;
             baseY = bodies.vy[tb]! - vy;
+            // Where the face will be as it gets there, as that is what it is flying to.
+            const turn = spin * entry.time;
+            const faceX = px - bodies.x[tb]!;
+            const faceY = py - bodies.y[tb]!;
+            ships.destX[i] = bodies.x[tb]! + faceX * cos(turn) - faceY * sin(turn);
+            ships.destY[i] = bodies.y[tb]! + faceX * sin(turn) + faceY * cos(turn);
         } else {
             const clear = bodies.radius[tb]! + bodies.radius[b]!;
             const bearing = atan2(fromY, fromX);
