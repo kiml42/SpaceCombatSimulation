@@ -65,14 +65,14 @@ describe("pickedCard", () => {
         const enemy = ship({ team: 1, body: 7, serial: 2, ship: 5, x: 1200, y: 500 });
         const card = pickedCard([ship({ fighting: 7 })], snapshot([ship(), friend, enemy]), standing(), undefined, 5);
         expect(card?.title).toBe("Blue 1 · Corvette");
-        expect(card?.lines).toContain("fighting Red 2 · 1.3 km");
-        expect(card?.out).toBe(false);
+        expect(card?.lines).toContain("Fighting Red 2 · 1.3 km");
+        expect(card?.warn).toEqual([]);
     });
 
     it("says why a ship is out of the fight", () => {
         const card = pickedCard([ship()], snapshot([ship()]), standing({ unarmed: Unarmed.NoFuel }));
         expect(card?.lines[1]).toBe("Out of the fight: out of fuel; casings for 41 rounds aboard, but no fuel to fire them");
-        expect(card?.out).toBe(true);
+        expect(card?.warn).toEqual([1]);
     });
 
     it("gives no rounds for a ship whose mounts fire none", () => {
@@ -80,9 +80,33 @@ describe("pickedCard", () => {
         expect(pickedCard([beams], snapshot([beams]), standing({ rounds: 0 }))?.lines[0]).toBe("hull 75% · fuel 25% · charge 50%");
     });
 
+    it("calls a ship with its guns gone one that will ram, where its doctrine would, and gives no rounds", () => {
+        const rammer = ship({ doctrine: { approach: { ramRadii: 2 } } as never });
+        const card = pickedCard([rammer], snapshot([rammer]), standing({ unarmed: Unarmed.Wrecked }));
+        expect(card?.lines).toEqual(["hull 75% · fuel 25% · charge 50%", "its guns are wrecked: it will ram"]);
+        expect(card?.warn).toEqual([1]);
+        // One that would not ram is out of the fight.
+        expect(pickedCard([ship()], snapshot([ship()]), standing({ unarmed: Unarmed.Wrecked }))?.lines[1]).toBe(
+            "Out of the fight: its guns are wrecked",
+        );
+    });
+
+    it("says what it is ramming, as a warning", () => {
+        const enemy = ship({ team: 1, body: 7, serial: 2, ship: 5, x: 1200, y: 500 });
+        const rammer = ship({ fighting: 7, doing: "ram" });
+        const card = pickedCard([rammer], snapshot([rammer, enemy]), standing(), undefined, 5);
+        expect(card?.lines.at(-1)).toBe("Ramming Red 2 · 1.3 km");
+        expect(card?.warn).toEqual([card!.lines.length - 1]);
+    });
+
+    it("gives no rounds once its core is out", () => {
+        const card = pickedCard([ship()], snapshot([ship()]), standing({ unarmed: Unarmed.NoCore }));
+        expect(card?.lines[0]).toBe("hull 75% · fuel 25% · charge 50%");
+    });
+
     it("does not call a ship built with no guns out of the fight", () => {
         const card = pickedCard([ship()], snapshot([ship()]), standing({ unarmed: Unarmed.Unfitted, armedAtLaunch: false }));
-        expect(card?.out).toBe(false);
+        expect(card?.warn).toEqual([]);
     });
 
     it("counts several by design", () => {

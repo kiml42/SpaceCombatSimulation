@@ -9,7 +9,7 @@ const meta = {
         card: {
             title: "Blue 1 · Corvette",
             colour: "#5b9bd5",
-            lines: ["hull 82% · fuel 40% · metal 63% · charge 95% · 41 rounds", "fighting Red 2 · 1.4 km"],
+            lines: ["hull 82% · fuel 40% · metal 63% · charge 95% · 41 rounds", "Fighting Red 2 · 1.4 km"],
         },
     },
 } satisfies Meta<typeof ShipCard>;
@@ -21,7 +21,7 @@ export const Fighting: Story = {
     play: async ({ canvas }) => {
         const card = canvas.getByRole("group", { name: "Picked ship" });
         await expect(card).toHaveTextContent("Blue 1 · Corvette");
-        await expect(card).toHaveTextContent("fighting Red 2");
+        await expect(card).toHaveTextContent("Fighting Red 2");
     },
 };
 
@@ -34,11 +34,11 @@ export const OutOfTheFight: Story = {
                 "hull 31% · fuel 0% · metal 70% · 12 rounds",
                 "Out of the fight: out of fuel; casings for 12 rounds aboard, but no fuel to fire them",
             ],
-            out: true,
+            warn: [1],
         },
     },
     play: async ({ canvas }) => {
-        await expect(canvas.getByText(/^Out of the fight/)).toHaveAttribute("data-out");
+        await expect(canvas.getByText(/^Out of the fight/)).toHaveAttribute("data-warn");
     },
 };
 

@@ -27,7 +27,7 @@ const Card = styled.div`
         color: var(--colour-muted);
     }
 
-    p[data-out] {
+    p[data-warn] {
         color: var(--colour-warning);
     }
 `;
@@ -39,7 +39,7 @@ export function ShipCard({ card }: { readonly card: PickedCard | null }) {
         <Card id="shipCard" role="group" aria-label="Picked ship" style={{ borderLeftColor: card.colour }}>
             <h2>{card.title}</h2>
             {card.lines.map((line, i) => (
-                <p key={i} data-out={card.out === true && i === 1 ? "" : undefined}>
+                <p key={i} data-warn={card.warn?.includes(i) === true ? "" : undefined}>
                     {line}
                 </p>
             ))}

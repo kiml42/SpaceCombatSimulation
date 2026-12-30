@@ -10,8 +10,8 @@ export interface PickedCard {
     /** The side's colour, where they are all of one side. */
     readonly colour?: string | undefined;
     readonly lines: readonly string[];
-    /** Whether the line after the stores says why it is out of the fight. */
-    readonly out?: boolean;
+    /** Which of `lines` warn, as being out of the fight or ramming does. */
+    readonly warn?: readonly number[];
 }
 
 /** A share, 0 to 1, as a whole percentage. */
@@ -52,14 +52,18 @@ export function storesLine(ship: ShipView, rounds: number | null): string {
     return parts.join(" · ");
 }
 
-/** What a ship is fighting, ship `target` in the simulation, by name, and how far off. */
+/** What a ship is fighting, or ramming, ship `target` in the simulation, by name, and how far off. */
 function fightingLine(ship: ShipView, shown: Snapshot, target: number | undefined, sides?: Sides): string | null {
     // By ship rather than body: ships hooked together share one.
     const them = target === undefined || target < 0 ? null : viewOf(shown, target);
     if (them === null) return null;
     const name = `${teamName(them.team, sides)} ${them.name ?? them.serial}`.trim();
-    return `fighting ${name} · ${metres(Math.sqrt((them.x - ship.x) ** 2 + (them.y - ship.y) ** 2))}`;
+    const verb = ship.doing === "ram" ? "Ramming" : "Fighting";
+    return `${verb} ${name} · ${metres(Math.sqrt((them.x - ship.x) ** 2 + (them.y - ship.y) ** 2))}`;
 }
+
+/** What leaves a ship nothing to fire whatever its stores: its core out, or its guns gone. */
+const DISARMED: ReadonlySet<Unarmed> = new Set([Unarmed.NoCore, Unarmed.Wrecked, Unarmed.Unfitted]);
 
 /**
  * The card for the ships picked: for one, its side, name and design, how much of
@@ -89,15 +93,34 @@ export function pickedCard(
     const ship = flown[0]!;
     const name = standing?.name ?? ship.name ?? String(ship.serial);
     const design = (ship.blueprint ?? ship.currentStructure).name;
-    // Rounds only for a ship with a mount that fires casings: beams and lances have none to run out of.
+    // Rounds only for a ship with a mount that fires casings: beams and lances have none to run out of,
+    // and with its guns or core out, what it could load matters no more.
     const shells = ship.currentStructure.turrets.some((mount) => shotMetal(mount.gun) > 0);
-    const lines = [storesLine(ship, standing !== null && shells ? standing.rounds : null)];
+    const disarmed = standing !== null && DISARMED.has(standing.unarmed);
+    const lines = [storesLine(ship, standing !== null && shells && !disarmed ? standing.rounds : null)];
+    const warn: number[] = [];
     // One built with nothing to shoot was never in the fight to be out of.
-    const out = standing !== null && standing.unarmed !== Unarmed.None && (standing.unarmed !== Unarmed.Unfitted || standing.armedAtLaunch);
+    const unarmed =
+        standing !== null && standing.unarmed !== Unarmed.None && (standing.unarmed !== Unarmed.Unfitted || standing.armedAtLaunch);
+    // Nor is one that will ram with its guns gone: its hull is a weapon yet.
+    const rams =
+        standing !== null &&
+        standing.unarmed !== Unarmed.NoCore &&
+        standing.immobile === Unarmed.None &&
+        (ship.doing === "ram" || (ship.doctrine?.approach.ramRadii ?? 0) > 0);
     if (ship.isDerelict) lines.push("Wreckage: its core is gone");
-    else if (out) lines.push(`Out of the fight: ${outLine(standing)}`);
+    else if (unarmed && !rams) {
+        warn.push(lines.length);
+        lines.push(`Out of the fight: ${outLine(standing)}`);
+    } else if (unarmed) {
+        warn.push(lines.length);
+        lines.push(`${outLine(standing)}: it will ram`);
+    }
     if (ship.refitting === true) lines.push("being refitted");
     const fighting = fightingLine(ship, shown, target, sides);
-    if (fighting !== null) lines.push(fighting);
-    return { title: `${teamName(team, sides)} ${name} · ${design}`, colour, lines, out };
+    if (fighting !== null) {
+        if (ship.doing === "ram") warn.push(lines.length);
+        lines.push(fighting);
+    }
+    return { title: `${teamName(team, sides)} ${name} · ${design}`, colour, lines, warn };
 }
