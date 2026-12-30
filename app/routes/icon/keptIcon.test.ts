@@ -67,4 +67,9 @@ describe("an icon's settings file", () => {
     it("is not read from what is not JSON", () => {
         expect(parseIconSettings("{", DEFAULTS)).toBeNull();
     });
+
+    it("is not read from JSON that holds none of its settings", () => {
+        expect(parseIconSettings('{"x":1}', DEFAULTS)).toBeNull();
+        expect(parseIconSettings("[1, 2]", DEFAULTS)).toBeNull();
+    });
 });
