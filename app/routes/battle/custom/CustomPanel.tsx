@@ -95,9 +95,8 @@ export function CustomPanel({ slots, fields, onChange, onEdit, onFight, pending 
 
     // The whole battle in the address, for whoever it is sent to.
     const copyLink = async (): Promise<void> => {
-        // A change still waiting is not what the orders were given in: link the battle being fought.
-        const fought = pending ? current()?.setup : undefined;
-        const fragment = await battleFragment(fought ?? setupOf(slots, fields), orders());
+        // A change still waiting was not what the orders were given in: link it without them.
+        const fragment = await battleFragment(setupOf(slots, fields), pending ? [] : orders());
         const href = new URL(`index.html#/simulator?battle=${fragment.slice("#battle=".length)}`, window.location.href).href;
         try {
             await navigator.clipboard.writeText(href);
