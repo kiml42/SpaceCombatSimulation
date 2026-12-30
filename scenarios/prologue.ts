@@ -665,6 +665,20 @@ export const PROLOGUE_NAME = "prologue";
 /** What the companion calls out for whenever it happens. */
 const CALLS: readonly Call[] = [
     {
+        when: ({ leap }) => leap?.at === "stranded",
+        says: [
+            "Um. This bit has come off, and I'm on it.",
+            "Right-click me to come close and hold still, and I'll jump back. Or grab the whole thing with the claw. Don't leave me here!",
+        ],
+    },
+    {
+        when: ({ leap }) => leap?.at === "adrift" && leap.thrown === true,
+        says: [
+            "There's nothing under me any more!",
+            "I'm all right, but I'm floating off. Come and get me: right-click me, and be quick about it.",
+        ],
+    },
+    {
         when: ({ leap }) => leap?.at === "adrift",
         says: ["I missed. I missed!", "I've nothing to push against out here. Come and get me: right-click me, and be quick about it."],
     },

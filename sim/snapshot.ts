@@ -79,7 +79,10 @@ export interface OrderView {
 
 /** A companion that crosses open space (`shipLeap.ts`): where it has got to, what it needs of its ship, and where it is, world frame. */
 export interface LeapView {
-    at: "aboard" | "flying" | "across" | "adrift";
+    /** Across, it is on a wreck it leapt to; stranded, on a piece that came away with it, or that it drifted to. */
+    at: "aboard" | "flying" | "across" | "stranded" | "adrift";
+    /** Set where it is adrift for having been thrown off, not for missing. */
+    thrown?: true;
     asks?: "closer" | "slower";
     x: number;
     y: number;
@@ -1038,8 +1041,18 @@ export function capture(
         const asks = ships.leapAsks[i]!;
         if (leaper === undefined && asks === LeapAsks.Nothing) delete view.leap;
         else {
-            const at = leaper === undefined ? "aboard" : leaper.on >= 0 ? "across" : leaper.adrift ? "adrift" : "flying";
+            const at =
+                leaper === undefined
+                    ? "aboard"
+                    : leaper.on >= 0
+                      ? leaper.cast === true
+                          ? "stranded"
+                          : "across"
+                      : leaper.adrift
+                        ? "adrift"
+                        : "flying";
             view.leap = { at, x: leaper?.x ?? view.x, y: leaper?.y ?? view.y };
+            if (at === "adrift" && leaper!.cast === true) view.leap.thrown = true;
             if (asks !== LeapAsks.Nothing) view.leap.asks = asks === LeapAsks.Closer ? "closer" : "slower";
         }
         ships.robotsBerthed(i, (view.berthed ??= []));

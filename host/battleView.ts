@@ -603,16 +603,17 @@ export function battleView(
             commanded(x, y, reach, queue) {
                 const ship = shipViewAt(snapshot, x, y, reach);
                 const side = orderSide(snapshot);
-                // A companion adrift is nobody's ship, but its own can go for it.
+                // A companion adrift, or on a piece that came away, is nobody's ship, but its own can go for it.
                 const adrift = snapshot.ships
                     .slice(0, snapshot.shipCount)
                     .find(
                         ({ ship: i, leap }) =>
-                            leap?.at === "adrift" &&
+                            (leap?.at === "adrift" || leap?.at === "stranded") &&
                             picked.includes(i!) &&
                             Math.hypot(leap.x - x, leap.y - y) <= Math.max(reach, ADRIFT_REACH),
                     );
-                if (adrift !== undefined && side !== null && ordersAllowed) {
+                // An armed verb goes to a ship there first: the companion may be on the very piece to be scavenged.
+                if (adrift !== undefined && side !== null && ordersAllowed && (armed === null || ship === null)) {
                     issue({ kind: "order", ships: [adrift.ship!], order: { kind: "recover", target: NO_TARGET }, append: false });
                     armed = null;
                     return;

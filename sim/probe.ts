@@ -412,7 +412,8 @@ export class FtlProbe implements PushField {
         }
         for (let k = ships.leapers.length - 1; k >= 0; k--) {
             const { on, x, y } = ships.leapers[k]!;
-            if (on < 0 && this.holds(x, y)) ships.leapers.splice(k, 1);
+            // On what it has just destroyed whole, or in open space.
+            if ((on < 0 || ships.alive[on] === 0) && this.holds(x, y)) ships.leapers.splice(k, 1);
         }
         this.ship = ships.spawn(world, { design: PROBE_DESIGN, rides: this.middle, team: NEUTRAL_TEAM, name: "FTL probe" });
     }

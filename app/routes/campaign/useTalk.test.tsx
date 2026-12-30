@@ -22,9 +22,12 @@ function talking(first: number, isRead = false, starts = true) {
         news: null as readonly string[] | null,
         running: starts,
     };
-    const { result, rerender } = renderHook((at: typeof props) => useTalk(view, at.running, { ...at, isOver: false }, first, isRead), {
-        initialProps: props,
-    });
+    // Its lists made afresh each time, as the page's are.
+    const { result, rerender } = renderHook(
+        (at: typeof props) =>
+            useTalk(view, at.running, { ...(JSON.parse(JSON.stringify(at)) as typeof props), isOver: false }, first, isRead),
+        { initialProps: props },
+    );
     const update = (change: Partial<typeof props>): void => {
         props = { ...props, ...change };
         rerender(props);

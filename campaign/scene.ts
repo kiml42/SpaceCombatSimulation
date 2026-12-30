@@ -3,6 +3,7 @@ import {
     type Fetch,
     isCompanionCore,
     NEUTRAL_TEAM,
+    NO_TARGET,
     ProbeState,
     Snapshot,
     type Blueprint,
@@ -109,6 +110,8 @@ export interface ScenePlay extends Battle {
     lost: Loss | null;
     /** Steps in a row the player's ship has been out of control with an enemy able to fight still about. */
     down: number;
+    /** Whether a scene playing itself has sent the player's ship for a companion off it. */
+    recovering: boolean;
     /** Do what the step being played does as it begins: called as it is reached, and for one a save did not have. */
     begin(): void;
 }
@@ -173,9 +176,12 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         const player = look(play);
         return player !== undefined && goal(player, seen, spentOn(play));
     };
+    const isScripted = Object.keys(script).length > 0;
     const begin = (play: ScenePlay): void => {
         const step = scene.steps[play.playing];
         play.readOn = false;
+        // Its orders may take the place of the one to fetch the companion, which is then given again.
+        play.recovering = false;
         give(play, {
             kind: "job",
             ships: [scene.player],
@@ -194,6 +200,22 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         }
     };
 
+    /** Playing itself, it goes for a companion thrown off its ship, then back to what it was told as the step began. */
+    const fetchBack = (play: ScenePlay): void => {
+        const player = isScripted ? look(play) : undefined;
+        if (player === undefined) return;
+        const at = player.leap?.at;
+        if (at === "adrift" || at === "stranded") {
+            if (play.recovering) return;
+            play.recovering = true;
+            const order = { kind: "recover", target: NO_TARGET } as const;
+            give(play, { kind: "order", ships: [scene.player], order, append: false });
+        } else if (play.recovering && player.leap === undefined) {
+            play.recovering = false;
+            for (const command of script[scene.steps[play.playing]!.name]?.(player, seen) ?? []) give(play, command);
+        }
+    };
+
     const battle = scene.start(seed);
     const advance = battle.step;
     const play: ScenePlay = Object.assign(battle, {
@@ -203,6 +225,7 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         readOn: false,
         lost: null,
         down: 0,
+        recovering: false,
         begin(this: ScenePlay): void {
             begin(this);
         },
@@ -217,6 +240,7 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
                 const isBehind = this.probe.state === ProbeState.Gone && !this.probe.along;
                 this.lost = lossOf(player) ?? (isBehind ? "behind" : this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
             }
+            if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) fetchBack(this);
             if (step === undefined || !met(step.goal, this)) return;
             this.finished.push(this.ran);
             this.playing++;
