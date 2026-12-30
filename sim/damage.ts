@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
-import { Terminal, deflected, incidenceAngle, strike } from "./ballistics.js";
+import { Terminal, deflected, incidenceAngle, strike, type Strike } from "./ballistics.js";
 import { BOTH_LAYERS, HullPath, modulesAlong, OWN_LAYERS, type HullDesigns, type Hulls } from "./hull.js";
 import type { SpatialGrid } from "./spatialGrid.js";
 import { jointBetween, joints } from "./connectivity.js";
@@ -12,6 +12,10 @@ import { RESTITUTION, type Contacts } from "./collision.js";
 import { atan2, cos, exp, floor, max, min, PI, round as nearest, sin, sqrt } from "./math.js";
 import { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_SHARE, Scars } from "./scars.js";
 import { COMPLEXITY_WORK, EXPLOSIVE_YIELD, FUEL_DENSITY, FUEL_DRAG_COEFFICIENT, type ModuleSpec, type ModuleStats } from "./modules.js";
+
+/** What a round did to the module it met, and where it skidded off to: filled in afresh for each, so walking a round allocates nothing. */
+const STRIKE: Strike = { outcome: Terminal.Embed, residualSpeed: 0, energy: 0 };
+const AWAY = { x: 0, y: 0 };
 
 /**
  * What a hit does to the ship it landed on.
@@ -1265,7 +1269,7 @@ function walkRound(
             const incidence = nx === 0 && ny === 0 ? 0 : incidenceAngle(ux, uy, nx, ny);
             const before = rng === undefined ? 1 : damage.integrity(bodyIndex, module);
             const arrived = carried;
-            const hit = strike(m, calibre, carried, design.modules[module]!.stats.wallThickness, incidence);
+            const hit = strike(m, calibre, carried, design.modules[module]!.stats.wallThickness, incidence, STRIKE);
 
             damage.absorb(bodyIndex, module, hit.energy);
             {
@@ -1375,7 +1379,7 @@ function walkRound(
                 if (skid === MAX_SKIDS) return out;
                 // On along a new line from the face, the way the skid sent it.
                 within = k > 0 && path.exit[k - 1]! - reach >= at - ARRIVAL_SLACK ? path.module[k - 1]! : -1;
-                const away = deflected(ux, uy, nx, ny);
+                const away = deflected(ux, uy, nx, ny, AWAY);
                 ox += ux * at;
                 oy += uy * at;
                 ux = away.x;
