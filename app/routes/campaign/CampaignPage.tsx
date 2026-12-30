@@ -1,4 +1,5 @@
 import { styled } from "@linaria/react";
+import { PICK_PX } from "~/render/camera";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
@@ -89,8 +90,8 @@ const Ringed = styled.div`
     border-radius: 50%;
     pointer-events: none;
 `;
-/** The least a ring's radius, CSS pixels. */
-const RING_PX = 16;
+/** The least a ring's radius, CSS pixels: as far out as a click on something drawn smaller still lands. */
+const RING_PX = PICK_PX;
 
 /** Where the scene has got to, as plain data to be read ten times a second. */
 interface At {
@@ -380,7 +381,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             (ring as HTMLElement).hidden = hidden;
             if (hidden) continue;
             const { left, top, scale } = view.placeOf(ship.x, ship.y);
-            const across = 2 * Math.max(RING_PX, ship.currentStructure.radius * scale + 6);
+            // On its hull circle, which a click anywhere inside lands on, the dashes drawn inside it.
+            const across = 2 * Math.max(RING_PX, ship.currentStructure.radius * scale);
             (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${across}px; height: ${across}px`;
         }
         sight.draw(dark.current, at?.sight, player === undefined ? null : view.placeOf(player.x, player.y));
