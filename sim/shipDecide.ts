@@ -369,6 +369,19 @@ export function withdraws(ships: Ships, i: number, b: number, fighting: number):
     return false;
 }
 
+/** How far ship `t` is from ship `i` if it would cover it within `range`, else -1. */
+function coverServes(ships: Ships, bodies: Bodies, i: number, b: number, lift: number, range: number, t: number): number {
+    const approach = ships.doctrines[i]!.approach;
+    const mine = ships.designs[i]!.radius;
+    if (t === i || ships.alive[t] !== 1 || (ships.derelict[t] === 0 && ships.hostile(i, t))) return -1;
+    const tb = bodies.indexOf(ships.bodyIds[t]!);
+    if (tb < 0 || tb === b || bodies.ghost[tb] === 1 || bodies.radius[tb]! < approach.hideSize * mine) return -1;
+    const d = max(0, length(bodies.x[tb]! - bodies.x[b]!, bodies.y[tb]! - bodies.y[b]!) - bodies.radius[tb]!);
+    if (d > range || shipFlight.exposedBehind(ships, bodies, i, b, tb)) return -1;
+    if (!within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]! + mine)) return -1;
+    return d;
+}
+
 /**
  * Cover for withdrawing ship `i` to hide behind: what it hides behind
  * already while that still serves, or the nearest friend or body on no
@@ -382,21 +395,12 @@ export function coverFor(ships: Ships, bodies: Bodies, i: number, b: number, lif
     const mine = ships.designs[i]!.radius;
     const range = approach.hideRange * mine;
     if (!(range > 0)) return NO_TARGET;
-    const serves = (t: number): number => {
-        if (t === i || ships.alive[t] !== 1 || (ships.derelict[t] === 0 && ships.hostile(i, t))) return -1;
-        const tb = bodies.indexOf(ships.bodyIds[t]!);
-        if (tb < 0 || tb === b || bodies.ghost[tb] === 1 || bodies.radius[tb]! < approach.hideSize * mine) return -1;
-        const d = max(0, length(bodies.x[tb]! - bodies.x[b]!, bodies.y[tb]! - bodies.y[b]!) - bodies.radius[tb]!);
-        if (d > range || shipFlight.exposedBehind(ships, bodies, i, b, tb)) return -1;
-        if (!within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]! + mine)) return -1;
-        return d;
-    };
     const held = ships.hiding[i]!;
-    if (held !== NO_TARGET && serves(held) >= 0) return held;
+    if (held !== NO_TARGET && coverServes(ships, bodies, i, b, lift, range, held) >= 0) return held;
     let best = NO_TARGET;
     let nearest = Infinity;
     for (let t = 0; t < ships.alive.length; t++) {
-        const d = serves(t);
+        const d = coverServes(ships, bodies, i, b, lift, range, t);
         if (d >= 0 && d < nearest) {
             nearest = d;
             best = t;

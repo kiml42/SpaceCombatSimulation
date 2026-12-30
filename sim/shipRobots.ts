@@ -1209,7 +1209,9 @@ export function sendToStrip(
                 sendHome(ships, b, design, robot, owner, m);
                 return true;
             }
-            if (robots.some((other) => other.bay === m)) continue;
+            let homing = false;
+            for (let k = 0; k < robots.length && !homing; k++) homing = robots[k]!.bay === m;
+            if (homing) continue;
         }
         let crowd = 0;
         for (let k = 0; k < robots.length; k++) if (robots[k] !== robot && robots[k]!.target === m) crowd++;
