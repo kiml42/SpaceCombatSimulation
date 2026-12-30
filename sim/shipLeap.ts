@@ -112,6 +112,8 @@ const LEAP_RESCUE = 2;
 const LEAP_STRAIGHTER = 0.4;
 /** How fast one is thrown off a hull as the part under it is destroyed, m/s. */
 const THROWN_AT = 1;
+/** How long one adrift may still not take hold of the hull it came off, s. */
+const CLEAR_AFTER = 4;
 /** Carried round faster than this by a spinning piece, it lets go rather than leap once its ship is as near as this, skin to skin, and as steady, m/s and m. */
 const SPUN_OFF_AT = 1.2;
 const BESIDE = 15;
@@ -795,7 +797,8 @@ function fly(ships: Ships, world: World, leaper: Leaper): void {
     const homeBody = bodyOf(ships, bodies, leaper.home);
     const goalBody = bodyOf(ships, bodies, leaper.goal);
     const leavingBody = bodyOf(ships, bodies, leaper.leaving);
-    if (leavingBody < 0) leaper.leaving = -1;
+    // Its ship may have come after it at once, and never be left behind.
+    if (leavingBody < 0 || leaper.lost > CLEAR_AFTER) leaper.leaving = -1;
     for (let b = 0; b < bodies.highWater; b++) {
         const design = ships.hullDesign[b];
         if (bodies.alive[b] === 0 || design === null || design === undefined) continue;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lossOf, shipIn } from "../campaign/scene.js";
+import { lossOf, playScene, shipIn } from "../campaign/scene.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give } from "../scenarios/commands.js";
@@ -8,6 +8,7 @@ import { LEAPT_FROM } from "../scenarios/prologue.js";
 import type { Battle } from "../scenarios/types.js";
 import { capture, compileBlueprint, DAMAGE_ENERGY_PER_KG, settleIds, Snapshot, type Blueprint, type ShipView } from "../sim/index.js";
 import type { Robot } from "../sim/robots.js";
+import { lostFooting } from "../sim/shipLeap.js";
 import { breakApart } from "../sim/shipBreakup.js";
 import { NO_TARGET } from "../sim/ships.js";
 import { merge } from "../sim/shipWeld.js";
@@ -58,6 +59,16 @@ describe("the companion when what it is on goes", () => {
         expect(until(run, 90, () => run.ships.leapers.length === 0)).toBe(true);
         expect(companion(run)).toBeDefined();
         expect(lossOf(see(run))).toBeNull();
+    });
+
+    it("is picked up by a ship sent for it at once", () => {
+        const { run, m } = outOnItsHull();
+        destroy(run, body(run, LEAPING), m);
+        run.step();
+        run.step();
+        recover(run);
+        expect(until(run, 60, () => run.ships.leapers.length === 0)).toBe(true);
+        expect(companion(run)).toBeDefined();
     });
 
     it("is thrown off a wreck when the part under it there is destroyed", () => {
@@ -143,6 +154,36 @@ describe("the companion when what it is on goes", () => {
             expect(copy.ships.leapers[0]?.x).toBe(run.ships.leapers[0]?.x);
             expect(copy.world.bodies.x[0]).toBe(run.world.bodies.x[0]);
         });
+    });
+
+    it("is still gone for by a scene playing itself once the step changes", () => {
+        const away = { kind: "order", ships: [LEAPING], order: { kind: "waypoint", target: 1 }, append: false } as const;
+        const run = playScene(
+            {
+                player: LEAPING,
+                start: () => leap(3, 400),
+                steps: [
+                    { name: "first", goal: (_, __, spent) => spent > 3 },
+                    { name: "second", goal: () => false },
+                ],
+            },
+            3,
+            { second: () => [away] },
+        );
+        for (let i = 0; i < 60; i++) run.step();
+        const robots = run.ships.robots.on(body(run, LEAPING))!;
+        const at = robots.findIndex((r) => r.companion);
+        lostFooting(run.ships, run.world.bodies, body(run, LEAPING), robots, at);
+        const orders = (): string[] | undefined => see(run).orders?.map((o) => o.kind);
+        expect(until(run, 1, () => orders()?.[0] === "recover")).toBe(true);
+        expect(until(run, 5, () => run.playing === 1)).toBe(true);
+        expect(see(run).leap?.at).toBe("adrift");
+        for (let i = 0; i < 12; i++) run.step();
+        expect(orders()).toEqual(["recover"]);
+        // Back, it goes on with what that step told it.
+        expect(until(run, 120, () => run.ships.leapers.length === 0)).toBe(true);
+        for (let i = 0; i < 12; i++) run.step();
+        expect(orders()).toEqual(["waypoint"]);
     });
 
     it("waits rather than step onto a part burning through", () => {

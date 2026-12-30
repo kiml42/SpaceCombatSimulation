@@ -179,6 +179,8 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
     const begin = (play: ScenePlay): void => {
         const step = scene.steps[play.playing];
         play.readOn = false;
+        // Its orders may take the place of the one to fetch the companion, which is then given again.
+        play.recovering = false;
         give(play, {
             kind: "job",
             ships: [scene.player],
