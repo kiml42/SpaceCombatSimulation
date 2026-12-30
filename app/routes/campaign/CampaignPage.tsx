@@ -80,7 +80,7 @@ const Ringed = styled.div`
     border-radius: 50%;
     pointer-events: none;
 `;
-/** The least a ring's radius, CSS pixels: no further out than a click on what it rings still lands. */
+/** The least a ring's radius, CSS pixels: as far out as a click on something drawn smaller still lands. */
 const RING_PX = PICK_PX;
 
 /** Where the scene has got to, as plain data to be read ten times a second. */
@@ -368,7 +368,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             (ring as HTMLElement).hidden = hidden;
             if (hidden) continue;
             const { left, top, scale } = view.placeOf(ship.x, ship.y);
-            const across = 2 * Math.max(RING_PX, ship.currentStructure.radius * scale + 6);
+            // On its hull circle, which a click anywhere inside lands on, the dashes drawn inside it.
+            const across = 2 * Math.max(RING_PX, ship.currentStructure.radius * scale);
             (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${across}px; height: ${across}px`;
         }
         sight.draw(dark.current, wanted, player === undefined ? null : view.placeOf(player.x, player.y));
