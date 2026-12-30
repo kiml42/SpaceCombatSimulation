@@ -263,10 +263,10 @@ export function BattlePage() {
         pick(CUSTOM);
         show(view, CUSTOM, false);
     };
-    const changeSetup = (nextSlots: readonly Slot[], nextFields: SetupFields): void => {
+    const changeSetup = (nextSlots: readonly Slot[], nextFields: SetupFields, whole = false): void => {
         setSlots(nextSlots);
         setFields(nextFields);
-        if ((battle.current?.world.tick ?? 0) > 0) {
+        if (!whole && (battle.current?.world.tick ?? 0) > 0) {
             setPending(true);
             return;
         }

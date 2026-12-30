@@ -57,7 +57,8 @@ const MAP_ROWS = mapFields("");
 export interface CustomPanelProps {
     readonly slots: readonly Slot[];
     readonly fields: SetupFields;
-    readonly onChange: (slots: readonly Slot[], fields: SetupFields) => void;
+    /** A change to the setup; `whole` where it replaces the setup outright, as a file does, rather than adjusts it. */
+    readonly onChange: (slots: readonly Slot[], fields: SetupFields, whole?: boolean) => void;
     /** Take a side to its editor. */
     readonly onEdit: (index: number) => void;
     readonly onFight: () => void;
@@ -79,7 +80,8 @@ export function CustomPanel({ slots, fields, onChange, onEdit, onFight, pending 
 
     const field = (key: Exclude<keyof SetupFields, "map">) => (value: string) => onChange(slots, { ...fields, [key]: value });
     const mapField = (key: MapKey) => (value: string) => onChange(slots, { ...fields, map: { ...fields.map, [key]: value } });
-    const adopt = (setup: BattleSetup, from: string): void => onChange(slotsOf(setup, from), fieldsOf(setup));
+    // A setup read whole, from a file, is the battle asked for: it starts at once, under way or not.
+    const adopt = (setup: BattleSetup, from: string): void => onChange(slotsOf(setup, from), fieldsOf(setup), true);
 
     const exportSetup = (): void => {
         const text = `${JSON.stringify(serialiseBattleSetup(setupOf(slots, fields)), null, 2)}\n`;
