@@ -47,8 +47,14 @@ const Words = styled.div`
     flex: 1;
     min-height: 0;
     margin: 0;
-    padding: 0;
+
+    /* Some browsers lay the scrollbar over the text rather than beside it. */
+    padding: 0 0.9rem 0 0;
     overflow-y: auto;
+    scrollbar-width: thin;
+
+    /* Kept for it, so that the lines do not wrap afresh as it comes. */
+    scrollbar-gutter: stable;
     overscroll-behavior: contain;
     touch-action: pan-y;
 
