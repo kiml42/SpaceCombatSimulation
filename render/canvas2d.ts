@@ -4594,7 +4594,8 @@ function wrecksIn(snapshot: Snapshot, column: 0 | 1): StripShip[] {
  * controls, a side's ships of one design sharing a tile when there are too
  * many, as they come and go in numbers. `ratio` is canvas pixels per CSS pixel.
  * `salvager`, a side, has the wrecks with something left to take apart listed
- * too, across from its own ships.
+ * too, across from its own ships. `most` is how many tiles a side has before
+ * its ships share them.
  */
 export function fleetStrips(
     snapshot: Snapshot,
@@ -4605,6 +4606,7 @@ export function fleetStrips(
     salvager: number | null = null,
     zoom?: StripZoom,
     now = 0,
+    most?: number,
 ): Strips {
     const ships: StripShip[] = [];
     const wrecks = salvager === null ? [] : wrecksIn(snapshot, salvager % 2 === 0 ? 1 : 0);
@@ -4644,6 +4646,7 @@ export function fleetStrips(
         smallest: STRIP_MIN_PX * ratio,
         margin: STRIP_MARGIN_PX * ratio,
         gap: STRIP_GAP_PX * ratio,
+        ...(most === undefined ? {} : { most }),
     };
     return stripsFor([...listed, ...wrecks], widthPx, heightPx, settings, zoom, now);
 }

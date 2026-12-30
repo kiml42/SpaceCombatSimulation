@@ -112,6 +112,8 @@ const Kind = styled.span`
 
 interface EntriesProps {
     readonly id: string;
+    /** Which library the entries are from. */
+    readonly kind: "ship" | "fleet";
     readonly title: string;
     /** What the filter has in it, to say so when nothing matches. */
     readonly filter: string;
@@ -122,7 +124,7 @@ interface EntriesProps {
     readonly fleet: (entry: string) => Fleet | null;
 }
 
-function Entries({ id, title, filter, entries, edit, fleet }: EntriesProps) {
+function Entries({ id, kind, title, filter, entries, edit, fleet }: EntriesProps) {
     const navigate = useNavigate();
     const categorised = entries.some((entry) => entry.category !== undefined);
     const groups = categorised ? byCategory(entries, (entry) => entry.category) : [["", [...entries]] as const];
@@ -156,7 +158,7 @@ function Entries({ id, title, filter, entries, edit, fleet }: EntriesProps) {
                                         title="Fight it in the Simulator, against an opponent of its mass"
                                         onClick={() => {
                                             const opened = fleet(value);
-                                            if (opened !== null) void navigate(battleRoute(opened, true));
+                                            if (opened !== null) void navigate(battleRoute(opened, true, { kind, key: value }));
                                         }}
                                     >
                                         Test in Simulator
@@ -209,6 +211,7 @@ export function LibraryPage() {
             </Header>
             <Entries
                 id="libraryShips"
+                kind="ship"
                 title="Ships"
                 filter={filter}
                 entries={shown(ships.list())}
@@ -217,6 +220,7 @@ export function LibraryPage() {
             />
             <Entries
                 id="libraryFleets"
+                kind="fleet"
                 title="Fleets"
                 filter={filter}
                 entries={shown(fleets.list())}

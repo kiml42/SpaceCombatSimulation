@@ -632,15 +632,24 @@ export interface Approach {
  * a target of `targetRadius`, given its own `reach`: `standoffRadii` of the
  * target's radius off its skin, no further out than `standoff` of its reach,
  * give or take `tolerance`; or `distance` off its skin, where an order says.
+ * Written into `out` where given, so a caller every step allocates nothing.
  */
-export function holdBand(approach: Approach, reach: number, targetRadius: number, distance?: number): { min: number; max: number } {
+export function holdBand(
+    approach: Approach,
+    reach: number,
+    targetRadius: number,
+    distance?: number,
+    out: { min: number; max: number } = { min: 0, max: 0 },
+): { min: number; max: number } {
     const off = approach.standoffRadii * targetRadius;
     const cap = approach.standoff * reach;
     const wanted = targetRadius + (distance ?? (off < cap ? off : cap));
     const min = wanted * (1 - approach.tolerance);
     const max = wanted * (1 + approach.tolerance);
     const floor = min > 0 ? min : 0;
-    return { min: floor, max: max > floor ? max : floor };
+    out.min = floor;
+    out.max = max > floor ? max : floor;
+    return out;
 }
 
 /**

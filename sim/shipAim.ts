@@ -319,7 +319,8 @@ const REACH_FLOOR = 0.25;
  */
 export function reachAt(ships: Ships, i: number, target: number): number {
     const design = ships.designs[i]!;
-    if (design.mainWeaponEngines.length > 0 || design.warheads.some((head) => head.main)) return design.reach;
+    if (design.mainWeaponEngines.length > 0) return design.reach;
+    for (let w = 0; w < design.warheads.length; w++) if (design.warheads[w]!.main) return design.reach;
     const modules = ships.designs[target]!.modules.length;
     let reach = 0;
     let mounts = 0;
