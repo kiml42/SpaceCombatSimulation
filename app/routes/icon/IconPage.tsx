@@ -3,7 +3,7 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type 
 import type { Arcs } from "~/render/canvas2d";
 import { parseBlueprint, parseFleet, serialiseBlueprint, serialiseFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { BUILDER_LIGHT, DEFAULT_LIGHT, type Light } from "~/render/light";
-import { LIGHTS } from "~/scenarios/lights";
+import { lightName, LIGHTS } from "~/scenarios/lights";
 import {
     drawIconScene,
     gunTraverse,
@@ -26,12 +26,6 @@ import { Button } from "~/ui/buttons/Button";
 import { SliderField } from "~/ui/fields/SliderField";
 import { iconSettings, iconSettingsFile, keepIcon, keptIcon, parseIconSettings, type KeptIcon } from "./keptIcon";
 import defaultSettings from "./icon.json";
-
-/** A light's name as a player reads it: `redDwarf` as "Red dwarf". */
-function lightName(key: string): string {
-    const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-    return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
 const LIGHT_CHOICES: readonly (readonly [string, Light])[] = [
     ["builder", BUILDER_LIGHT],
