@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from "three";
 import type { ShipModuleKind } from "~/sim/index";
 import { boundsOf, burial, reachAlong, wrap, type Hit } from "./geometry";
-import { instancesOf, layout, quad, quat, reflected, triple, vec, type Instance, type Part, type Ship } from "./model";
+import { instancesOf, layout, quad, quat, reflected, triple, updated, vec, type Instance, type Part, type Ship } from "./model";
 
 /** SPIKE: the design being edited, its history, what is picked, and how it is being looked at. No DOM. */
 
@@ -47,7 +47,7 @@ const KEPT = "spike3d.ship";
 export function keptShip(): Ship | null {
     try {
         const ship = JSON.parse(localStorage.getItem(KEPT) ?? "null") as Ship | null;
-        return ship !== null && Array.isArray(ship.parts) ? ship : null;
+        return ship !== null && Array.isArray(ship.parts) ? updated(ship) : null;
     } catch {
         return null;
     }

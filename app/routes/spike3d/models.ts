@@ -14,7 +14,7 @@ import {
     type Plane,
 } from "three";
 import type { ShipModuleKind } from "~/sim/index";
-import { engineRows, isPlate, reachOf, throatShare, type Instance } from "./model";
+import { domeOf, engineRows, isPlate, reachOf, throatShare, type Instance } from "./model";
 
 /** SPIKE: how each block is drawn: a box in its kind's colour, with bells, barrels and domes where it has them. */
 
@@ -35,9 +35,6 @@ const COLOURS: Partial<Record<ShipModuleKind, string>> = {
     claw: "#8b919a",
 };
 export const colourOf = (part: Instance["part"]): string => (isPlate(part) ? "#5a6c80" : (COLOURS[part.kind] ?? "#888888"));
-
-/** How much of a turret's height is the base it stands on, under its dome. */
-export const TURRET_BASE = 0.35;
 
 export interface Model {
     readonly group: Group;
@@ -72,21 +69,19 @@ export function modelOf(instance: Instance): Model {
     const front = length / 2;
     const reach = reachOf(part);
     const outlets = part.settings.barrels ?? 1;
-    if (part.kind === "turret" || part.kind === "beamTurret") {
-        const base = height * TURRET_BASE;
-        box(length, width, base, 0, -height / 2 + base / 2);
-        const radius = Math.min(length, width) * 0.42;
-        const dome = new SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
-        dome.scale(radius, radius, height - base);
-        add(dome, paint, 0, 0, -height / 2 + base);
-        const bore = Math.min(radius / (outlets * 1.6), height * 0.16);
+    const dome = domeOf(part);
+    if (dome > 0) {
+        box(length, width, height, 0, 0);
+        const shell = new SphereGeometry(dome, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
+        add(shell, paint, 0, 0, height / 2);
+        const bore = dome / Math.max(5, outlets * 1.8);
         for (let i = 0; i < outlets; i++)
             add(
                 new CylinderGeometry(bore * 0.6, bore * 0.7, length * 0.75, 10),
                 metal,
                 length * 0.375,
                 (i - (outlets - 1) / 2) * bore * 2.2,
-                -height / 2 + base + height * 0.22,
+                height / 2 + dome * 0.35,
                 true,
             );
     } else {

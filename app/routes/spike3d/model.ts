@@ -31,6 +31,8 @@ export interface Ship {
     readonly name: string;
     readonly parts: readonly Part[];
     readonly nextId: number;
+    /** 2 once a turret's size is its block alone; before, its dome was part of it (`updated`). */
+    readonly version?: number;
 }
 
 /** One block as it stands on the ship: a part, or one of its reflections. `side` says which: 1 across Y, 2 across Z. */
@@ -53,7 +55,7 @@ export interface Box {
     readonly half: Triple;
 }
 
-export const EMPTY: Ship = { name: "Untitled", parts: [], nextId: 1 };
+export const EMPTY: Ship = { name: "Untitled", parts: [], nextId: 1, version: 2 };
 const ON_PLANE = 1e-3;
 
 /** Kinds that go onto the hull by their back, facing out of it. */
@@ -141,6 +143,27 @@ export function reachOf(part: Part): number {
     return reach;
 }
 
+/** How far a turret's dome stands up from its block, and out from its middle: as wide as the block's narrower side, however tall that is. */
+export function domeOf(part: Pick<Part, "kind" | "size">): number {
+    return part.kind === "turret" || part.kind === "beamTurret" ? Math.min(part.size[0], part.size[1]) / 2 : 0;
+}
+
+/** How much of a turret's height was its block, where a kept design's still counts the dome. */
+const OLD_BLOCK = 0.35;
+
+/** A kept design with its turrets' sizes as their blocks alone, each still standing where it did. */
+export function updated(ship: Ship): Ship {
+    if (ship.version === 2) return ship;
+    const parts = ship.parts.map((part) => {
+        if (domeOf(part) === 0) return part;
+        const [length, width, height] = part.size;
+        const block = height * OLD_BLOCK;
+        const up = axesOf(quat(part.turn))[2];
+        return { ...part, size: [length, width, block] as const, pos: triple(vec(part.pos).addScaledVector(up, (block - height) / 2)) };
+    });
+    return { ...ship, parts, version: 2 };
+}
+
 const made = new WeakMap<Part, Instance[]>();
 export function instancesOf(part: Part): readonly Instance[] {
     let list = made.get(part);
@@ -159,6 +182,13 @@ export function instancesOf(part: Part): readonly Instance[] {
                 centre: pos.clone().addScaledVector(axes[0], (length + reach) / 2),
                 axes,
                 half: part.kind === "engine" ? [reach / 2, width / 2, height / 2] : [reach / 2, width / 5, height / 8],
+            });
+        const dome = domeOf(part);
+        if (dome > 0)
+            boxes.push({
+                centre: pos.clone().addScaledVector(axes[2], (height + dome) / 2),
+                axes,
+                half: [dome, dome, dome / 2],
             });
         return { key: `${part.id}:${side}`, part, side, pos, turn, axes, size: part.size, boxes };
     });
@@ -206,9 +236,11 @@ export function figuresOf(part: Part): PartFigures {
         const flatInner = (length - 2 * wall) * (width - 2 * wall) * (stats.thickness - 2 * wall);
         const room = flatInner > 0 ? inner / flatInner : 1;
         // Bells and mechanisms go with the face they are on, not with the room inside.
-        const works = part.kind === "engine" || stats.gun !== null ? height / stats.thickness : room;
+        // A turret's gun is in its dome, which goes by the block's plan and not its height.
+        const dome = domeOf(part);
+        const works = dome > 0 ? 1 : part.kind === "engine" || stats.gun !== null ? height / stats.thickness : room;
         const extras = Math.max(0, stats.structureMass - (flatOuter - flatInner) * HULL_DENSITY);
-        const structure = (outer - inner) * HULL_DENSITY + extras * works;
+        const structure = (outer - inner) * HULL_DENSITY + extras * works + 2 * math.PI * dome * dome * wall * HULL_DENSITY;
         found = {
             problem: null,
             mass: structure + stats.fittingMass * works + (stats.fuel + stats.metal) * room,

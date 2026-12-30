@@ -34,7 +34,7 @@ import {
     type Ship,
     type Triple,
 } from "./model";
-import { colourOf, modelOf, TURRET_BASE, type Model } from "./models";
+import { colourOf, modelOf, type Model } from "./models";
 import { offered, type Offer } from "./starters";
 import { AXES, type Store } from "./store";
 
@@ -982,9 +982,7 @@ export class Engine {
         const labels: { at: Vector3; text: string; wide: number }[] = [];
         for (const instance of all) {
             if (!this.shown(instance)) continue;
-            instance.boxes.slice(0, 1).forEach((whole) => {
-                // A turret's dome is round, and is left hollow: only its base is filled in.
-                const box = instance.part.kind === "turret" || instance.part.kind === "beamTurret" ? baseOf(whole) : whole;
+            instance.boxes.slice(0, 1).forEach((box) => {
                 const points = sliceOf(box, cut);
                 if (points.length < 3) return;
                 const middle = points.reduce((sum, p) => sum.add(p), new Vector3()).multiplyScalar(1 / points.length);
@@ -1162,15 +1160,6 @@ export class Engine {
             return { kind: h.kind, axis: h.axis, side: h.side, x: p.x + box.left, y: p.y + box.top };
         });
     }
-}
-
-function baseOf(box: Box): Box {
-    const [length, width, height] = box.half;
-    return {
-        ...box,
-        centre: box.centre.clone().addScaledVector(box.axes[2], -height * (1 - TURRET_BASE)),
-        half: [length, width, height * TURRET_BASE],
-    };
 }
 
 /** The outline a cut makes through a box, in order round it. */
