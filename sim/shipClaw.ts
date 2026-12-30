@@ -2,7 +2,7 @@ import { Bodies } from "./bodies.js";
 import { moduleLayers } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { clawReach, isHullMount, moduleOutline, weldBox, type ModuleSpec } from "./modules.js";
-import { abs, atan2, angleDelta, clamp, cos, length, max, min, sin, sqrt } from "./math.js";
+import { abs, asin, atan2, angleDelta, clamp, cos, distanceToSegment, HALF_PI, length, max, min, sin, sqrt } from "./math.js";
 import { pushBearing } from "./helm.js";
 import { CLAW_GRIP_DEPTH, CLAW_STRENGTH } from "./collision.js";
 import * as shipForage from "./shipForage.js";
@@ -51,6 +51,18 @@ const GRIP_CLEAR = 4;
 
 /** The share of the braking it has that a claw ship plans its last approach on. */
 const GRIP_BRAKING = 0.5;
+
+/** How far round its source from its gate, radians, a ship must be to go round it rather than straight for the gate. */
+const ROUND_TURN = 0.3;
+
+/** The least it aims ahead of itself going round, radians. */
+const ROUND_STEP = 0.6;
+
+/** How far out it goes round, as a share of where the two hulls would only just clear each other. */
+const ROUND_CLEAR = 1.05;
+
+/** The least push towards its source a ship plans its speed round it on, m/s². */
+const ROUND_PUSH = 0.05;
 
 /** How far off square to its face, radians, a claw may be and still close on it. */
 const GRIP_SQUARE = 0.15;
@@ -208,6 +220,42 @@ export function goesStraightIn(ships: Ships, bodies: Bodies, i: number, b: numbe
     return spinsTooFast(ships, bodies, i, b, tb, claw, bodies.angularVel[tb]! / slack);
 }
 
+/** Within how many of its gate's rings of a turning source a ship goes for the gate itself, moving as it does, rather than for where to meet it. */
+const ENTRY_RINGS = 1.5;
+
+/** How far a source must turn before a ship gets to it, radians, for the ship to plan where to meet it. */
+const ENTRY_TURN = 0.5;
+
+/** Where a ship means to come on to its gate's ring: how far round it from the source, how fast, m/s, and in how many seconds. */
+const entry = { bearing: 0, speed: 0, time: 0 };
+
+/**
+ * Into `entry`, where body `b` should come on to the circle `ring` metres round
+ * the turning body `tb` to be going round with it already: as fast round as
+ * the source turns there, and `inward` in. So straight at a source hardly
+ * turning, and nearer the tangent the faster it turns. False where there is
+ * nothing to plan, near it or with it hardly turning before it is reached.
+ */
+function planEntry(bodies: Bodies, b: number, tb: number, ring: number, inward: number): boolean {
+    const fromX = bodies.x[b]! - bodies.x[tb]!;
+    const fromY = bodies.y[b]! - bodies.y[tb]!;
+    const from = length(fromX, fromY);
+    if (!(from > ENTRY_RINGS * ring)) return false;
+    const spin = bodies.angularVel[tb]!;
+    const around = abs(spin) * ring;
+    const speed = length(around, inward);
+    if (!(speed > 0)) return false;
+    const lean = asin(around / speed) - asin((ring * around) / (speed * from));
+    entry.bearing = atan2(fromY, fromX) + (spin > 0 ? lean : -lean);
+    entry.speed = speed;
+    const dx = cos(entry.bearing) * ring - fromX;
+    const dy = sin(entry.bearing) * ring - fromY;
+    const far = length(dx, dy);
+    const closing = ((bodies.vx[b]! - bodies.vx[tb]!) * dx + (bodies.vy[b]! - bodies.vy[tb]!) * dy) / far;
+    entry.time = (2 * far) / (max(closing, speed) + speed);
+    return abs(spin) * entry.time > ENTRY_TURN;
+}
+
 /** Where the jaws of claw `claw` of ship `i` reach to, in its body frame about its centre of mass, into `partAt`. */
 export function jawsTip(ships: Ships, i: number, claw: number): void {
     const module = ships.designs[i]!.modules[claw]!;
@@ -218,13 +266,15 @@ export function jawsTip(ships: Ships, i: number, claw: number): void {
 
 /**
  * Choose, or keep, where ship `i`'s claw will take hold of body `tb`: a
- * point on an outside face of its hull facing the claw, the one whose gate,
- * out along its normal, is nearest the jaws, of those wide enough for the
- * jaws and with room in front of them for the ship to come straight in, if
- * any are, or else of those wide enough, or with room. Kept in `tb`'s frame so it turns with the hull, and kept
- * once the jaws are inside the gate, unless the hull changes or the module
- * is spent; looked at again every `GRIP_RECHOOSE` before that. False with
- * no outside face facing the claw, for it to close on the middle instead.
+ * point on an outside face of its hull, the one whose gate, out along its
+ * normal, is the shortest way round from the jaws, of those wide enough for
+ * the jaws and with room in front of them for the ship to come straight in,
+ * if any are, or else of those wide enough, or with room. One facing away
+ * from the claw needs that room. With `tb` turning, it is chosen from where
+ * the jaws will be as they get there (`planEntry`). Kept in `tb`'s frame so it
+ * turns with the hull, and kept once the jaws are near its gate, unless the
+ * hull changes or the module is spent; looked at again every `GRIP_RECHOOSE`
+ * before that. False with no such face, for it to close on the middle instead.
  */
 export function chooseGrip(
     ships: Ships,
@@ -247,8 +297,8 @@ export function chooseGrip(
     const shipAngle = bodies.angle[b]!;
     const wx = bodies.x[b]! + ships.partAt.x * cos(shipAngle) - ships.partAt.y * sin(shipAngle) - bodies.x[tb]!;
     const wy = bodies.y[b]! + ships.partAt.x * sin(shipAngle) + ships.partAt.y * cos(shipAngle) - bodies.y[tb]!;
-    const qx = wx * c + wy * s;
-    const qy = wy * c - wx * s;
+    let qx = wx * c + wy * s;
+    let qy = wy * c - wx * s;
     const gate = bodies.radius[b]!;
     const kept =
         ships.gripBody[i] === tb &&
@@ -256,9 +306,21 @@ export function chooseGrip(
         ships.gripModule[i]! >= 0 &&
         !ships.damage.spent(tb, ships.gripModule[i]!);
     if (kept) {
-        const out = (qx - ships.gripX[i]!) * ships.gripNx[i]! + (qy - ships.gripY[i]!) * ships.gripNy[i]!;
-        if (out < 2 * gate || (ships.now - ships.gripAt[i]!) * dt < GRIP_RECHOOSE) return true;
+        const gateX = ships.gripX[i]! + ships.gripNx[i]! * gate;
+        const gateY = ships.gripY[i]! + ships.gripNy[i]! * gate;
+        if (length(gateX - qx, gateY - qy) < 2 * gate || (ships.now - ships.gripAt[i]!) * dt < GRIP_RECHOOSE) return true;
     }
+
+    const ring =
+        ships.gripBody[i] === tb
+            ? length(ships.gripX[i]! + ships.gripNx[i]! * (gate + reach), ships.gripY[i]! + ships.gripNy[i]! * (gate + reach))
+            : bodies.radius[tb]! + gate + reach;
+    if (planEntry(bodies, b, tb, ring, clawArrival(ships, bodies, b, claw))) {
+        const there = entry.bearing - angle - bodies.angularVel[tb]! * entry.time;
+        qx = cos(there) * (ring - reach);
+        qy = sin(there) * (ring - reach);
+    }
+    const bearing = atan2(qy, qx);
 
     const outlines = ships.gripOutlines;
     const starts = ships.gripStarts;
@@ -300,8 +362,7 @@ export function chooseGrip(
             // Outward, the outline being anticlockwise.
             const nx = ty;
             const ny = -tx;
-            // Facing the jaws.
-            if ((qx - ax) * nx + (qy - ay) * ny <= 0) continue;
+            const behind = (qx - ax) * nx + (qy - ay) * ny <= 0;
             // Where the jaws are square across from, but the middle of a face only a few jaws wide.
             const margin = min(width, span) / 2;
             const slides = span >= 4 * width;
@@ -327,8 +388,11 @@ export function chooseGrip(
                 // Outside: no other module just beyond it, nor a mount's own barrels.
                 if (insideAnyOutline(ships, m, px + nx * 0.01, py + ny * 0.01)) continue;
                 if (block !== null && insideOutline(ships, m, px + nx * 0.01, py + ny * 0.01)) continue;
-                // Nearer, and on rock richer in what a rock holds: the robots mine out from where it grips.
-                const cost = length(px + nx * gate - qx, py + ny * gate - qy) / (RICH_FLOOR + wedgeWorth(spec));
+                // Nearer, going round to it, and on rock richer in what a rock holds: the robots mine out from where it grips.
+                const gateX = px + nx * gate;
+                const gateY = py + ny * gate;
+                const around = (bodies.radius[tb]! + gate) * abs(angleDelta(bearing, atan2(gateY, gateX)));
+                const cost = (around + length(gateX - qx, gateY - qy)) / (RICH_FLOOR + wedgeWorth(spec));
                 const fits = span >= width ? 2 : 0;
                 // Not worth asking about room in front of one that could not win with it.
                 if (fits + 1 < bestTier || (fits + 1 === bestTier && !(cost < best))) continue;
@@ -336,6 +400,7 @@ export function chooseGrip(
                 const room =
                     corridorClear(ships, px, py, nx, ny, gate, GRIP_CLEAR * gate) &&
                     wayInClear(ships, px, py, nx, ny, reach, GRIP_CLEAR * gate);
+                if (behind && !room) continue;
                 const tier = fits + (room ? 1 : 0);
                 if (tier < bestTier || (tier === bestTier && !(cost < best))) continue;
                 bestTier = tier;
@@ -510,8 +575,10 @@ function blockOutline(spec: ModuleSpec): number[] {
 }
 
 /**
- * Bring claw `claw` in square to the face `chooseGrip` chose: make for its
- * gate, a ship's radius out along its normal, down a stopping curve, the
+ * Bring claw `claw` in square to the face `chooseGrip` chose: make for where
+ * to meet its gate, a ship's radius out along its normal, if the source is
+ * turning (`planEntry`), then for the gate, round the source where it is in
+ * the way, down a stopping curve, the
  * jaws on the source's middle until it is near and then turned on to the
  * face; and there, once the jaws are on that
  * line and square to the face, straight in, down a stopping curve as
@@ -579,10 +646,48 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
         wantY = -ny * closing + nx * sideways;
     } else {
         // To the gate, slowing as it gets there.
-        ships.viaX[i] = gateX;
-        ships.viaY[i] = gateY;
-        const dx = gateX - tipX;
-        const dy = gateY - tipY;
+        let dx = gateX - tipX;
+        let dy = gateY - tipY;
+        // How far on from there it still has to go, and the fastest it may be going there, to go round.
+        let beyond = 0;
+        let fastest = Infinity;
+        // How fast it is to be going there, and what the gate's own motion is short of the source's.
+        const arrive = clawArrival(ships, bodies, b, claw);
+        let meeting = arrive;
+        let baseX = 0;
+        let baseY = 0;
+        // Its middle about the source's, now and once its jaws are at the gate.
+        const reach = length(ships.partAt.x, ships.partAt.y);
+        const fromX = bodies.x[b]! - bodies.x[tb]!;
+        const fromY = bodies.y[b]! - bodies.y[tb]!;
+        const from = length(fromX, fromY);
+        const toX = gateX + nx * reach - bodies.x[tb]!;
+        const toY = gateY + ny * reach - bodies.y[tb]!;
+        const ring = length(toX, toY);
+        if (planEntry(bodies, b, tb, ring, arrive)) {
+            dx = cos(entry.bearing) * ring - fromX;
+            dy = sin(entry.bearing) * ring - fromY;
+            meeting = entry.speed;
+            baseX = bodies.vx[tb]! - vx;
+            baseY = bodies.vy[tb]! - vy;
+        } else {
+            const clear = bodies.radius[tb]! + bodies.radius[b]!;
+            const bearing = atan2(fromY, fromX);
+            const turn = angleDelta(bearing, atan2(toY, toX));
+            if (abs(turn) > ROUND_TURN && distanceToSegment(0, 0, fromX, fromY, toX, toY) < min(clear, 0.95 * ring)) {
+                // By the tangent to the circle clear of it, or along that circle once there.
+                const step = min(abs(turn), max(from > clear ? HALF_PI - asin(clear / from) : 0, ROUND_STEP));
+                const out = ROUND_CLEAR * clear;
+                const on = bearing + (turn < 0 ? -step : step);
+                dx = cos(on) * out - fromX;
+                dy = sin(on) * out - fromY;
+                beyond = (abs(turn) - step) * out + abs(out - ring);
+                const inward = shipFlight.accelerationAlong(ships, bodies, i, b, -fromX / from, -fromY / from, shipAngle);
+                fastest = sqrt(GRIP_BRAKING * out * max(ROUND_PUSH, inward));
+            }
+        }
+        ships.viaX[i] = tipX + dx;
+        ships.viaY[i] = tipY + dy;
         const span = length(dx, dy);
         if (span > 0) {
             const ux = dx / span;
@@ -592,11 +697,15 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
             if (span > 2 * gate) ships.gripHeading = atan2(bodies.y[tb]! - bodies.y[b]!, bodies.x[tb]! - bodies.x[b]!) - jaws;
             const retro = shipFlight.accelerationAlong(ships, bodies, i, b, -ux, -uy, ships.gripHeading);
             const braking = GRIP_BRAKING * max(approach.brake * retro - pull, 0.1 * approach.brake * retro);
-            const stopping = stoppingSpeed(braking, span, approach.responseTime);
-            const arrive = clawArrival(ships, bodies, b, claw);
-            const speed = min(approach.clawSpeed, sqrt(stopping * stopping + arrive * arrive), span / max(approach.responseTime, 1e-3));
-            wantX = ux * speed;
-            wantY = uy * speed;
+            const stopping = min(
+                length(fastest, stoppingSpeed(braking, span, approach.responseTime)),
+                stoppingSpeed(braking, span + beyond, approach.responseTime),
+            );
+            // Slower still over the last of it, but where it means to be going as it gets there.
+            const settle = (meeting > arrive ? meeting : 0) + (span + beyond) / max(approach.responseTime, 1e-3);
+            const speed = min(approach.clawSpeed, sqrt(stopping * stopping + meeting * meeting), settle);
+            wantX = baseX + ux * speed;
+            wantY = baseY + uy * speed;
             closing = -(wantX * nx + wantY * ny);
         }
     }
@@ -608,13 +717,15 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
     // from further off this would only hurry it in.
     const near = lined || standOff || length(gateX - tipX, gateY - tipY) <= 2 * gate;
     const swing = near ? spin * spin : 0;
+    // And turned with the source as it moves in or along, or it circles its gate rather than settling there.
+    const turning = near ? 2 * spin : 0;
     shipFlight.urge(
         ships,
         URGE_REFERENCE,
         vx + wantX + turn * reachY,
         vy + wantY - turn * reachX,
-        -swing * (bodies.x[b]! - bodies.x[tb]!),
-        -swing * (bodies.y[b]! - bodies.y[tb]!),
+        -swing * (bodies.x[b]! - bodies.x[tb]!) - turning * wantY,
+        -swing * (bodies.y[b]! - bodies.y[tb]!) + turning * wantX,
     );
     return closing;
 }

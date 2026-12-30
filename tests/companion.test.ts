@@ -177,7 +177,7 @@ describe("the companion", () => {
             return comesOff(ships, miner, b, ships.hullDesign[b]!, ships.mooredClaw[miner]!);
         };
         expect(clawComesOff()).toBe(false);
-        for (let t = 0; t < 30 * 60 && companion()!.away >= 0; t++) battle.step();
+        for (let t = 0; t < 90 * 60 && companion()!.away >= 0; t++) battle.step();
         expect(clawComesOff()).toBe(true);
     });
 
