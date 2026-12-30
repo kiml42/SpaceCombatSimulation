@@ -12,8 +12,8 @@ describe("a claw's arms as drawn", () => {
         expect(clawJoints(claw(0.5))).toBe(1);
         expect(clawJoints(claw(1))).toBe(2);
         expect(clawJoints(claw(3))).toBe(3);
-        // The default reach is one of two joints.
-        expect(clawJoints({ kind: "claw", x: 0, y: 0, length: 1, width: 5 })).toBe(2);
+        // The default reach is one of three joints.
+        expect(clawJoints({ kind: "claw", x: 0, y: 0, length: 1, width: 5 })).toBe(3);
     });
 
     it("run unbroken from the block's face to a point at their full reach, inside its width", () => {

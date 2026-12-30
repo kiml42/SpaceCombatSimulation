@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
+import { BackToLibrary, useFromLibrary } from "~/features/library/BackToLibrary";
 import { EditorDocument } from "~/editor/document";
 import { renameShip } from "~/editor/edit";
 import { replacedName } from "~/editor/fleetEdit";
@@ -56,7 +57,7 @@ import {
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
-import { backBlock, SidebarTitle, SkirmishBudget, skirmishLimit } from "../fleet/SkirmishCard";
+import { backBlock, readyLine, SidebarTitle, SkirmishBudget, skirmishLimit } from "../fleet/SkirmishCard";
 import { budgetUsed } from "~/features/skirmish/BudgetTable";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
 import { useShipEditing } from "./useShipEditing";
@@ -211,6 +212,7 @@ export function ShipPage() {
     const edits = useShipEditing(doc, filed);
     const { engine, editing, refresh, reopen } = edits;
     const menu = useRef<PauseMenuHandle>(null);
+    const openedFromLibrary = useFromLibrary();
     // A first ship from nothing goes straight into the tutorial; anything else is offered it first.
     const [startsBlank] = useState(() => doc.view.modules.length === 0);
     const help = useHelp(SHIP_HELP_KEY, { auto: !startsBlank });
@@ -399,6 +401,7 @@ export function ShipPage() {
     const skirmishLimitNow =
         skirmishNow !== null && broken === undefined && fleetFault(skirmishNow.player) === null ? skirmishLimit(skirmishNow) : null;
     const skirmishBlocks = skirmishLimitNow === null ? [] : [skirmishLimitNow];
+    const skirmishReady = skirmishNow === null ? null : readyLine(skirmishNow, broken === undefined);
     const tourSteps =
         tour === null
             ? null
@@ -493,6 +496,7 @@ export function ShipPage() {
                     unsaved={inFleet === null && (!listed || reverts) ? { what: name, save } : null}
                     help={{ label: SHIP_HELP_LABEL, show: help.show }}
                 />
+                {openedFromLibrary && inFleet === null && <BackToLibrary leave={(then) => menu.current?.leave(then)} />}
                 <FullScreenButton />
                 {inFleet === null && (
                     <select
@@ -724,6 +728,7 @@ export function ShipPage() {
                         doc={doc}
                         envelope={engine?.envelope() ?? null}
                         blocks={skirmishBlocks}
+                        {...(skirmishReady === null ? {} : { ready: skirmishReady })}
                         onIgnore={ignoreWarnings}
                         onShow={(modules) => engine?.show(modules)}
                     />

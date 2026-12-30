@@ -69,7 +69,7 @@ export function Sides({ current, decided }: { readonly current: () => CustomBatt
             })}
             {result !== null && (
                 <Outcome id="outcome" role="status">
-                    {result}
+                    {result} The battle plays on past it, so the figures above may have moved since.
                 </Outcome>
             )}
         </section>

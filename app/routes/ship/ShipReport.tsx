@@ -207,12 +207,15 @@ export function ShipProblems({
     doc,
     envelope,
     blocks = [],
+    ready,
     onIgnore,
     onShow,
 }: {
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
     readonly blocks?: readonly string[];
+    /** Where nothing stops it launching, what to do next with it. */
+    readonly ready?: string;
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
     readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
     /** Move the view to these drawn modules, which their problem highlights, to see which it is about. */
@@ -266,6 +269,7 @@ export function ShipProblems({
             ) : (
                 <Ok>No problems — this layout would fly.</Ok>
             )}
+            {problems.length === 0 && ready !== undefined && <Ok id="ready">{ready}</Ok>}
             {flagged.length > 0 && (
                 <Note id="warnings">
                     <p>

@@ -1128,7 +1128,7 @@ inside any one file is not contiguous.
   and put into the receiver's lowest drain priority first, the hull's mass unchanged and its inertia following
   the fuel. **A claw** (`claw`) is a block with a pump in it, pumping
   `CLAW_PUMP_PER_METRE` for every metre of its width, and arms reaching out of its bow face, `reach` metres
-  or half its width (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
+  or as far as it is wide (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
   it that is solid: what stops shots, takes damage and is welded to. Shots pass between the arms, which go
   when the claw is destroyed. Their movement is only drawn (`render/clawPose.ts`): each spreads as something
   comes in ahead and draws in as it sinks among them, its point kept on the surface. It closes on whatever its arms meet within 45° — a
@@ -1779,7 +1779,10 @@ inside any one file is not contiguous.
   with: it closes straight in on the middle, and takes whichever face comes round to it, until it has slowed by a sixth more. It
   touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): the
   middle of the claw's band for a light ship, slower for a heavy one, whose claw was otherwise driven
-  home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
+  home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push
+  sideways with** (`burnAcross`), which first turns to burn off its way across while there is time to turn back. While it brings
+  its claw to a source, none of the rest of it catches on a torn edge, so an engine that knocks against the source does not
+  hold it there, and a hulk the far side of that source is not in its way. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
   again rather than going off after another. The Rival Mines scene has a Replicator on each of two
   majors, which mine them and build copies of themselves anchored. Their fighter bays build Dinky Raiders, which
