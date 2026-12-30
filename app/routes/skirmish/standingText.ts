@@ -35,7 +35,8 @@ function metres(m: number): string {
 
 /** Why one ship is out of the fight, as a line of the defeat box. */
 export function outLine(standing: ShipStanding): string {
-    const why = UNARMED[standing.unarmed];
+    // A piece left with none, of a ship that set out with some, lost them in the fight.
+    const why = standing.unarmed === Unarmed.Unfitted && standing.armedAtLaunch ? "its guns were knocked off" : UNARMED[standing.unarmed];
     if (standing.unarmed === Unarmed.Gone || standing.unarmed === Unarmed.NoCore) return why;
     const parts = [why];
     // Casings with nothing to fire them is the case worth spelling out.

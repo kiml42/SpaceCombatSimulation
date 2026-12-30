@@ -530,6 +530,14 @@ export function FleetPage() {
                 />
                 <Grow />
                 <Button
+                    id="save"
+                    title={unsavedChanges ? "Save this fleet to the library" : "Saved: no changes since"}
+                    disabled={!unsavedChanges}
+                    onClick={() => fleets.save(doc.fleet)}
+                >
+                    Save
+                </Button>
+                <Button
                     id="undo"
                     disabled={!doc.canUndo}
                     onClick={() => {

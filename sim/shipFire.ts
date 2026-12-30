@@ -140,6 +140,9 @@ export function fire(
             // stopped moving is one the barrel is not pointing at.
             const target = aiming[t]!;
 
+            // Told to hold its fire, it finishes only a shot already begun.
+            if (ships.holdingFire[i] === 1 && state != TurretState.CommittedOn) continue;
+
             // skip if it's not ready to fire, and it's not committed to being on.
             if ((target === NO_TARGET || !ships.turrets.readyToFire(ti)) && state != TurretState.CommittedOn) continue;
 

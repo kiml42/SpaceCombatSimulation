@@ -3,13 +3,13 @@
 
 -- Scope: the campaign's prologue, and the campaign rules it introduces
 -- Includes: the prologue's steps, losing and retrying, unlocking from salvage,
---   the companion, FTL probes
+--   the companion, FTL probes, saving and carrying on
 -- Excludes:
 --   - How ships fly, fight, grip, weld and are rebuilt (sim/, DESIGN.md)
 --   - The skirmish: its cards, tech tree, budget and adaptive enemy (skirmish/)
 --   - Every scene after the prologue, and what the companion says
 --   - A tether for the companion, and real limits on what sensors see: later ideas
--- Reasons are in DECISIONS.md, 2026-12-23. Linear: SCS-201.
+-- Reasons are in DECISIONS.md, 2026-12-23, and for saving 2026-12-26. Linear: SCS-201.
 
 ------------------------------------------------------------
 -- External Entities
@@ -30,10 +30,12 @@ external entity Ship {
     region: Region
     modules: Set<Module>
     built_kinds: Set<ModuleKind>     -- kinds standing whole on it now
-    turns_on_the_spot: Boolean       -- either way, its engines' pushes cancelling: three can do it
-    is_moving: Boolean
+    turns_both_ways: Boolean         -- engines to turn it each way, so it can stop a spin
+    is_spinning: Boolean
+    has_orders: Boolean
+    engine_count: Integer
     has_control: Boolean             -- a working core flies it; false makes it a wreck
-    can_fight: Boolean               -- false once it is out of the fight
+    can_fight: Boolean               -- false once it is out of control, can neither shoot nor move, or has no guns and is going away for good
     is_beaten: Boolean               -- out of control for a minute with an enemy that can fight still about
     is_stripped: Boolean             -- nothing of it is left to take apart
     refit_target: Design?            -- what its robots are building it into
@@ -82,14 +84,14 @@ enum ModuleKind {
     | warhead | claw | port | pad | slipway | hangar
 }
 
--- What the player is being asked to do, in order.
-enum Step {
-    waking | first_engine | first_move | redesigning | taking_claw | fitting_claw
-    | claiming_gun_derelict | attacked | scavenging | leaving
+-- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
+enum PrologueStep {
+    waking | greeting | looking_round | first_move | first_engine | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
+    | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
-enum ScriptedJob { build_first_engine | take_claw | strip_gun_derelict | build_gun }
+enum ScriptedJob { build_first_engine | build_second_engine | take_claw | strip_gun_derelict | build_gun }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -112,7 +114,7 @@ entity Campaign {
 entity KindUnlock {
     campaign: Campaign
     kind: ModuleKind
-    parts_needed: Integer            -- intact parts to strip; 0 is unlocked from the start
+    parts_needed: Decimal            -- intact parts to strip; 0 is unlocked from the start
     progress: Decimal
 
     is_unlocked: progress >= parts_needed
@@ -124,7 +126,7 @@ entity KindUnlock {
 entity Companion {
     campaign: Campaign
     scripted_job: ScriptedJob?
-    status: berthed | working | crossing | drifting | destroyed
+    status: berthed | working | crossing | drifting | stranded | destroyed    -- stranded: on a piece that has come off the ship
 
     transitions status {
         berthed -> working
@@ -133,10 +135,18 @@ entity Companion {
         crossing -> working
         crossing -> drifting
         drifting -> berthed
+        berthed -> drifting
+        working -> drifting
+        berthed -> stranded
+        working -> stranded
+        stranded -> crossing
+        stranded -> drifting
+        stranded -> working
         berthed -> destroyed
         working -> destroyed
         crossing -> destroyed
         drifting -> destroyed
+        stranded -> destroyed
         terminal: destroyed
     }
 }
@@ -148,7 +158,7 @@ entity Prologue {
     gun_derelict: Ship
     raider: Ship?
     probe: FtlProbe?
-    step: Step
+    step: PrologueStep
     status: playing | lost | complete
 
     transitions status {
@@ -164,19 +174,39 @@ entity Prologue {
     is_lost: status = playing and campaign.has_lost
 
     -- Goals: what ends each step, read from the battle and never written to it
-    engine_built: step = first_engine and engine in player_ship.built_kinds
-    spin_seen: step = first_move and player_ship.is_moving and not player_ship.turns_on_the_spot
-    redesign_flies: step = redesigning and player_ship.turns_on_the_spot
+    has_looked_round: step = looking_round and step_age >= config.look_round
+    told_to_move: step = first_move and player_ship.has_orders
+    spin_seen: step = first_engine and player_ship.is_spinning
+    second_engine_built: step = second_engine and player_ship.engine_count >= 2
+    redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
+    companion_home: step = bringing_claw and campaign.companion.status = berthed
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
     gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped
     raider_beaten: step = attacked and not raider.can_fight
+    is_safe: step = in_bubble and not probe.has_enemy_aboard
 }
 
--- Everything as it stood when a step began. Saved, so leaving and coming back resumes there.
+-- Everything as it stood when a step began.
 entity Checkpoint {
     prologue: Prologue
-    step: Step
+    step: PrologueStep
+}
+
+-- The campaign as the browser keeps it, or as a file holds it: the start of each step of the
+-- scene being played, where the player is now, the orders they gave, and the start of every
+-- scene reached. Each is the whole battle written out, never a seed to replay.
+entity SavedCampaign {
+    campaign: Campaign
+    saved_at: Timestamp
+    is_readable: Boolean             -- false where the game has changed too much since to load it
+}
+
+-- A browser tab with the campaign open.
+entity CampaignTab {
+    campaign: Campaign
+    is_set_aside: Boolean            -- while another tab plays it
+    is_saving: Boolean               -- false once a save has failed, until one works
 }
 
 -- An ancient alien artifact that jumps round the galaxy on a fixed path and timetable,
@@ -194,6 +224,7 @@ entity FtlProbe {
         travelling -> arriving
     }
 
+    has_enemy_aboard: aboard.any(s => s.is_enemy and s.can_fight)
     time_to_arrival: arrives_at - now
     time_to_departure: departs_at - now
 }
@@ -203,6 +234,9 @@ entity FtlProbe {
 ------------------------------------------------------------
 
 config {
+    save_every: Duration = 10.seconds
+    look_round: Duration = 4.seconds
+
     -- No defaults: set by play-testing.
     destroyed_part_worth: Decimal    -- what stripping a destroyed part counts for, between 0 and 1
     core_parts_needed: Integer       -- enough that ordinary cores take a few scenes
@@ -245,7 +279,7 @@ rule CampaignBegins {
         StepReached(prologue: prologue, next: waking)
 
     @guidance
-        -- parts_needed: 0 for engine; 1 for claw, structure, hull_gun, tank and hold;
+        -- parts_needed: 0 for engine; config.destroyed_part_worth for claw; 1 for structure, hull_gun, tank and hold;
         -- config.core_parts_needed for core; config.default_parts_needed for the rest,
         -- until their own scenes are written.
 }
@@ -266,34 +300,70 @@ rule StepBegins {
         -- A step reached again after a retry replaces what was saved for it.
 }
 
-rule SensorsWake {
-    when: PlayerReadsOn(prologue)
+-- Until then the core tries again and again to restart, counting as it goes.
+rule PlayerStirs {
+    when: PlayerDoesAnything(prologue)
     requires: prologue.step = waking
+    ensures: StepReached(prologue: prologue, next: greeting)
+}
+
+-- The battle is held from the moment a step begins until every line of it is read. What the
+-- companion remarks on while the player is busy holds nothing.
+rule SensorsWake {
+    when: CompanionHeardOut(prologue)
+    requires: prologue.step = greeting
+    ensures: StepReached(prologue: prologue, next: looking_round)
+}
+
+-- Nothing is built until the player has seen what is there and tried to go to it.
+rule LongRangeSensorsWake {
+    when: prologue: Prologue.has_looked_round
+    ensures: StepReached(prologue: prologue, next: first_move)
+}
+
+rule FirstMoveGoesNowhere {
+    when: prologue: Prologue.told_to_move
     ensures: StepReached(prologue: prologue, next: first_engine)
     ensures: prologue.campaign.companion.scripted_job = build_first_engine
 
     @guidance
-        -- The companion builds it off centre, so the ship can only spin.
+        -- The companion only then notices there is no engine. It builds one off centre, and
+        -- the player's orders still stand, so the ship can only spin.
 }
 
-rule FirstEngineBuilt {
-    when: prologue: Prologue.engine_built
-    ensures: StepReached(prologue: prologue, next: first_move)
-}
-
-rule FirstMoveSpins {
+rule FirstEngineSpins {
     when: prologue: Prologue.spin_seen
+    ensures: StepReached(prologue: prologue, next: second_engine)
+    ensures: prologue.campaign.companion.scripted_job = build_second_engine
+
+    @guidance
+        -- Beside the first, so it is no help.
+}
+
+-- The first the player can redesign the ship, and the companion asks them to have a go. It
+-- never says what is wrong with where the engines are.
+rule SecondEngineSpins {
+    when: prologue: Prologue.second_engine_built
     ensures: StepReached(prologue: prologue, next: redesigning)
 }
 
-rule RedesignFlies {
-    when: prologue: Prologue.redesign_flies
+rule RedesignSteadies {
+    when: prologue: Prologue.redesign_steadies
     ensures: StepReached(prologue: prologue, next: taking_claw)
     ensures: prologue.campaign.companion.scripted_job = take_claw
 }
 
 rule ClawWon {
     when: prologue: Prologue.claw_won
+    ensures: StepReached(prologue: prologue, next: bringing_claw)
+
+    @guidance
+        -- The claw is apart, but the companion is still on the wreck: it asks for the ship to be held steady.
+}
+
+-- It only suggests building one once it is home, as something it now knows how to do.
+rule CompanionBringsClaw {
+    when: prologue: Prologue.companion_home
     ensures: StepReached(prologue: prologue, next: fitting_claw)
 }
 
@@ -351,9 +421,17 @@ rule PlayerLeaves {
         requires: prologue.status = playing
         ensures:
             if prologue.player_ship in probe.aboard and companion_aboard(probe, prologue.campaign.companion):
-                prologue.status = complete
+                StepReached(prologue: prologue, next: in_bubble)
             else:
                 prologue.status = lost
+}
+
+rule BubbleIsSafe {
+    when: prologue: Prologue.is_safe
+    ensures: prologue.status = complete
+
+    @guidance
+        -- The player may stay in the bubble, and fly, mend and redesign their ship there.
 }
 
 ------------------------------------------------------------
@@ -377,6 +455,89 @@ rule PlayerRetries {
 
     @guidance
         -- Puts back the battle, the companion and the unlocks as they were when that step began.
+        -- Each is marked on the battle's timeline, which can also be wound back to between them.
+}
+
+------------------------------------------------------------
+-- Rules: saving and carrying on
+------------------------------------------------------------
+
+-- Besides each step's start (StepBegins). There is nothing for the player to press.
+rule CampaignSaved {
+    when: SaveDue(tab)
+    requires: not tab.is_set_aside
+    ensures: CampaignWritten(tab: tab)
+
+    @guidance
+        -- Due every config.save_every while the battle runs, and as the tab is hidden, left or set aside.
+}
+
+rule SaveWorks {
+    when: SaveWorked(tab)
+    ensures: tab.is_saving = true
+    ensures:
+        if exists SavedCampaign{campaign: tab.campaign}:
+            SavedCampaign{campaign: tab.campaign}.saved_at = now
+        else:
+            SavedCampaign.created(campaign: tab.campaign, saved_at: now, is_readable: true)
+}
+
+-- Storage can be full, or refused. The game plays on.
+rule SaveFails {
+    when: SaveFailed(tab)
+    ensures: tab.is_saving = false
+}
+
+rule PlayerCarriesOn {
+    when: PlayerCarriesOn(saved)
+    requires: saved.is_readable
+    ensures: CampaignTab.created(campaign: saved.campaign, is_set_aside: false, is_saving: true)
+    ensures: BattleResumed(saved: saved)
+
+    @guidance
+        -- Paused, where they left off, with every step's start still on the timeline. The finer
+        -- points between build up again. A save from an older game has what is new filled in,
+        -- and its orders dropped, as they may no longer fit.
+}
+
+rule PlayerStartsAfresh {
+    when: PlayerStartsAfresh(saved)
+    ensures: not exists saved
+}
+
+-- The newest tab has the campaign, so that a forgotten one never stands in the way.
+rule AnotherTabTakesOver {
+    when: tab: CampaignTab.created
+    for other in CampaignTab where not is_set_aside:
+        if other != tab:
+            ensures: SaveDue(tab: other)
+            ensures: other.is_set_aside = true
+}
+
+rule PlayerPlaysHere {
+    when: PlayerPlaysHere(tab)
+    requires: tab.is_set_aside
+    for other in CampaignTab where not is_set_aside:
+        ensures: SaveDue(tab: other)
+        ensures: other.is_set_aside = true
+    ensures: tab.is_set_aside = false
+    ensures: BattleResumed(saved: SavedCampaign{campaign: tab.campaign})
+}
+
+-- Offered wherever it is about to be lost too, and for a save that cannot be loaded.
+rule PlayerExports {
+    when: PlayerExports(campaign)
+    ensures: FileWritten(campaign: campaign)
+}
+
+rule PlayerImports {
+    when: PlayerImports(file)
+    -- Black box: read right through, with a step this game has still to play. Any other is refused, and changes nothing.
+    requires: can_be_played(file)
+    ensures:
+        for saved in SavedCampaign:
+            not exists saved
+        CampaignReadFrom(file: file)
 }
 
 ------------------------------------------------------------
@@ -395,7 +556,8 @@ rule PlayerRedesignsShip {
     ensures: campaign.player_ship.refit_target = design
 }
 
--- Any part of any wreck counts, and the skirmish's tech tree has no say.
+-- Any part of any wreck counts, and the skirmish's tech tree has no say. It counts as the
+-- companion does the work, so a claw taken apart unlocks claws before the companion is home.
 rule PartStripped {
     when: RobotStripsPart(campaign, part)
     let unlock = KindUnlock{campaign: campaign, kind: part.kind}
@@ -405,7 +567,9 @@ rule PartStripped {
         + (1 - config.destroyed_part_worth) * part.intact_share
 
     @guidance
-        -- intact_share is as it was when stripping began.
+        -- intact_share is as it was when stripping began, scratches aside. What a part does is in
+        -- its fittings, which come out first, so it is stripped once they are out; one that is all
+        -- walls once those are gone. Part way through, it counts for that share.
 }
 
 ------------------------------------------------------------
@@ -415,28 +579,17 @@ rule PartStripped {
 rule CompanionStartsWork {
     when: CompanionHasWork(companion)
     requires: companion.status = berthed
-    requires: companion.scripted_job != null or not enemies_attacking(companion.campaign.player_ship)
     ensures: companion.status = working
 
     @guidance
-        -- Its scripted job first, then mending and building as any repair robot does.
-        -- Under attack it works from the sheltered side where it can.
+        -- Its scripted job first, then a refit the player ordered, then mending as any repair robot does.
+        -- Under attack or not: it never hides, so it always does what the player last saw it do.
 }
 
 rule CompanionFinishesJob {
     when: ScriptedJobDone(companion)
     requires: companion.status = working
     ensures: companion.scripted_job = null
-}
-
--- Warier than a repair robot: inside the core it dies only if the core does.
--- Enemies are attacking while an armed one can reach the ship, and for a few seconds after.
-rule CompanionHides {
-    when: EnemiesAttack(ship)
-    for companion in Companion where status = working:
-        requires: companion.campaign.player_ship = ship
-        requires: companion.scripted_job = null
-        ensures: companion.status = berthed
 }
 
 -- The player's core never leaves it behind by choice, whatever job it is on. Being shot or knocked loose is no choice.
@@ -492,9 +645,45 @@ rule CompanionRescued {
     ensures: companion.status = berthed
 }
 
+-- What it stands on goes, whether a part of its own ship or of a wreck.
+rule CompanionThrownOff {
+    when: PartUnderCompanionDestroyed(companion)
+    requires: companion.status in {berthed, working, stranded}
+    ensures: companion.status = drifting
+}
+
+rule CompanionCarriedOff {
+    when: PieceBrokenOff(piece, companion)
+    requires: companion.status in {berthed, working}
+    ensures: companion.status = stranded
+
+    @guidance
+        -- The scene goes on while it can be got back.
+}
+
+rule CompanionJumpsBack {
+    when: PlayerShipHoldsStillBy(companion)
+    requires: companion.status = stranded
+    ensures: companion.status = crossing
+}
+
+-- No jump off it can be judged, so it is picked up instead.
+rule CompanionLetsGo {
+    when: PieceSpinsTooFast(companion)
+    requires: companion.status = stranded
+    ensures: companion.status = drifting
+}
+
+rule PieceTakenInClaw {
+    when: PlayerShipGrabsPiece(companion)
+    requires: companion.status = stranded
+    ensures: companion.status = working
+}
+
+-- Hit in open space, or where a probe's circle comes or goes without it: never by losing what it stands on.
 rule CompanionDestroyed {
     when: CompanionDestroyed(companion)
-    requires: companion.status in {berthed, working, crossing, drifting}
+    requires: companion.status in {berthed, working, crossing, drifting, stranded}
     ensures: companion.status = destroyed
 }
 
@@ -515,6 +704,7 @@ rule ProbeArrives {
 
 -- It moves a volume of space: what is inside goes exactly as it was, whoever it belongs to,
 -- and a module across the edge is destroyed. A ship across the edge is cut in two.
+-- An asteroid's kernel stays where it is, whole, as it does when a probe arrives.
 rule ProbeDeparts {
     when: probe: FtlProbe.departs_at <= now
     requires: probe.status = present
@@ -555,6 +745,13 @@ invariant OneCompanion {
             a != b implies a.campaign != b.campaign
 }
 
+-- One campaign in progress. A file covers keeping another.
+invariant OneSavedCampaign {
+    for a in SavedCampaign:
+        for b in SavedCampaign:
+            a = b
+}
+
 ------------------------------------------------------------
 -- Actor Declarations
 ------------------------------------------------------------
@@ -577,6 +774,58 @@ surface CampaignStart {
         PlayerBeginsCampaign(player_ship, player_core, region, claw_derelict, gun_derelict)
 }
 
+-- The main menu.
+surface CampaignMenu {
+    facing player: Player
+    context saved: SavedCampaign where campaign = player
+
+    exposes:
+        saved.is_readable
+
+    provides:
+        PlayerCarriesOn(saved) when saved.is_readable
+        PlayerStartsAfresh(saved)
+        PlayerExports(saved.campaign)
+        PlayerImports(file)
+
+    @guarantee CarryingOnComesFirst
+        -- Campaign itself carries on. Import and New campaign are smaller, beneath it, and
+        -- New campaign shows only when there is one to replace.
+
+    @guarantee AsksBeforeReplacing
+        -- Starting afresh and importing both ask first where there is a campaign to lose.
+
+    @guarantee UnreadableIsKept
+        -- A save that cannot be loaded, or that the browser will not hand over, says so, and is
+        -- kept until the player starts afresh. It is never taken for there being none.
+}
+
+surface CampaignSaving {
+    facing player: Player
+    context tab: CampaignTab where campaign = player
+
+    exposes:
+        tab.is_set_aside
+        tab.is_saving
+
+    provides:
+        PlayerExports(tab.campaign)
+        PlayerPlaysHere(tab) when tab.is_set_aside
+
+    @guarantee FailureIsShown
+        -- While saving fails a notice stays up, with a button to export to a file.
+}
+
+-- The browser, which says when a save is due and how it went.
+surface BrowserReports {
+    context tab: CampaignTab
+
+    provides:
+        SaveDue(tab)
+        SaveWorked(tab)
+        SaveFailed(tab)
+}
+
 surface PrologueScreen {
     facing player: Player
     context prologue: Prologue where campaign = player
@@ -588,16 +837,19 @@ surface PrologueScreen {
             checkpoint.step
 
     provides:
-        PlayerReadsOn(prologue) when prologue.step = waking
+        PlayerDoesAnything(prologue) when prologue.step = waking
+        CompanionHeardOut(prologue) when prologue.step = greeting
         PlayerRetries(prologue, checkpoint) when prologue.status != complete
 
     @guarantee BlackUntilSensorsWork
-        -- While waking, the companion's words on a command prompt are all the player sees.
+        -- While waking and greeting, the companion's words on a command prompt are all the player sees.
         -- Then a small ring shows round the player's ship. It hides things from the player
         -- only: nothing in the battle is limited by it.
 
-    @guarantee TalkingDoesNotPause
-        -- The battle runs on while the companion talks, but for a line that needs an answer.
+    @guarantee StoryWaitsToBeRead
+        -- The battle is held while a step's opening lines are read, one at a time, and runs on
+        -- through whatever the companion remarks after. It is held too while the companion says
+        -- that it has missed a jump, whatever the step.
 }
 
 surface ShipCommand {
@@ -645,7 +897,6 @@ surface BattleReports {
 
     provides:
         RobotStripsPart(prologue.campaign, part)
-        EnemiesAttack(prologue.player_ship)
         CompanionHasWork(prologue.campaign.companion)
         CompanionHasNoWork(prologue.campaign.companion)
         ScriptedJobDone(prologue.campaign.companion)

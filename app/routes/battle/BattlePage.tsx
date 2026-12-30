@@ -188,6 +188,10 @@ export function BattlePage() {
         battle.current = index === CUSTOM ? customBattle(setup ?? setupOf(slots, fields)) : SCENES[index]!.create(which);
         decider.reset();
         next.show(battle.current, run, true, logged);
+        const chosen = index === CUSTOM ? undefined : SCENES[index]!;
+        next.frameOn(chosen?.follows?.(which) ?? []);
+        next.listWrecksFor(chosen?.strips?.salvager ?? null);
+        next.setStripTiles(chosen?.strips?.most);
     };
     /** A custom battle handed over whole, by an editor or a link, held at its start. */
     const openWith = (next: BattleView, nextSlots: readonly Slot[], nextFields: SetupFields, logged: readonly Logged[] = []): void => {
@@ -221,7 +225,18 @@ export function BattlePage() {
                     // Tested from an editor or the library: a ship's last battle, or one against stock of its mass.
                     const stockKey = (name: string): string =>
                         ships.list().find((entry) => entry.stock && entry.name === name)?.key ?? name;
-                    const slot: Slot = { fleet, source: { kind: "other", label: `${fleet.name} (from the editor)` } };
+                    // From the library, named as its entry; from an editor, as what it was there.
+                    const shipKey = search.get("libraryShip");
+                    const fleetKey = search.get("libraryFleet");
+                    const slot: Slot = {
+                        fleet,
+                        source:
+                            shipKey !== null
+                                ? { kind: "ship", name: shipKey }
+                                : fleetKey !== null
+                                  ? { kind: "fleet", name: fleetKey }
+                                  : { kind: "other", label: `${fleet.name} (from the editor)` },
+                    };
                     const setup = testSetup(storage, slot, fields, stockKey);
                     openWith(next, setup.slots, setup.fields);
                 } else openWith(next, [{ fleet, source: { kind: "other", label: `${fleet.name} (from the editor)` } }], fields);

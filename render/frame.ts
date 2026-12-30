@@ -1,3 +1,4 @@
+import { sameClaws } from "./clawPose.js";
 import { Snapshot, type ShipView } from "../sim/index.js";
 import { Flashes } from "./flashes.js";
 import type { Light } from "./light.js";
@@ -66,6 +67,7 @@ const BEARINGS: readonly Keys<ShipView>[] = ["angle", "heading", "helm"];
 /** `ship` as seen from `frame`: what is in its hull's own frame, as its robots and scars are, is shared with it. */
 export function shipIn(frame: Frame, ship: ShipView): ShipView {
     const out: ShipView = { ...ship };
+    sameClaws(out, ship);
     const pair = (fields: typeof PLACES, move: typeof toFrame): void => {
         for (const [x, y] of fields) {
             const px = ship[x];
@@ -113,6 +115,11 @@ export function snapshotIn(frame: Frame, seen: Snapshot): Snapshot {
         const way = turned(frame, well.vx ?? 0, well.vy ?? 0);
         return { ...well, ...toFrame(frame, well.x, well.y), vx: way.x, vy: way.y };
     });
+    if (seen.probe !== null) {
+        const way = turned(frame, seen.probe.vx, seen.probe.vy);
+        out.probe = { ...seen.probe, ...toFrame(frame, seen.probe.x, seen.probe.y), vx: way.x, vy: way.y };
+    }
+    if (seen.jump !== null) out.jump = { ...seen.jump, ...toFrame(frame, seen.jump.x, seen.jump.y) };
     // Those that landed this step are kept after those still flying.
     const rounds = seen.projectileCount + seen.spentProjectileCount;
     [out.projectileX, out.projectileY] = pairs(frame, seen.projectileX, seen.projectileY, rounds, toFrame);

@@ -21,7 +21,6 @@ const BLOCK: ModuleSpec = { kind: "structure", x: -4, y: 0, length: 4, width: 4 
 const BAY: ModuleSpec = { kind: "robotBay", x: 3, y: 0, length: 2, width: 2 };
 const SHIP: Blueprint = settleIds({ name: "Player", modules: [CORE, BLOCK] });
 const WITH_BAY: Blueprint = settleIds({ name: "Player and robots", modules: [CORE, BLOCK, BAY] });
-const LONG: Blueprint = settleIds({ name: "Long", modules: [CORE, BLOCK, { ...BLOCK, x: -8 }] });
 /** The stock Salvager, drawn out to take the player's core, which casts off from its rock when an armed enemy is near. */
 const MINER: Blueprint = settleIds({
     ...SALVAGER,
@@ -48,7 +47,7 @@ const CLAWED: Blueprint = settleIds({
         ...DEFAULT_DOCTRINE,
         approach: { ...DEFAULT_DOCTRINE.approach, scavengeDanger: 1, scavengeMetalBelow: 1 },
     },
-    modules: [CORE, HOLD, { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 }],
+    modules: [CORE, HOLD, { kind: "claw", x: 2.25, y: 0, angle: 0, length: 0.5, width: 1 }],
 });
 /** Ready to leave its slipway the moment it is built, taking nothing on. */
 const CRAFT: Blueprint = {
@@ -141,40 +140,13 @@ describe("the companion", () => {
         expect(fittingOf(stats)).toBeCloseTo(stats.fittingMass - 300 * 3.375, 6);
     });
 
-    it("mends its ship while nothing threatens it", () => {
-        const { ships, body, run } = scene(FAR);
+    it.each([
+        ["with nothing near", FAR],
+        ["with an armed enemy in reach", NEAR],
+    ])("mends its ship, %s", (_, off) => {
+        const { ships, body, run } = scene(off);
         run(60);
         expect(ships.damage.absorbedAt(body(), 1)).toBe(0);
-    });
-
-    it("stays in its core while an armed enemy can reach it, and comes out once none can", () => {
-        const { ships, world, body, companion, enemy, run } = scene(NEAR);
-        run(20);
-        expect(companion()!.mode).toBe(RobotMode.Berthed);
-        expect(ships.damage.absorbedAt(body(), 1)).toBeGreaterThan(0);
-        world.bodies.x[world.bodies.indexOf(ships.body(enemy))] = FAR;
-        run(60);
-        expect(ships.damage.absorbedAt(body(), 1)).toBe(0);
-    });
-
-    it("goes home when an enemy comes within reach of it at work", () => {
-        const { ships, world, companion, enemy, run } = scene(FAR);
-        while (companion()!.mode !== RobotMode.Working) run(1 / 60);
-        world.bodies.x[world.bodies.indexOf(ships.body(enemy))] = NEAR;
-        run(10);
-        expect(companion()!.mode).toBe(RobotMode.Berthed);
-    });
-
-    it("turns back when an enemy comes within reach while it is between two modules", () => {
-        const { ships, world, companion, enemy, run } = scene(FAR, LONG, 2);
-        while (!(companion()!.path !== null && companion()!.path!.length > companion()!.leg + 2 && companion()!.along > 0)) run(1 / 60);
-        world.bodies.x[world.bodies.indexOf(ships.body(enemy))] = NEAR;
-        const next = companion()!.path![companion()!.leg + 1]!;
-        run(1 / 60);
-        // It crosses to the next module, and no further.
-        expect(companion()!.path!.at(-1)).toBe(next);
-        run(10);
-        expect(companion()!.mode).toBe(RobotMode.Berthed);
     });
 
     /** The miner moored, its companion out on the rock, and an armed enemy just come within reach. */
@@ -197,14 +169,6 @@ describe("the companion", () => {
         return { ...battle, companion };
     }
 
-    it("comes in off the rock when an enemy comes within reach, though its ship stays", { timeout: 30_000 }, () => {
-        const battle = mooredUnderThreat(0);
-        for (let t = 0; t < 30 * 60 && battle.companion()!.mode !== RobotMode.Berthed; t++) battle.step();
-        expect(battle.companion()!.mode).toBe(RobotMode.Berthed);
-        expect(battle.companion()!.away).toBe(-1);
-        expect(battle.ships.isMoored(battle.miner)).toBe(true);
-    });
-
     it("keeps the claw its ship is moored by from being taken down while it is out on the rock", { timeout: 30_000 }, () => {
         const battle = mooredUnderThreat(0);
         const { ships, world, miner, companion } = battle;
@@ -213,7 +177,7 @@ describe("the companion", () => {
             return comesOff(ships, miner, b, ships.hullDesign[b]!, ships.mooredClaw[miner]!);
         };
         expect(clawComesOff()).toBe(false);
-        for (let t = 0; t < 30 * 60 && companion()!.away >= 0; t++) battle.step();
+        for (let t = 0; t < 90 * 60 && companion()!.away >= 0; t++) battle.step();
         expect(clawComesOff()).toBe(true);
     });
 
@@ -282,15 +246,31 @@ describe("the companion", () => {
         expect(companion()).toBeDefined();
     });
 
-    it("carries on with a job under attack, on the side away from the enemy", () => {
-        const { ships, player, body, companion, run } = scene(NEAR);
-        ships.scripted[player] = 1;
-        while (companion()!.mode !== RobotMode.Working) run(1 / 60);
-        run(1);
-        expect(companion()!.mode).toBe(RobotMode.Working);
-        expect(companion()!.shelterX).toBeLessThan(-0.5);
+    it("builds a refit before it mends, under attack too", () => {
+        const { ships, world, player, body, run } = scene(NEAR);
+        const longer = compileBlueprint({ ...SHIP, modules: [...SHIP.modules, { ...BLOCK, id: 9, x: -7, length: 2 }] });
+        const damage = (): number => ships.damage.absorbedAt(body(), 1);
+        const hurt = damage();
+        expect(ships.refit(world, player, longer)).toBeNull();
+        for (let t = 0; t < 120 && ships.isRefitting(player); t++) {
+            // Its core holds too little metal to build it all.
+            ships.metal.add(body(), 0, Infinity);
+            expect(damage()).toBe(hurt);
+            run(1);
+        }
+        expect(ships.isRefitting(player)).toBe(false);
         run(60);
-        expect(ships.damage.absorbedAt(body(), 1)).toBe(0);
+        expect(damage()).toBe(0);
+    });
+
+    it("mends what it can while a refit waits for metal", () => {
+        const { ships, world, player, body, run } = scene(NEAR);
+        const longer = compileBlueprint({ ...SHIP, modules: [...SHIP.modules, { ...BLOCK, id: 9, x: -7, length: 2 }] });
+        const hurt = ships.damage.absorbedAt(body(), 1);
+        expect(ships.refit(world, player, longer)).toBeNull();
+        run(120);
+        expect(ships.isRefitting(player)).toBe(true);
+        expect(ships.damage.absorbedAt(body(), 1)).toBeLessThan(hurt);
     });
 
     it("is never rebuilt, though a robot bay's robots are", () => {

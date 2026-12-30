@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { GUNSHIP } from "../scenarios/blueprints.js";
+import { makeBattle } from "../scenarios/battle.js";
+import { CATAMARAN, GUNSHIP } from "../scenarios/blueprints.js";
+import { give } from "../scenarios/commands.js";
 import {
     Contacts,
     IMPACT_STRAIN,
@@ -381,5 +383,23 @@ describe("what a hull that has come apart looks like", () => {
         expect(b.inertia[s.body]).toBeCloseTo(left.inertia, 9);
         expect(b.radius[s.body]).toBeCloseTo(left.radius, 9);
         expect(left.mass).toBeLessThan(design.mass);
+    });
+});
+
+describe("a ship told to hold its fire that is cut in two", () => {
+    it("has the half that flies off hold its fire as well", () => {
+        const catamaran = compileBlueprint(CATAMARAN);
+        const battle = makeBattle({ seed: 1 }, (ships, world) => {
+            ships.spawn(world, { design: catamaran, x: 0, y: 0, team: 0 });
+        });
+        const { ships, world } = battle;
+        give(battle, { kind: "holdFire", ships: [0], on: true });
+        const all = joints(catamaran);
+        const mid = all.findIndex((j) => [j.a, j.b].every((m) => Math.abs(catamaran.modules[m]!.spec.y) < 3));
+        ships.damage.cutWeld(world.bodies.indexOf(ships.body(0)), mid, all[mid]!.width * 2);
+        battle.step();
+        expect(ships.count).toBe(2);
+        expect(ships.hasControl(1)).toBe(true);
+        expect(ships.holdingFire[1]).toBe(1);
     });
 });

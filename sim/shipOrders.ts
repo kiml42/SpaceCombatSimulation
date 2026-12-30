@@ -5,6 +5,7 @@ import { length } from "./math.js";
 import { holdBand } from "./doctrine.js";
 import * as shipLeap from "./shipLeap.js";
 import * as shipForage from "./shipForage.js";
+import * as shipClaw from "./shipClaw.js";
 import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
 import { type Ships, NO_TARGET, OrderCancelCondition, NEUTRAL_TEAM, type Order, type Errand } from "./ships.js";
@@ -31,7 +32,8 @@ export function heldOrder(ships: Ships, i: number): Readonly<Order> | undefined 
         order.dock ||
         order.defend === true ||
         order.errand !== undefined ||
-        order.flee === true
+        order.flee === true ||
+        order.probe !== undefined
     ) {
         return undefined;
     }
@@ -39,10 +41,19 @@ export function heldOrder(ships: Ships, i: number): Readonly<Order> | undefined 
     return order;
 }
 
-/** Whether a ship flying `order` stays with a consort: not while it flees, rams, or closes on a pad, port or source. */
+/** Whether a ship flying `order` stays with a consort: not while it flees, keeps in or out of a probe's circle, rams, or closes on a pad, port or source. */
 export function escorts(order: Readonly<Order> | undefined): boolean {
     return (
-        order === undefined || !(order.recover === true || order.flee === true || order.ram || order.grapple || order.land || order.dock)
+        order === undefined ||
+        !(
+            order.recover === true ||
+            order.flee === true ||
+            order.probe !== undefined ||
+            order.ram ||
+            order.grapple ||
+            order.land ||
+            order.dock
+        )
     );
 }
 
@@ -71,6 +82,9 @@ export function rammingOf(ships: Ships, i: number): number {
     const target = ships.chosen[i]!;
     return target !== NO_TARGET && ships.ramming[i] === target ? target : NO_TARGET;
 }
+
+/** A band worked out and read straight off, so none is allocated each step. */
+const BAND = { min: 0, max: 0 };
 
 /**
  * What this ship is actually doing: what it was told, or failing that what
@@ -147,7 +161,7 @@ export function effectiveOrder(ships: Ships, i: number): Order | undefined {
     // so it flies into it, and no amount of keeping clear can save a craft
     // whose orders are to be there.
     // As far as its guns will fire at what they are aimed at, which for guns minding what they hit is a part.
-    const band = holdBand(approach, shipAim.reachAt(ships, i, target), shipAim.sizeOf(ships, target));
+    const band = holdBand(approach, shipAim.reachAt(ships, i, target), shipAim.sizeOf(ships, target), undefined, BAND);
     standing.minRange = band.min;
     standing.maxRange = band.max;
     if (ships.ramming[i] !== target && shipDecide.rams(ships, i, target)) ships.ramming[i] = target;
@@ -215,6 +229,42 @@ export function clearOrder(ships: Ships, i: number): void {
     ships.errandDocked[i] = 0;
 }
 
+/** What is in ship `i`'s claw (`shipClaw.heldBy`). */
+function inClaw(ships: Ships, i: number): number {
+    const b = ships.bodyStore === null ? -1 : ships.bodyStore.indexOf(ships.bodyIds[i]!);
+    return b < 0 ? NO_TARGET : shipClaw.heldBy(ships, i, b);
+}
+
+/** Have ship `i` let go of any wreck in its claw, once its companion is across (`shipSupply.pump`). */
+export function letGo(ships: Ships, i: number): void {
+    if (inClaw(ships, i) !== NO_TARGET) ships.lettingGo[i] = 1;
+}
+
+/** Where in ship `i`'s queue the order to scavenge what it now has in its claw is, or -1: while it is there, it holds on. */
+export function holdOrder(ships: Ships, i: number): number {
+    const orders = ships.orders[i]!;
+    if (orders.length === 0) return -1;
+    const held = inClaw(ships, i);
+    if (held === NO_TARGET) return -1;
+    for (let k = 0; k < orders.length; k++) {
+        const { errand, target } = orders[k]!;
+        if (errand === "scavenge" && (target === held || target === NO_TARGET)) return k;
+    }
+    return -1;
+}
+
+/**
+ * Give ship `i` an order to fight or fly, which `push` adds, after its others or instead of them. Told to scavenge what
+ * is in its claw, it keeps that order last, so it takes the wreck along and carries on with it afterwards.
+ */
+export function orderHolding(ships: Ships, i: number, append: boolean, push: () => void): void {
+    const at = holdOrder(ships, i);
+    const held = at >= 0 && !(append && at === 0) ? ships.orders[i]!.splice(at, 1)[0] : undefined;
+    if (!append) clearOrder(ships, i);
+    push();
+    if (held !== undefined) ships.orders[i]!.push(held);
+}
+
 /**
  * Add an order to attack `target`, fought as this ship's doctrine would fight
  * one it chose: its standoff band and approach speed.
@@ -244,7 +294,7 @@ export function liveBand(ships: Ships, i: number, order: Order): void {
     const approach = ships.doctrines[i]!.approach;
     order.approachSpeed = order.speed ?? approach.approachSpeed;
     if (order.ram || order.defend === true || order.target === NO_TARGET || ships.alive[order.target] !== 1) return;
-    const band = holdBand(approach, shipAim.reachAt(ships, i, order.target), ships.designs[order.target]!.radius, order.distance);
+    const band = holdBand(approach, shipAim.reachAt(ships, i, order.target), ships.designs[order.target]!.radius, order.distance, BAND);
     order.minRange = band.min;
     order.maxRange = band.max;
 }
@@ -398,22 +448,55 @@ export function pushFlee(ships: Ships, i: number, target: number): boolean {
     return true;
 }
 
-/** Send ship `i` for its companion, adrift, over whatever it was told before. */
+/** Send ship `i` for its companion, adrift or on a piece that has come away, over whatever it was told before. */
 export function pushRecover(ships: Ships, i: number): void {
-    if (shipLeap.leaperOf(ships, i)?.adrift !== true) return;
-    clearOrder(ships, i);
-    ships.orders[i]!.push({
-        target: NO_TARGET,
-        minRange: 0,
-        maxRange: 0,
-        approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
-        cancelOn: OrderCancelCondition.None,
-        ram: false,
-        grapple: false,
-        land: false,
-        dock: false,
-        recover: true,
+    if (!shipLeap.isCastOff(ships, i)) return;
+    orderHolding(ships, i, false, () => {
+        ships.orders[i]!.push({
+            target: NO_TARGET,
+            minRange: 0,
+            maxRange: 0,
+            approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
+            cancelOn: OrderCancelCondition.None,
+            ram: false,
+            grapple: false,
+            land: false,
+            dock: false,
+            recover: true,
+        });
     });
+}
+
+/**
+ * Tell ship `i` to stay in an FTL probe's circle, or out of it, instead of its
+ * orders or after them. False, and nothing changed, with no probe here or
+ * coming; or in a bubble, which there is no way out of.
+ */
+export function pushProbe(ships: Ships, i: number, way: "in" | "out", append: boolean): boolean {
+    if (!probeStands(ships, way)) return false;
+    orderHolding(ships, i, append, () => {
+        ships.orders[i]!.push({
+            target: NO_TARGET,
+            minRange: 0,
+            maxRange: 0,
+            approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
+            cancelOn: OrderCancelCondition.None,
+            ram: false,
+            grapple: false,
+            land: false,
+            dock: false,
+            probe: way,
+        });
+    });
+    // A fresh look at what to fight from there, rather than at the next rethink.
+    ships.rethinkAt[i] = 0;
+    return true;
+}
+
+/** Whether there is an FTL probe's circle to be in, or out of. */
+function probeStands(ships: Ships, way: "in" | "out"): boolean {
+    const { probe } = ships;
+    return probe !== null && (probe.coming || probe.here || (way === "in" && probe.along));
 }
 
 export function pushErrand(ships: Ships, i: number, errand: Errand, target: number): boolean {
@@ -480,18 +563,24 @@ export function ordersOf(ships: Ships, i: number): readonly Readonly<Order>[] {
 export function removeInvalidOrders(ships: Ships, i: number): void {
     const orders = ships.orders[i];
     if (orders === undefined) return;
-    const kept: Order[] = [];
-    for (const order of orders) {
-        if (order.recover === true ? shipLeap.leaperOf(ships, i)?.adrift === true : !orderFinished(ships, order)) kept.push(order);
+    // Kept in place, every step, so nothing is allocated for a queue that has not changed.
+    const first = orders[0];
+    let kept = 0;
+    for (let n = 0; n < orders.length; n++) {
+        const order = orders[n]!;
+        // Told to scavenge what became part of it in its claw, it is done once that has gone.
+        if (order.errand === "scavenge" && order.target === i && inClaw(ships, i) !== i) continue;
+        if (order.recover === true ? shipLeap.leaperOf(ships, i) !== undefined : !orderFinished(ships, order)) orders[kept++] = order;
     }
-    ships.orders[i] = kept;
-    if (kept[0] === orders[0]) return;
-    if (orders[0]?.errand !== undefined) shipForage.stopForaging(ships, i);
+    orders.length = kept;
+    if (orders[0] === first) return;
+    if (first?.errand !== undefined) shipForage.stopForaging(ships, i);
     nextOrder(ships, i);
 }
 
 /** Whether an order's `cancelOn` condition has been met. */
 export function orderFinished(ships: Ships, order: Order): boolean {
+    if (order.probe !== undefined) return !probeStands(ships, order.probe);
     // Station-keeping: held whatever becomes of the target, including nothing.
     if (order.cancelOn === OrderCancelCondition.None) return false;
     // An errand for doctrine to direct has no target to lose.

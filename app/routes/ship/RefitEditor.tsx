@@ -4,7 +4,7 @@ import type { ComingDown, HeldBattle } from "~/editor/battleShip";
 import { EditorDocument } from "~/editor/document";
 import { useLibrary } from "~/features/storage/useLibrary";
 import type { Seat } from "~/render/swing";
-import type { Blueprint, ShipModuleKind } from "~/sim/index";
+import type { Blueprint, ShipModuleKind, Unbuilt } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
@@ -69,10 +69,12 @@ export interface RefitEditorProps {
     readonly integrity: ReadonlyMap<string, number>;
     /** What an earlier refit has still to take off it, which it can keep after all. */
     readonly leftOn?: readonly ComingDown[];
+    /** Its parts still to be built (`stillToBuild`). */
+    readonly unbuilt?: Unbuilt;
     /** The kinds it may be given; every kind where null. */
     readonly unlocked?: readonly ShipModuleKind[] | null;
     /** The kinds it may not that are shown as locked, rather than left out. */
-    readonly known?: readonly ShipModuleKind[];
+    readonly known?: Readonly<Partial<Record<ShipModuleKind, number>>>;
     /** The battle it is in, drawn round it; on its own without. */
     readonly battle?: HeldBattle;
     /** Swing the battle's view to where this shows the ship, or back with null (`BattleView.swing`). */
@@ -86,8 +88,9 @@ export function RefitEditor({
     blueprint,
     integrity,
     leftOn = [],
+    unbuilt,
     unlocked = null,
-    known = [],
+    known,
     battle,
     onSwing,
     onDone,
@@ -100,6 +103,7 @@ export function RefitEditor({
             new EditorDocument(
                 blueprint,
                 leftOn.map(({ part }) => part),
+                unbuilt,
             ),
     );
     const [refit] = useState(() => ({
@@ -156,7 +160,9 @@ export function RefitEditor({
     };
 
     const problem = doc.view.problems[0] ?? doc.refit?.refused ?? null;
-    const damaged = [...integrity.values()].some((left) => left < 1);
+    const damaged = [...integrity].some(([key, left]) => left < 1 && unbuilt?.has(key) !== true);
+    // Sent back as it was, it is still to be built where any of it is not.
+    const building = (unbuilt?.size ?? 0) > 0;
 
     return (
         <Dialog
@@ -189,12 +195,18 @@ export function RefitEditor({
                     variant="primary"
                     title={problem === null ? "Back to the battle, for its robots to build this" : `Fix the design first: ${problem}`}
                     disabled={problem !== null}
-                    onClick={() => leave(() => (doc.blueprint === opened ? onCancel() : onDone(doc.blueprint)))}
+                    onClick={() => leave(() => (doc.blueprint === opened && !building ? onCancel() : onDone(doc.blueprint)))}
                 >
                     Done
                 </Button>
             </Bar>
-            <ShipWorkbench edits={edits} library={library} allowed={unlocked} known={known} drawing={{ id: "refitView", refit }}>
+            <ShipWorkbench
+                edits={edits}
+                library={library}
+                allowed={unlocked}
+                {...(known === undefined ? {} : { known })}
+                drawing={{ id: "refitView", refit }}
+            >
                 <section>
                     <h2>Problems</h2>
                     <ShipProblems
@@ -203,13 +215,9 @@ export function RefitEditor({
                         onIgnore={(texts, ignore) => edits.ignoreWarnings(texts, ignore)}
                     />
                 </section>
-                <ShipRefit doc={doc} />
+                <ShipRefit doc={doc} inBattle />
                 {(doc.refit?.takenDown.length ?? 0) > 0 && <Note id="refitKeep">Click a dashed module to keep it after all.</Note>}
-                {damaged && (
-                    <Note id="refitDamage">
-                        Drawn as it is in the battle, damage and unbuilt parts included. Its robots mend it as they build.
-                    </Note>
-                )}
+                {damaged && <Note id="refitDamage">Drawn as damaged as it is in the battle. Its robots mend it as they build.</Note>}
                 <section>
                     <h2>What it works out to</h2>
                     <ShipStats doc={doc} envelope={edits.engine?.envelope() ?? null} against={null} />

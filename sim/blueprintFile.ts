@@ -1,5 +1,6 @@
 import { cos, degreesToRadians, radiansToDegrees, round, sin } from "./math.js";
 import {
+    blueprintFaults,
     isInstance,
     settleIds,
     type Assembly,
@@ -10,6 +11,7 @@ import {
 } from "./blueprint.js";
 import {
     BARREL_OUTER_CALIBRES,
+    LEAST_CLAW_REACH,
     boxAngle,
     countsOutlets,
     hullMountGeometry,
@@ -35,6 +37,7 @@ import {
     readsCraftAngle,
     readsThick,
     readsMagnetic,
+    readsReach,
     readsReady,
     readsFragments,
     readsFuse,
@@ -89,7 +92,7 @@ import { readLivery, liveryWarnings, writtenLivery } from "./livery.js";
  * (ROADMAP.md §12). Different quantities: this one says how to read the file,
  * that one says which design the file describes.
  */
-export const BLUEPRINT_FORMAT_VERSION = 4;
+export const BLUEPRINT_FORMAT_VERSION = 5;
 
 /**
  * Format 1 measured an engine or hull weapon's `length` over its bell or barrel
@@ -113,6 +116,13 @@ const ENGINE_FACE_FORMAT = 2;
  */
 const GEOMETRY_ARC_FORMAT = 3;
 
+/**
+ * Formats 1 to 4 measured a claw's `length` over its jaws too, which were half
+ * of it. Still read, as a block and arms of half that length each — see
+ * `clawFromWhole`.
+ */
+const WHOLE_CLAW_FORMAT = 4;
+
 /** What format 1 assumed of an engine that did not say. */
 const WHOLE_LENGTH_NOZZLE_SHARE = 0.5;
 
@@ -130,6 +140,7 @@ const MODULE_KEYS: readonly string[] = [
     "barrels",
     "nozzle",
     "barrelCalibres",
+    "reach",
     "bore",
     "traverse",
     "turning",
@@ -289,6 +300,65 @@ function blockFromWhole(spec: ModuleSpec): void {
     spec.y = tidy(spec.y - sin(angle) * barrel * 0.5);
 }
 
+/** A claw of format 4 or before as its block, with arms where its jaws were: the same body, weighing the same. */
+function clawFromWhole(spec: ModuleSpec, reach = tidy(spec.length * 0.5)): void {
+    const angle = spec.angle ?? 0;
+    spec.length = tidy(spec.length - reach);
+    spec.x = tidy(spec.x - cos(angle) * reach * 0.5) + 0;
+    spec.y = tidy(spec.y - sin(angle) * reach * 0.5) + 0;
+    spec.reach = reach;
+}
+
+/**
+ * Arms short enough to run into what is welded across a claw's bow without
+ * overlapping it, metres: they hold nothing, but nor did jaws with a part in them.
+ */
+const STUB_REACH = 0.004;
+
+/**
+ * Every claw of format 4 or before in a layout as its block and arms. One with
+ * something welded to its jaws, which arms do not hold, keeps as long a block
+ * as holds it, with shorter arms.
+ */
+function clawsFromWhole(blueprint: Blueprint): void {
+    const claws: ModuleSpec[] = [];
+    for (const list of [blueprint.modules, ...Object.values(blueprint.assemblies ?? {}).map((a) => a.modules)]) {
+        for (const placement of list) {
+            if (!isInstance(placement) && placement.kind === "claw" && placement.reach === undefined) claws.push(placement);
+        }
+    }
+    if (claws.length === 0) return;
+    const whole = claws.map((claw) => ({ x: claw.x, y: claw.y, length: claw.length }));
+    for (const claw of claws) clawFromWhole(claw);
+    let faults = looseModules(blueprint);
+    for (let k = 0; k < claws.length && faults > 0; k++) {
+        const claw = claws[k]!;
+        for (const reach of [LEAST_CLAW_REACH, STUB_REACH]) {
+            const { x, y, length, reach: before } = claw;
+            if (!(whole[k]!.length > 2 * reach)) continue;
+            clawFromWhole(Object.assign(claw, whole[k]), reach);
+            const left = looseModules(blueprint);
+            if (left < faults) faults = left;
+            else Object.assign(claw, { x, y, length, reach: before });
+        }
+    }
+}
+
+/** How many modules a layout's faults are about, each fault one more. */
+function looseModules(blueprint: Blueprint): number {
+    return blueprintFaults(blueprint).reduce((sum, fault) => sum + 1 + fault.modules.length, 0);
+}
+
+/**
+ * Bring a layout kept as the simulation holds it, rather than as a file, and
+ * its hangar up to this format, in place. From format 4 on.
+ */
+export function upgradeHeld(blueprint: Blueprint, version: number): void {
+    if (version > WHOLE_CLAW_FORMAT) return;
+    clawsFromWhole(blueprint);
+    for (const craft of Object.values(blueprint.hangar ?? {})) upgradeHeld(craft, version);
+}
+
 /**
  * A format-3 hull gun or hull beam set to the arc it had then: what its opening
  * left it, held to 30°, or what it said if that was narrower. Degrees to a
@@ -340,6 +410,7 @@ function moduleShapeProblem(value: Record<string, unknown>, where: string): stri
         optionalNumberProblem(value["barrels"], `${where}: barrels`) ??
         optionalNumberProblem(value["nozzle"], `${where}: nozzle`) ??
         optionalNumberProblem(value["barrelCalibres"], `${where}: barrelCalibres`) ??
+        optionalNumberProblem(value["reach"], `${where}: reach`) ??
         optionalNumberProblem(value["bore"], `${where}: bore`) ??
         optionalNumberProblem(value["traverse"], `${where}: traverse`) ??
         optionalNumberProblem(value["turning"], `${where}: turning`) ??
@@ -396,6 +467,7 @@ function moduleReads(kind: ModuleKind): readonly string[] {
         if (key === "nozzle") return readsNozzle(kind);
         if (key === "barrelCalibres" || key === "bore") return readsBarrelCalibres(kind);
         if (key === "barrels") return countsOutlets(kind);
+        if (key === "reach") return readsReach(kind);
         if (key === "traverse") return isWeaponMount(kind);
         if (key === "turning") return readsTurning(kind);
         if (key === "fragments") return readsFragments(kind);
@@ -627,7 +699,9 @@ function toBlueprint(file: Record<string, unknown>): Blueprint {
     }
 
     // A file from before placements had ids, or one edited by hand, is given them here.
-    return settleIds(blueprint);
+    const settled = settleIds(blueprint);
+    if (version <= WHOLE_CLAW_FORMAT) clawsFromWhole(settled);
+    return settled;
 }
 
 function toPlacements(raws: unknown[], version: number): Placement[] {
@@ -679,6 +753,7 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (read("barrels")) spec.barrels = raw["barrels"] as number;
         if (read("nozzle")) spec.nozzle = raw["nozzle"] as number;
         if (read("barrelCalibres")) spec.barrelCalibres = raw["barrelCalibres"] as number;
+        if (read("reach")) spec.reach = raw["reach"] as number;
         if (read("bore")) spec.bore = raw["bore"] as number;
         // Degrees in the file and radians in the simulation, as every other angle.
         if (read("traverse")) spec.traverse = degreesToRadians(raw["traverse"] as number);
@@ -899,6 +974,7 @@ function serialisePlacement(placement: Placement): Record<string, unknown> {
     if (placement.barrelCalibres !== undefined && readsBarrelCalibres(placement.kind)) {
         raw["barrelCalibres"] = placement.barrelCalibres;
     }
+    if (placement.reach !== undefined && readsReach(placement.kind)) raw["reach"] = placement.reach;
     if (placement.bore !== undefined && readsBarrelCalibres(placement.kind)) {
         raw["bore"] = placement.bore;
     }

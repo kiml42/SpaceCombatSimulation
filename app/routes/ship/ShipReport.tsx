@@ -198,18 +198,24 @@ export function ShipStats({
     );
 }
 
-/** What is wrong with the layout, listed rather than refused; what flies but badly or does nothing, each to ignore; and what a file carried that nothing reads. */
+/**
+ * What is wrong with the layout, listed rather than refused; what flies but badly or does nothing, each to ignore; and
+ * what a file carried that nothing reads. `blocks` are what stop it fighting beyond the layout itself, as a skirmish's limits.
+ */
 export function ShipProblems({
     doc,
     envelope,
+    blocks = [],
     onIgnore,
 }: {
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
+    readonly blocks?: readonly string[];
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
     readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
 }) {
-    const { problems, warnings, design } = doc.view;
+    const { warnings, design } = doc.view;
+    const problems = [...doc.view.problems, ...blocks];
     const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
         key: warning.text,
         text: warning.text,
@@ -261,15 +267,15 @@ export function ShipProblems({
     );
 }
 
-/** A ship already built to the design as it was opened, refitted to this one: what is built and taken down. */
-export function ShipRefit({ doc }: { readonly doc: EditorDocument }) {
+/** A ship already built to the design as it was opened, or as it is in a battle, refitted to this one: what is built and taken down. */
+export function ShipRefit({ doc, inBattle = false }: { readonly doc: EditorDocument; readonly inBattle?: boolean }) {
     const refit = doc.refit;
     if (refit === null) return null;
     return (
         <section id="refitSection">
             <h2>Refit</h2>
             <div id="refit">
-                <p>{`A ship built as it was opened, refitted to this: ${refit.built.length} built (green), ${refit.takenDown.length} taken down (dashed).`}</p>
+                <p>{`${inBattle ? "From the ship as it is now" : "A ship built as it was opened, refitted to this"}: ${refit.built.length} built (green), ${refit.takenDown.length} taken down (dashed).`}</p>
                 {refit.refused !== null ? (
                     <Warn>
                         <p>{`It could not be refitted: ${refit.refused}.`}</p>

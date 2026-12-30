@@ -3,7 +3,8 @@ import { weldDesigns, type ShipDesign, type DockAt } from "./blueprint.js";
 import { DamageEffect, DISASSEMBLY_WASTE } from "./damage.js";
 import { cos, max, min, sin } from "./math.js";
 import type { World } from "./world.js";
-import { type Contacts, CLAW_ALIGN, OUTLET_A, OUTLET_B, Stab } from "./collision.js";
+import { type Contacts, CLAW_ALIGN, CLAW_GRIP_DEPTH, CLAW_STILL, OUTLET_A, OUTLET_B, Stab } from "./collision.js";
+import { clawReach } from "./modules.js";
 import { CLAW_SPEED_MAX } from "./shipClaw.js";
 import * as shipRebuild from "./shipRebuild.js";
 import { type Ships, REST_SPEED, REST_TIME, CLAW_RETRY } from "./ships.js";
@@ -44,19 +45,14 @@ export const CLAW_HEAT_ENERGY = 5e6;
  */
 export const WELD_SPEED = 2;
 
-/**
- * How hard a claw has to be pushed back, stabbing in (`collision.ts`), before
- * it bites, per metre of its width, N: a heavier ship bites coming in slower.
- */
-export const CLAW_BITE_FORCE = 5e4;
+/** How near a claw's arms must be to `CLAW_GRIP_DEPTH` to close there, as a share of it: slowing to it, they only near it. */
+const CLAW_DEEP_ENOUGH = 0.9;
 
 /**
- * The chance a claw pushed back with `force` takes a module left at
- * `integrity`: none short of `bite`, and past it likelier the more the module
- * has already been torn open.
+ * The chance a claw closing on a module left at `integrity` takes it: likelier
+ * the more it has already been torn open.
  */
-export function clawChance(force: number, bite: number, integrity: number): number {
-    if (!(force >= bite) || !(force > 0)) return 0;
+export function clawChance(integrity: number): number {
     const worn = integrity < 0 ? 1 : integrity > 1 ? 0 : 1 - integrity;
     return CLAW_GRIP_CHANCE + (1 - CLAW_GRIP_CHANCE) * worn;
 }
@@ -95,17 +91,20 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
     // Made only on a weld, which is rare, so a quiet step allocates nothing.
     let joined = null as Set<number> | null;
     const settled = world.tick - WELD_SETTLE / world.dt;
+    const probe = ships.probe?.ship ?? -1;
     for (let k = 0; k < contacts.count; k++) {
         const a = contacts.a[k]!;
         const b = contacts.b[k]!;
         const i = ships.shipAt(bodies, a);
         const j = ships.shipAt(bodies, b);
+        // Nothing takes hold of an FTL probe: it all bounces off.
+        if (probe >= 0 && (i === probe || j === probe)) continue;
         // A pilot pressed against its source has to stand off and come again,
         // since leaning on it closes at nothing.
         if (i >= 0 && j >= 0 && ships.salvaging[i] === j) ships.touchedSource[i] = world.tick;
         if (i >= 0 && j >= 0 && ships.salvaging[j] === i) ships.touchedSource[j] = world.tick;
         // Pressed together, slowly: touching or drifting apart hooks nothing,
-        // but for a claw stabbing in, which bites by how hard it is pushed back.
+        // but for a claw stabbing in, which closes once its arms are deep enough or have stopped.
         const closing = contacts.closing[k]!;
         const stab = contacts.stab[k]!;
         // Rock meeting rock is judged by how fast it met, before giving slowed it.
@@ -135,12 +134,12 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         const nx = contacts.nx[k]!;
         const ny = contacts.ny[k]!;
         let claw: "a" | "b" | null = null;
-        const force = contacts.impulse[k]! / world.dt;
-        // Nor does a claw close on a barrel or lens.
+        const depth = contacts.depth[k]!;
+        // Nor does a claw close on a barrel, a lens or another's arms.
         const outlet = contacts.outlet[k]!;
-        if (stab === Stab.A && (outlet & OUTLET_B) === 0 && grips(ships, world, a, ma, b, mb, nx, ny, force)) claw = "a";
-        else if (stab === Stab.B && (outlet & OUTLET_A) === 0 && grips(ships, world, b, mb, a, ma, -nx, -ny, force)) claw = "b";
-        // A barrel or lens does not tear in a way that hooks.
+        if (stab === Stab.A && (outlet & OUTLET_B) === 0 && grips(ships, world, a, ma, b, mb, nx, ny, depth, closing)) claw = "a";
+        else if (stab === Stab.B && (outlet & OUTLET_A) === 0 && grips(ships, world, b, mb, a, ma, -nx, -ny, depth, closing)) claw = "b";
+        // A barrel, a lens or a claw's arms do not tear in a way that hooks.
         if (claw === null && outlet !== 0) continue;
         // Two ports nudged face to face mate, when one ship was making for the other.
         const port = claw === null && mates(ships, world, a, ma, b, mb, closing);
@@ -169,7 +168,7 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
                 joined ??= new Set<number>();
                 joined.add(i);
                 joined.add(j);
-                contacts.impulse[k] = 0;
+                settlePair(contacts, k);
                 welded++;
                 continue;
             }
@@ -182,7 +181,7 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
               ? ships.isAsteroid(j)
               : pinnedB || (!pinnedA && ships.derelict[i] === 1 && ships.derelict[j] === 0);
         // Whatever is moored to either rock stays where it is on the one they make.
-        if (rubble) shipForage.holdMoorings(ships, bodies, i, j);
+        if (rubble) shipForage.holdMoorings(ships, bodies, [i, j]);
         const dock: DockAt | null = port
             ? { at: swap ? "b" : "a", kind: "port" }
             : claw === null
@@ -194,11 +193,17 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         joined ??= new Set<number>();
         joined.add(i);
         joined.add(j);
-        // The contact is now inside one body: its impulse is no blow to answer.
-        contacts.impulse[k] = 0;
+        settlePair(contacts, k);
         welded++;
     }
     return welded;
+}
+
+/** Two bodies now joined, at contact `k`: what was between them is no blow to answer, at that contact or any other they had. */
+function settlePair(contacts: Contacts, k: number): void {
+    const a = contacts.a[k]!;
+    const b = contacts.b[k]!;
+    for (let n = 0; n < contacts.count; n++) if (contacts.a[n] === a && contacts.b[n] === b) contacts.impulse[n] = 0;
 }
 
 /**
@@ -294,7 +299,8 @@ export function mates(ships: Ships, world: World, a: number, ma: number, b: numb
 /**
  * Whether module `m` of body `b` is a claw that closes on module `mo` of
  * body `o`, met along `nx`, `ny` (pointing from the claw into what it met)
- * pushed back with `force`. Rolls for it, so only a claw that could take asks the
+ * its arms `depth` in and sinking at `closing` m/s: once they are
+ * `CLAW_GRIP_DEPTH` of their reach in, or have stopped short of it. Rolls for it, so only a claw that could take asks the
  * battle's generator anything; a miss leaves the claw's ship waiting
  * `CLAW_RETRY`. Taking bites the module it closes on.
  *
@@ -311,14 +317,14 @@ export function grips(
     mo: number,
     nx: number,
     ny: number,
-    force: number,
+    depth: number,
+    closing: number,
 ): boolean {
     const design = ships.hullDesign[b];
     if (design === null || design === undefined) return false;
     const spec = design.modules[m]!.spec;
     if (spec.kind !== "claw") return false;
-    const bite = CLAW_BITE_FORCE * spec.width;
-    if (!(force >= bite)) return false;
+    if (depth < CLAW_DEEP_ENOUGH * CLAW_GRIP_DEPTH * clawReach(spec) && closing > CLAW_STILL) return false;
     if (!(ships.damage.remaining(b, m, DamageEffect.Grip) > 0)) return false;
     const bodies = world.bodies;
     const facing = bodies.angle[b]! + (spec.angle ?? 0);
@@ -344,9 +350,10 @@ export function grips(
         return false;
     if (world.tick - ships.clawTried[holder]! < CLAW_RETRY / world.dt) return false;
     ships.clawTried[holder] = world.tick;
-    if (world.rng.nextFloat() >= clawChance(force, bite, ships.damage.integrity(o, mo))) return false;
+    if (world.rng.nextFloat() >= clawChance(ships.damage.integrity(o, mo))) return false;
     const capacity = ships.damage.capacityLeft(o, mo) + ships.damage.absorbedAt(o, mo);
     ships.damage.absorb(o, mo, CLAW_BITE * capacity);
+    ships.lettingGo[holder] = 0;
     return true;
 }
 
@@ -477,6 +484,9 @@ export function merge(ships: Ships, world: World, keep: number, other: number, m
         for (let t = 0; t < old.length; t++) ships.turrets.remove(old[t]!);
         for (const r of moving) ships.board(r, keep);
     } else {
+        // Gone as a ship, what it was told to scavenge is now part of whoever holds it (`shipClaw.heldBy`).
+        for (const r of staying)
+            for (const order of ships.orders[r]!) if (order.errand === "scavenge" && order.target === other) order.target = r;
         ships.remove(other);
     }
     world.destroy(gone);

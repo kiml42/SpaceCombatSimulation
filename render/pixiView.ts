@@ -12,7 +12,18 @@ import {
     type WebGLRenderer,
 } from "pixi.js";
 import type { Snapshot } from "../sim/index.js";
-import { BACKGROUND, gridColour, gridSegments, Segments, WELL, wellSegments } from "./backdrop.js";
+import {
+    BACKGROUND,
+    BEYOND,
+    bubbleCorners,
+    bubbleOf,
+    bubbleSegments,
+    gridColour,
+    gridSegments,
+    Segments,
+    WELL,
+    wellSegments,
+} from "./backdrop.js";
 import type { Camera } from "./camera.js";
 import { HullLayer } from "./hullLayer.js";
 import type { Light } from "./light.js";
@@ -221,9 +232,18 @@ export function pixiView(canvas: HTMLCanvasElement, clear = false): PixiView {
             world.scale.set(camera.scale, -camera.scale);
             backdrop.clear();
             segments.clear();
+            const across = Math.hypot(widthPx, heightPx);
+            const bubble = bubbleOf(snapshot);
+            if (bubble !== null) {
+                const wide = across / camera.scale;
+                backdrop.rect(-wide / 2, -wide / 2, wide, wide).fill(BEYOND);
+                const n = bubbleCorners(bubble, camera);
+                backdrop.regularPoly(bubble.x - camera.x, bubble.y - camera.y, bubble.radius, n).fill(BACKGROUND);
+            }
             // Markers for the player, not the battle: left out of a picture of it alone.
             if (!cleanPicture.on && markers.grid) {
-                gridSegments(segments, camera, widthPx, heightPx);
+                if (bubble !== null) bubbleSegments(segments, bubble, camera, across);
+                else gridSegments(segments, camera, widthPx, heightPx);
                 stroke(gridColour(camera));
                 segments.clear();
                 wellSegments(segments, snapshot, camera);

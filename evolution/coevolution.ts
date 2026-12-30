@@ -1,4 +1,4 @@
-import { Rng } from "../sim/index.js";
+import { BLUEPRINT_FORMAT_VERSION, Rng } from "../sim/index.js";
 import { max, min } from "../sim/math.js";
 import { BARE_CORE } from "../scenarios/blueprints.js";
 import { DEFAULT_MATCH, isFleet, Match, planned, type Entrant, type MatchPlan, type Score } from "./match.js";
@@ -9,6 +9,7 @@ import {
     describe,
     fleetLimits,
     matchYards,
+    upgradeEntrants,
     mutationLimits,
     seedPopulation,
     type GenerationRecord,
@@ -237,6 +238,10 @@ export class Coevolution {
         if (record.rival === undefined) throw new Error("not a co-evolution run");
         if (record.resume === undefined) throw new Error("the run finished, or was written before runs could be resumed");
         const from = decodeExact(record.resume) as Omit<CoResumed, "generations">;
+        for (const side of from.sides) {
+            const held = [...side.individuals, ...side.hall].map(({ entrant }) => entrant);
+            upgradeEntrants(held, from.format);
+        }
         return new Coevolution([], [], undefined, undefined, onGeneration, {
             ...from,
             generations: [record.generations, record.rival.generations],
@@ -256,6 +261,7 @@ export class Coevolution {
             fought: s.fought,
         });
         this.checkpoint = encodeExact({
+            format: BLUEPRINT_FORMAT_VERSION,
             config: this.config,
             coevolution: this.coevolution,
             rng: this.rng.state,
@@ -614,6 +620,8 @@ type HeldIndividual = Omit<Individual, "met"> & { readonly met: readonly (readon
 
 /** A co-evolution run's state as a generation began, which `Coevolution.resume` carries on from. */
 interface CoResumed {
+    /** The blueprint format its designs are in (`BLUEPRINT_FORMAT_VERSION`). */
+    readonly format?: number;
     readonly config: RunConfig;
     readonly coevolution: CoevolutionConfig;
     readonly rng: readonly number[];

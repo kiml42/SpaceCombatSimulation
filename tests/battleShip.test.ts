@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comingDown, heldBattle, shipIntegrity, wear } from "../editor/battleShip.js";
+import { comingDown, heldBattle, shipIntegrity, stillToBuild, wear } from "../editor/battleShip.js";
 import { EditorDocument } from "../editor/document.js";
 import { previewSnapshot } from "../editor/preview.js";
 import { duel } from "../scenarios/duel.js";
@@ -76,6 +76,53 @@ describe("a ship in a battle, for the editor", () => {
         expect(comingDown(seen(battle).ship).map(({ part }) => part.kind)).toEqual(["structure"]);
         doc.undo();
         expect(doc.refit!.takenDown).toHaveLength(2);
+    });
+
+    it("shows what is missing of a ship as to be built, and as nothing to take down if left out", () => {
+        const battle = refitting();
+        const opened = (): EditorDocument => {
+            const { ship } = seen(battle);
+            return new EditorDocument(
+                REFITTED,
+                comingDown(ship).map(({ part }) => part),
+                stillToBuild(ship),
+            );
+        };
+        const kinds = (doc: EditorDocument): string[] => doc.refit!.built.map((k) => doc.view.modules[k]!.kind).sort();
+        const doc = opened();
+        // The tank taking the old fin's place, and the new fin.
+        expect(kinds(doc)).toEqual(["structure", "tank"]);
+        const down = doc.refit!.takenDown;
+        doc.apply({ ...doc.blueprint, modules: doc.blueprint.modules.filter((_, k) => doc.view.modules[k]!.kind !== "tank") });
+        expect(kinds(doc)).toEqual(["structure"]);
+        expect(doc.refit!.takenDown).toEqual(down);
+        // Part built is still to be built, until it is whole.
+        while (seen(battle).ship.refitting === true && battle.world.tick < 60 * 240) for (let i = 0; i < 60; i++) battle.step();
+        expect(opened().refit).toBeNull();
+    });
+
+    it("takes down a part only part built, if it is left out", () => {
+        const battle = refitting();
+        const opened = (): EditorDocument => {
+            const { ship } = seen(battle);
+            return new EditorDocument(
+                REFITTED,
+                comingDown(ship).map(({ part }) => part),
+                stillToBuild(ship),
+            );
+        };
+        const shell = (): string | undefined => [...stillToBuild(seen(battle).ship)].find(([, state]) => state === "part built")?.[0];
+        while (shell() === undefined && battle.world.tick < 60 * 60) battle.step();
+        const doc = opened();
+        const at = doc.view.design!.keys!.indexOf(shell()!);
+        const before = doc.refit!;
+        expect(before.built).toContain(at);
+        doc.apply({ ...doc.blueprint, modules: doc.blueprint.modules.filter((_, m) => m !== at) });
+        expect(doc.refit!.built).toHaveLength(before.built.length - 1);
+        expect(doc.refit!.takenDown).toHaveLength(before.takenDown.length + 1);
+        // As its robots would have it.
+        expect(battle.ships.refit(battle.world, 0, compileBlueprint(doc.blueprint))).toBeNull();
+        expect(comingDown(seen(battle).ship)).toHaveLength(doc.refit!.takenDown.length);
     });
 
     it("gives a part added no id that one still to come down has", () => {

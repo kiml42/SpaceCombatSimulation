@@ -15,6 +15,9 @@ import {
     barrelHalfWidth,
     braceMass,
     readsBarrelCalibres,
+    readsReach,
+    clawReach,
+    CLAW_GRIP_DEPTH,
     inWeaponsLayer,
     math,
     AttackArcs,
@@ -70,6 +73,7 @@ import {
     type ModuleSpec,
     type ShipDesign,
 } from "../sim/index.js";
+import { clawJoints } from "../render/clawArms.js";
 import { GunType, WARHEAD_SIDE_FRAGMENTS, warheadBurst, warheadReach, warheadSideGrade } from "../sim/modules.js";
 
 /** What the editor calls each way a hull weapon is built for its arc (GLOSSARY.md, "arc"). */
@@ -788,6 +792,16 @@ export function moduleReadout(
             add({ name: "Barrel braced", under: "barrelCalibres", value: `${n(stats.gun.braceLength, 2)} m`, more: true });
             add({ name: "Barrel bracing", under: "barrelCalibres", value: tonnes(bracing), more: true });
         }
+    }
+    if (readsReach(spec.kind)) {
+        const joints = clawJoints(spec);
+        add({ name: "Arms", under: "reach", value: `${joints} ${joints === 1 ? "joint" : "joints"} each`, more: true });
+        add({
+            name: "Closes at",
+            under: "reach",
+            value: `${n(CLAW_GRIP_DEPTH * clawReach(spec), 2)} m in`,
+            title: "How deep its arms sink into what they meet before the claw closes, unless they stop sooner",
+        });
     }
     if (isWeaponMount(spec.kind)) {
         // What the machine that trains it weighs: what narrowing the traverse saves.

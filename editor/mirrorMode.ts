@@ -1,7 +1,9 @@
 import {
     expandWithOrigins,
+    isCompanionCore,
     isInstance,
     moduleOutline,
+    modulesOverlap,
     placementAt,
     type AssemblyInstance,
     type Blueprint,
@@ -191,6 +193,40 @@ export function sortPlaced(blueprint: Blueprint, path: ModulePath, mirrorMode: b
  * the same undo step, and still selected. Whether anything changed.
  */
 export function sortSelection(doc: EditorDocument): boolean {
+    return changeSelected(
+        doc,
+        (blueprint, path) => sortPlaced(blueprint, path, doc.mirrorMode),
+        (blueprint) => doc.amend(blueprint),
+    );
+}
+
+/**
+ * The selected loose modules moved into the mirror group, as turning mirror mode
+ * on does, in one undo step and still selected: those off the centreline, with
+ * nothing where their reflections would go. Whether any were.
+ */
+export function mirrorSelection(doc: EditorDocument): boolean {
+    return changeSelected(
+        doc,
+        (blueprint, path) => (canJoin(blueprint, path) ? joinMirror(blueprint, path) : null) ?? { blueprint, path },
+        (blueprint) => doc.apply(blueprint),
+    );
+}
+
+/** Whether a loose module may join the mirror group with its reflection clear of every module, itself included. */
+function canJoin(blueprint: Blueprint, path: ModulePath): boolean {
+    const spec = path.length === 1 ? placementAt(blueprint, path) : null;
+    if (spec === null || isInstance(spec) || isCompanionCore(spec)) return false;
+    const reflected = reflectSpec(spec);
+    return !expandWithOrigins(blueprint).modules.some((other) => modulesOverlap(reflected, other));
+}
+
+/** Each selected module changed in turn, then what came of it all kept, with the same modules selected. Whether anything changed. */
+function changeSelected(
+    doc: EditorDocument,
+    change: (blueprint: Blueprint, path: ModulePath) => { blueprint: Blueprint; path: ModulePath },
+    keep: (blueprint: Blueprint) => void,
+): boolean {
     const before = doc.blueprint;
     const picked = doc.selections.slice();
     let blueprint = before;
@@ -199,12 +235,12 @@ export function sortSelection(doc: EditorDocument): boolean {
         const id = placementAt(before, each)?.id;
         // Found again by id, since sorting one can move another along its list.
         const path = id === undefined ? each : (pathOf(blueprint, id, isLeft(before, each)) ?? each);
-        const next = sortPlaced(blueprint, path, doc.mirrorMode);
+        const next = change(blueprint, path);
         blueprint = next.blueprint;
         sorted.push({ id, path: next.path, left: isLeft(blueprint, next.path) });
     }
     if (blueprint === before) return false;
-    doc.amend(blueprint);
+    keep(blueprint);
     const paths = sorted.map(({ id, path, left }) => (id === undefined ? path : (pathOf(doc.blueprint, id, left) ?? path)));
     doc.select(null);
     const first = paths[0];

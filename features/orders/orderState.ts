@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useSampled } from "~/features/battle/useSampled";
 import type { BattleView, Verb } from "~/host/battleView";
 import { teamName, type Sides } from "~/render/teams";
+import { bubbleOf } from "~/render/backdrop";
 import { viewOf } from "~/render/picking";
 import { Income } from "~/render/income";
 import { blueprintOf, type OrderView, type ShipDesign, type ShipView, type Snapshot } from "~/sim/index";
@@ -32,6 +33,8 @@ export interface OrderState {
     readonly asteroid: string | null;
     /** Whether that asteroid is the one the picked ship is mining, rather than itself picked. */
     readonly mining: boolean;
+    /** An FTL probe's circle to be told to stay in or out of, or in its bubble, only in; null with none. */
+    readonly probe: "here" | "bubble" | null;
 }
 
 export const NO_ORDERS: OrderState = {
@@ -45,10 +48,15 @@ export const NO_ORDERS: OrderState = {
     speed: "doctrine",
     asteroid: null,
     mining: false,
+    probe: null,
 };
 
-/** An order as the queue lists it: what, against whom, and how far off and how fast where told. */
-export function describe(order: OrderView, shown: Snapshot, sides?: Sides): string {
+/** An order as the queue lists it, given to the ship on body `own`: what, against whom, and how far off and how fast where told. */
+export function describe(order: OrderView, shown: Snapshot, sides?: Sides, own?: number): string {
+    if (order.kind === "approachProbe") return "approach FTL probe";
+    if (order.kind === "fleeProbe") return "flee FTL probe";
+    // A piece of wreckage is part of the ship once it is in its claw.
+    if (order.kind === "scavenge" && own !== undefined && order.target === own) return "scavenge wreck in its claw";
     // Making for somewhere doctrine has not chosen yet.
     let named =
         order.kind === "flee"
@@ -62,11 +70,13 @@ export function describe(order: OrderView, shown: Snapshot, sides?: Sides): stri
         const target = shown.ships[i]!;
         if (target.body === order.target)
             named =
-                target.rock !== undefined
-                    ? "asteroid"
-                    : target.team < 0
-                      ? "marker"
-                      : `${teamName(target.team, sides)} ${target.name ?? target.serial}`;
+                target.probe === true
+                    ? "FTL probe"
+                    : target.rock !== undefined
+                      ? "asteroid"
+                      : target.team < 0
+                        ? "marker"
+                        : `${teamName(target.team, sides)} ${target.name ?? target.serial}`;
     }
     const distance = order.distance === undefined ? "" : ` · ${order.distance} m`;
     const speed = order.speed === undefined ? "" : ` · ${order.speed} m/s`;
@@ -123,7 +133,7 @@ export function orderState(view: BattleView, shown: Snapshot): OrderState {
                 ? null
                 : {
                       ship: one.ship,
-                      orders: (one.orders ?? []).map((order) => describe(order, shown, view.sides)),
+                      orders: (one.orders ?? []).map((order) => describe(order, shown, view.sides, one.body)),
                       held: !one.hasControl,
                       mendable: (one.bayRobots ?? []).some((n) => n > 0),
                   },
@@ -133,6 +143,7 @@ export function orderState(view: BattleView, shown: Snapshot): OrderState {
         speed: speeds.length > 0 && speeds.every((v) => v !== undefined && v === speeds[0]) ? String(speeds[0]) : "doctrine",
         asteroid: asteroid?.rock === undefined ? null : asteroidText(asteroid.body, shown.time, asteroid.rock),
         mining: asteroid !== undefined && asteroid !== one,
+        probe: shown.probe !== null ? "here" : bubbleOf(shown) !== null ? "bubble" : null,
     };
 }
 

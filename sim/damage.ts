@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
-import { Terminal, deflected, incidenceAngle, strike } from "./ballistics.js";
+import { Terminal, deflected, incidenceAngle, strike, type Strike } from "./ballistics.js";
 import { BOTH_LAYERS, HullPath, modulesAlong, OWN_LAYERS, type HullDesigns, type Hulls } from "./hull.js";
 import type { SpatialGrid } from "./spatialGrid.js";
 import { jointBetween, joints } from "./connectivity.js";
@@ -12,6 +12,10 @@ import { RESTITUTION, type Contacts } from "./collision.js";
 import { atan2, cos, exp, floor, max, min, PI, round as nearest, sin, sqrt } from "./math.js";
 import { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_SHARE, Scars } from "./scars.js";
 import { COMPLEXITY_WORK, EXPLOSIVE_YIELD, FUEL_DENSITY, FUEL_DRAG_COEFFICIENT, type ModuleSpec, type ModuleStats } from "./modules.js";
+
+/** What a round did to the module it met, and where it skidded off to: filled in afresh for each, so walking a round allocates nothing. */
+const STRIKE: Strike = { outcome: Terminal.Embed, residualSpeed: 0, energy: 0 };
+const AWAY = { x: 0, y: 0 };
 
 /**
  * What a hit does to the ship it landed on.
@@ -296,6 +300,8 @@ export class Damage {
      */
     private readonly cut: (Float64Array | null)[] = [];
     private readonly cutVersions: number[] = [];
+    /** How many times each body's welds have been set up afresh, each cut in them starting over. */
+    private readonly cutSetUps: number[] = [];
     /** Joules each module can take before it stops working. */
     private readonly capacity: (Float64Array | null)[] = [];
     private readonly kinds: (ModuleSpec["kind"][] | null)[] = [];
@@ -409,6 +415,7 @@ export class Damage {
         }
         this.cut[bodyIndex] = cut;
         this.cutVersions[bodyIndex] = (this.cutVersions[bodyIndex] ?? 0) + 1;
+        this.cutSetUps[bodyIndex] = (this.cutSetUps[bodyIndex] ?? 0) + 1;
         this.capacity[bodyIndex] = fixed(capacity);
         this.kinds[bodyIndex] = kinds;
         this.versions[bodyIndex] = (this.versions[bodyIndex] ?? 0) + 1;
@@ -638,9 +645,10 @@ export class Damage {
      * Take a strip out of a weld: what a round removes by going through it.
      *
      * A weld with nothing left is not a weld, so this is how a gun can cut a
-     * piece off a ship rather than merely loosening it — and it is deliberately
-     * geometry rather than energy, because what matters is how much of the
-     * section is still there.
+     * piece off a ship rather than merely loosening it — and it is a
+     * width rather than an energy, because what matters is how much of the
+     * section is still there. A round's is the width of its hole, or as much as
+     * its energy could cut if that is less.
      */
     cutWeld(bodyIndex: number, joint: number, metres: number): void {
         if (this.protectedBody[bodyIndex] === true) return;
@@ -664,6 +672,11 @@ export class Damage {
     /** Metres already cut out of a weld, for carrying scars across a sever. */
     cutAt(bodyIndex: number, joint: number): number {
         return this.cut[bodyIndex]?.[joint] ?? 0;
+    }
+
+    /** How many times this body's welds have been set up afresh: between two, a weld's cut only deepens. */
+    cutSetUp(bodyIndex: number): number {
+        return this.cutSetUps[bodyIndex] ?? 0;
     }
 
     /** How many times this body's welds have been cut into. */
@@ -837,7 +850,14 @@ export class Damage {
         this.scars.add(bodyIndex, module, kind, ax, ay, bx, by, dx, dy, energy, absorbed - energy, SCAR_SHARE * capacity, through);
     }
 
-    /** The same, for a hit at a point and along a direction in the world. */
+    /** Scratch a module it has already absorbed `energy` by, from (`x0`, `y0`) to (`x1`, `y1`) in the hull's frame, `torn` where it was torn at. */
+    scratch(bodyIndex: number, module: number, x0: number, y0: number, x1: number, y1: number, torn: number, energy: number): void {
+        const absorbed = this.absorbed[bodyIndex]?.[module];
+        if (this.protectedBody[bodyIndex] === true || this.kinds[bodyIndex]?.[module] === "kernel" || absorbed === undefined) return;
+        this.scars.scratch(bodyIndex, module, x0, y0, x1, y1, torn, energy, absorbed - energy);
+    }
+
+    /** The same as `scar`, for a hit at a point and along a direction in the world. */
     scarInWorld(
         bodies: Bodies,
         bodyIndex: number,
@@ -1249,7 +1269,7 @@ function walkRound(
             const incidence = nx === 0 && ny === 0 ? 0 : incidenceAngle(ux, uy, nx, ny);
             const before = rng === undefined ? 1 : damage.integrity(bodyIndex, module);
             const arrived = carried;
-            const hit = strike(m, calibre, carried, design.modules[module]!.stats.wallThickness, incidence);
+            const hit = strike(m, calibre, carried, design.modules[module]!.stats.wallThickness, incidence, STRIKE);
 
             damage.absorb(bodyIndex, module, hit.energy);
             {
@@ -1293,8 +1313,15 @@ function walkRound(
             // the weld between them, and taken its own width out of it. Enough
             // rounds along the same seam cut the piece free — a gun shearing a wing
             // off at the root rather than knocking it off.
+            // No more than the energy it arrived with could cut, so a piece only drifting shears nothing.
             if (k > 0) {
-                damage.cutWeld(bodyIndex, jointBetween(design, path.module[k - 1]!, module), calibre * HOLE_CALIBRES);
+                const joint = jointBetween(design, path.module[k - 1]!, module);
+                const thickness = min(
+                    design.modules[path.module[k - 1]!]!.stats.wallThickness,
+                    design.modules[module]!.stats.wallThickness,
+                );
+                const most = thickness > 0 ? (0.5 * m * arrived * arrived) / (thickness * SEAM_CUT_ENERGY_PER_AREA) : Infinity;
+                damage.cutWeld(bodyIndex, joint, min(calibre * HOLE_CALIBRES, most));
             }
             if (out.first < 0) {
                 out.first = module;
@@ -1352,7 +1379,7 @@ function walkRound(
                 if (skid === MAX_SKIDS) return out;
                 // On along a new line from the face, the way the skid sent it.
                 within = k > 0 && path.exit[k - 1]! - reach >= at - ARRIVAL_SLACK ? path.module[k - 1]! : -1;
-                const away = deflected(ux, uy, nx, ny);
+                const away = deflected(ux, uy, nx, ny, AWAY);
                 ox += ux * at;
                 oy += uy * at;
                 ux = away.x;

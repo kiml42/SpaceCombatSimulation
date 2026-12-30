@@ -34,6 +34,8 @@ const CORNER_TURN = PI / 4;
 const DV_SECONDS = 2;
 /** How far out an obstacle with the ship or its goal inside its circle reaches, as a share of the way to the nearer. */
 const GOAL_ROOM = 0.9;
+/** In place of a ship, for a corner round the circle an FTL probe is about to come to. */
+const VIA_PROBE = -2;
 const MAX_OBSTACLES = 64;
 const MAX_NODES = 32;
 
@@ -95,6 +97,16 @@ export function route(
 /** Where ship `i`'s corner is now, moving with what it goes round, into `out`; false for none. */
 export function cornerOf(ships: Ships, bodies: Bodies, i: number, out: Spot): boolean {
     const via = ships.routeVia[i]!;
+    if (via === VIA_PROBE) {
+        const probe = ships.probe;
+        if (probe === null || !probe.coming) return false;
+        out.x = probe.middle.x + ships.routeDX[i]!;
+        out.y = probe.middle.y + ships.routeDY[i]!;
+        out.vx = probe.middle.vx;
+        out.vy = probe.middle.vy;
+        out.radius = 0;
+        return true;
+    }
     if (via === NO_TARGET || ships.alive[via] !== 1) return false;
     const vb = bodies.indexOf(ships.bodyIds[via]!);
     if (vb < 0) return false;
@@ -157,11 +169,13 @@ function plan(ships: Ships, bodies: Bodies, i: number, b: number, gx: number, gy
             while (nParent[first] !== 0) first = nParent[first]!;
             const k = nVia[first]!;
             const vb = oBody[k]!;
+            const vx = vb >= 0 ? bodies.x[vb]! : ox[k]!;
+            const vy = vb >= 0 ? bodies.y[vb]! : oy[k]!;
             ships.routeVia[i] = oShip[k]!;
-            ships.routeDX[i] = nx[first]! - bodies.x[vb]!;
-            ships.routeDY[i] = ny[first]! - bodies.y[vb]!;
-            ships.routeAroundDX[i] = ox[k]! - bodies.x[vb]!;
-            ships.routeAroundDY[i] = oy[k]! - bodies.y[vb]!;
+            ships.routeDX[i] = nx[first]! - vx;
+            ships.routeDY[i] = ny[first]! - vy;
+            ships.routeAroundDX[i] = ox[k]! - vx;
+            ships.routeAroundDY[i] = oy[k]! - vy;
             ships.routeAroundR[i] = or[k]!;
             return;
         }
@@ -309,6 +323,11 @@ function gather(
     obstacles = 0;
     const mine = ships.designs[i]!.radius;
     const clearance = mine * ships.doctrines[i]!.approach.separationRadii;
+    const probe = ships.probe;
+    if (probe !== null && probe.coming) {
+        const hull = probe.radius + mine;
+        add(probe.middle.x, probe.middle.y, hull + clearance, VIA_PROBE, -1, hull);
+    }
     const reach = length(gx - sx, gy - sy);
     // Nothing riding what it makes for, as a ship moored to the same rock: that is the goal too.
     const goalBody = goal === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[goal]!);

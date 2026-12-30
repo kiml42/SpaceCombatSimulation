@@ -30,7 +30,8 @@ const DRAW_SLICE_MS = 30;
 
 export interface TimelineActions {
     watch(row: MatchRow, player: Fleet, enemy: Fleet): void;
-    save(fleet: Fleet): void;
+    /** Save `fleet` to the library, giving the name it was saved under. */
+    save(fleet: Fleet): string;
     exportFleet(fleet: Fleet): void;
 }
 
@@ -206,12 +207,17 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         const saveButton = document.createElement("button");
         saveButton.textContent = "Save";
         saveButton.title = "Save this fleet to your library";
-        saveButton.addEventListener("click", () => actions.save(fleet));
+        const saved = document.createElement("span");
+        saved.className = "saved";
+        saved.setAttribute("role", "status");
+        saveButton.addEventListener("click", () => {
+            saved.textContent = `Saved to your fleets as ${actions.save(fleet)}`;
+        });
         const exportButton = document.createElement("button");
         exportButton.textContent = "Export";
         exportButton.title = "Download this fleet as a file";
         exportButton.addEventListener("click", () => actions.exportFleet(fleet));
-        buttons.append(saveButton, exportButton);
+        buttons.append(saveButton, exportButton, saved);
         out.append(pictures, buttons);
         return out;
     };

@@ -10,7 +10,7 @@ import { Fuel, fillsFrom, LEAK_HOLE_CALIBRES, leakChance } from "./fuel.js";
 import { Charge } from "./charge.js";
 import { Metal } from "./metal.js";
 import { Supply } from "./supply.js";
-import { SEAL_REACH, SEAL_SPEED, partPriority, targetRateOf } from "./modules.js";
+import { SEAL_REACH, SEAL_SPEED, partPriority, targetRateOf, type ShipModuleKind } from "./modules.js";
 import type { Rng } from "./rng.js";
 import { geometryOf, landedIndex, landedLength, plumeLayers, Plumes, weaponPlumeReach } from "./exhaust.js";
 import { Choice } from "./targeting.js";
@@ -35,6 +35,7 @@ import {
 } from "./doctrine.js";
 import type { ForceProvider, World } from "./world.js";
 import type { WellSpec } from "./gravity.js";
+import type { FtlProbe } from "./probe.js";
 import type { BeamHits, Beams, SpatialGrid } from "./index.js";
 import { RayHit } from "./spatialGrid.js";
 import { fixed } from "./fixed.js";
@@ -43,7 +44,7 @@ import { FUEL_DENSITY, interiorVolume } from "./modules.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipRebuild from "./shipRebuild.js";
-import type { Rebuild, StripShape } from "./shipRebuild.js";
+import type { Rebuild, StripShape, TakenApart } from "./shipRebuild.js";
 import * as shipWeld from "./shipWeld.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
@@ -302,6 +303,11 @@ export interface Order {
     /** Go to its companion, adrift, and take it aboard, for `NO_TARGET`. Ends once it is adrift no longer. */
     recover?: boolean;
     /**
+     * Stay by an FTL probe, clear of it and of its circle's edge, waiting outside until it comes (`in`), or stay
+     * out of its circle (`out`), fighting from there, for `NO_TARGET`. Ends once the probe has left without it.
+     */
+    probe?: "in" | "out";
+    /**
      * Told how far off to hold, metres from the target's skin, over what
      * doctrine says: an attack's standoff, or a defence's station. Without it
      * the band follows doctrine as it changes.
@@ -472,6 +478,8 @@ export class Ships {
     readonly rides: (WellSpec | undefined)[] = [];
     /** Every well pulling on the battle, which pilots allow for: the battle's own list, so wells added later are in it. */
     wells: readonly WellSpec[] = [];
+    /** The battle's FTL probe, whose wave pilots ride out; null outside a battle. */
+    probe: FtlProbe | null = null;
     /** Every hull that has ridden a well, live or not. */
     private readonly riders: BodyId[] = [];
     bodyStore: Bodies | null = null;
@@ -699,6 +707,10 @@ export class Ships {
     /** The weld-cut version each ship was last checked at, so a hull is walked
      * only when something has taken a fresh bite out of one of its welds. */
     readonly cutSeen: number[] = [];
+    /** How many of each ship's welds were cut through when its pieces were last worked out: only another can split it. */
+    readonly throughSeen: number[] = [];
+    /** The set-up of its body's welds `throughSeen` counts in (`Damage.cutSetUp`). */
+    readonly throughSetUp: number[] = [];
     /** The world tick each ship last came apart at, or was broken off at. */
     readonly partedAt: number[] = [];
     /** The world tick each ship's claws last tried to close, so a miss waits `CLAW_RETRY`. */
@@ -803,7 +815,7 @@ export class Ships {
     readonly gripNy: number[] = [];
     /** How far the jaws may land either side of the grip point and still be on its face, m. */
     readonly gripSlack: number[] = [];
-    /** Whether each claw ship is closing straight in on its grip point, rather than making for the gate. */
+    /** 1 for each claw ship closing straight in on its grip point, `GOING_STRAIGHT_IN` for one with none to line up with, 0 for one making for the gate. */
     readonly gripClosing: number[] = [];
     /**
      * Where each ship is flying to this step, world frame, m, NaN for nowhere in particular: the point it
@@ -842,7 +854,7 @@ export class Ships {
     readonly evadeSide: number[] = [];
     /**
      * The acceleration each one's pilot asked for this step, world frame, m/s², split into what it asked
-     * for keeping clear of others (`avoid`), for holding against the wells' pull, for evading (`evade`),
+     * for keeping clear of others (`avoid`), for holding against the wells' pull and an FTL probe's push, for evading (`evade`),
      * and all the rest; NaN for none, where nothing flew it. For the view.
      */
     readonly pilotAx: number[] = [];
@@ -859,6 +871,8 @@ export class Ships {
     /** Metal and fuel each ship's robots have brought in from rock and wreckage, kg, all battle: for the view, as income. */
     readonly gatheredMetal: number[] = [];
     readonly gatheredFuel: number[] = [];
+    /** What each ship's robots have taken apart that was not its own, by kind, all battle. */
+    readonly takenApart: Partial<Record<ShipModuleKind, TakenApart>>[] = [];
     /** Where the middle of what it keeps clear of is, world frame, m: off its body's where only its deck can be hit. */
     /** How close the two would be touching, centre to centre of what each can hit, m. */
     readonly dodgingTouch: number[] = [];
@@ -977,10 +991,14 @@ export class Ships {
     /** Whether each ship has been refitted to a design other than the one it set out as (`refit`). */
     readonly refitting: number[] = [];
     /**
-     * Whether each ship's refit or scavenging is a job for its companion, 1 or 0: it
-     * does that before mending, and under fire. Set by the script playing the campaign.
+     * Whether each ship's scavenging is a job for its companion, 1 or 0, done
+     * before mending as a refit always is. Set by the script playing the campaign.
      */
     readonly scripted: number[] = [];
+    /** Whether each ship has been told to hold its fire, 1 or 0: it aims and loads, and no gun or beam starts a shot. */
+    readonly holdingFire: number[] = [];
+    /** Whether each ship has been told to let go of the wreck in its claw, 1 or 0: it does once its companion is across. */
+    readonly lettingGo: number[] = [];
     /** What each ship's companion is to leap across to a wreck and take, or null (`shipLeap.ts`). */
     readonly fetching: (Fetch | null)[] = [];
     /** What each ship's companion needs of it before it can leap. */
@@ -1228,6 +1246,10 @@ export class Ships {
         if (i === undefined || i < 0 || this.alive[i] !== 1 || this.designs[i] !== this.hullDesign[bodyIndex]) return NaN;
         const index = this.turretIndex[i]?.[turret];
         return index === undefined ? NaN : this.turrets.bearing[index]!;
+    }
+
+    armsGone(bodyIndex: number, module: number): boolean {
+        return this.damage.spent(bodyIndex, module);
     }
 
     bayDoor(bodyIndex: number, module: number): number {
@@ -1802,6 +1824,8 @@ export class Ships {
         this.passSide.push(0);
         this.brakingOnMains.push(0);
         this.cutSeen.push(-1);
+        this.throughSeen.push(0);
+        this.throughSetUp.push(-1);
         this.partedAt.push(-Infinity);
         this.clawTried.push(-Infinity);
         this.waitsOnWreck.push(0);
@@ -1868,6 +1892,7 @@ export class Ships {
         this.dodgingRoom.push(0);
         this.gatheredMetal.push(0);
         this.gatheredFuel.push(0);
+        this.takenApart.push({});
         this.dodgingTouch.push(0);
         this.dodgingX.push(0);
         this.dodgingY.push(0);
@@ -1934,6 +1959,8 @@ export class Ships {
         this.builtAt.push(-1);
         this.refitting.push(0);
         this.scripted.push(0);
+        this.holdingFire.push(0);
+        this.lettingGo.push(0);
         this.fetching.push(null);
         this.leapAsks.push(0);
         this.dockPort.push(-1);
@@ -2437,6 +2464,16 @@ export class Ships {
         shipOrders.pushRam(this, i, target, approachSpeed, cancelOn);
     }
 
+    /** Give ship `i` an order that leaves what it was told to scavenge in its claw, if it has hold of it (`shipOrders.orderHolding`). */
+    orderHolding(i: number, append: boolean, push: () => void): void {
+        shipOrders.orderHolding(this, i, append, push);
+    }
+
+    /** Have ship `i` let go of any wreck in its claw, once its companion is across. */
+    letGo(i: number): void {
+        shipOrders.letGo(this, i);
+    }
+
     clearOrder(i: number): void {
         shipOrders.clearOrder(this, i);
     }
@@ -2473,6 +2510,11 @@ export class Ships {
 
     pushFlee(i: number, target: number): boolean {
         return shipOrders.pushFlee(this, i, target);
+    }
+
+    /** Replace this ship's orders, or add to them, with staying in or out of an FTL probe's circle. False, and nothing changed, with no probe to say it of. */
+    pushProbe(i: number, way: "in" | "out", append = false): boolean {
+        return shipOrders.pushProbe(this, i, way, append);
     }
 
     pushRecover(i: number): void {
@@ -2743,6 +2785,14 @@ export class Ships {
         shipRobotViews.robotViews(this, i, out);
     }
 
+    companionViews(i: number, out: number[]): void {
+        shipRobotViews.companionViews(this, i, out);
+    }
+
+    companionMarks(i: number, out: number[]): void {
+        shipRobotViews.companionMarks(this, i, out);
+    }
+
     /** Where `robotPlace` puts a robot from the middle of the module it is on, m, in its design's frame. */
     robotDx = 0;
     robotDy = 0;
@@ -2897,6 +2947,8 @@ export class Ships {
         this.layoutLeft[r] = new Float64Array(design.engines.length);
         this.ownLayouts[r] = null;
         this.cutSeen[r] = this.cutSeen[p]!;
+        this.throughSeen[r] = this.throughSeen[p]!;
+        this.throughSetUp[r] = this.throughSetUp[p]!;
     }
 
     /** The ship a body is, or -1 — guarded, since a body's slot is reused. */

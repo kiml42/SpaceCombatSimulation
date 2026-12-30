@@ -46,6 +46,14 @@ export interface Candidate {
     readonly sight: number;
 }
 
+/** A candidate its chooser fills in and adjusts in place, kept by the caller so looking allocates nothing. */
+export type SeenCandidate = { -readonly [K in keyof Candidate]: Candidate[K] };
+
+/** A blank candidate to look through. */
+export function seenCandidate(): SeenCandidate {
+    return { ship: -1, range: 0, closing: 0, mass: 0, armed: false, mobile: false, facing: 1, sight: 1 };
+}
+
 /** A hundred metres a second, so `closingWeight` is per ramming speed. */
 const CLOSING_SCALE = 100;
 
@@ -244,7 +252,16 @@ export function visibility(bodies: Bodies, fromX: number, fromY: number, from: n
 }
 
 /** Fill in what the pickers need to know about a target, from the bodies. */
-export function look(bodies: Bodies, from: number, to: number, ship: number, mass: number, armed: boolean, mobile: boolean): Candidate {
+export function look(
+    bodies: Bodies,
+    from: number,
+    to: number,
+    ship: number,
+    mass: number,
+    armed: boolean,
+    mobile: boolean,
+    out: SeenCandidate = seenCandidate(),
+): SeenCandidate {
     const angle = bodies.angle[from]!;
     return lookFrom(
         bodies,
@@ -259,6 +276,7 @@ export function look(bodies: Bodies, from: number, to: number, ship: number, mas
         mass,
         armed,
         mobile,
+        out,
     );
 }
 
@@ -284,7 +302,8 @@ export function lookFrom(
     mass: number,
     armed: boolean,
     mobile: boolean,
-): Candidate {
+    out: SeenCandidate = seenCandidate(),
+): SeenCandidate {
     const dx = bodies.x[to]! - fromX;
     const dy = bodies.y[to]! - fromY;
     const range = length(dx, dy);
@@ -298,5 +317,13 @@ export function lookFrom(
         const dvy = bodies.vy[to]! - fromVy;
         closing = -(dvx * dx + dvy * dy) / range;
     }
-    return { ship, range, closing, mass, armed, mobile, facing, sight: 1 };
+    out.ship = ship;
+    out.range = range;
+    out.closing = closing;
+    out.mass = mass;
+    out.armed = armed;
+    out.mobile = mobile;
+    out.facing = facing;
+    out.sight = 1;
+    return out;
 }

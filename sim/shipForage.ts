@@ -23,13 +23,8 @@ import { ROBOT_SPENT } from "./shipRobots.js";
 import { SHOCK_REACH } from "./shipBreakup.js";
 import { NONE } from "./none.js";
 
-/**
- * The most of its thrust towards its jaws a ship will spend being carried round
- * a spinning source at its gate, the pull in that keeps it going round with the
- * gate: past it, there is too little left to close on a face, and the source is
- * too fast a spin to grip.
- */
-const SPIN_HOLD = 0.5;
+/** Each place a module is asked for every step, kept so asking allocates nothing. */
+const PLACE_CLAW = shipDocking.newPlace();
 
 /**
  * Foraging: a ship with a claw going for fuel, ore or wreckage, mooring to a
@@ -52,6 +47,8 @@ const SPIN_HOLD = 0.5;
  */
 export function forage(ships: Ships, world: World, bodies: Bodies, i: number): void {
     const b = bodies.indexOf(ships.bodyIds[i]!);
+    // Back to what it was told to scavenge, which it has kept hold of all along.
+    if (shipOrders.holdOrder(ships, i) === 0) ships.salvaging[i] = shipClaw.heldBy(ships, i, b);
     const held = ships.salvaging[i]!;
     const hb = held !== NO_TARGET && ships.alive[held] === 1 ? bodies.indexOf(ships.bodyIds[held]!) : -1;
     // On an errand, it takes on or gives all it can whatever its doctrine's thresholds.
@@ -540,13 +537,13 @@ export function poseMoored(ships: Ships, bodies: Bodies, f: number, cb: number, 
     return true;
 }
 
-/** Where each ship moored to asteroid `i` or `j` grips, in the world, before the two become one. */
-export function holdMoorings(ships: Ships, bodies: Bodies, i: number, j: number): void {
+/** Where each ship moored to one of `rocks` grips, in the world, before they become one or come apart. */
+export function holdMoorings(ships: Ships, bodies: Bodies, rocks: readonly number[]): void {
     ships.rebasing.length = 0;
     ships.rebasingStranded.length = 0;
     for (let k = 0; k < ships.stranded.length; k++) {
         const robot = ships.stranded[k]!.robot;
-        if (robot.away !== i && robot.away !== j) continue;
+        if (!rocks.includes(robot.away)) continue;
         const cb = bodies.indexOf(ships.bodyIds[robot.away]!);
         const here = robot.awayDesign?.modules[robot.at];
         if (cb < 0 || here === undefined) continue;
@@ -556,7 +553,7 @@ export function holdMoorings(ships: Ships, bodies: Bodies, i: number, j: number)
     }
     for (let k = 0; k < ships.parkedShips.length; k++) {
         const f = ships.parkedShips[k]!;
-        if (ships.mooredClaw[f]! < 0 || (ships.parkedOn[f] !== i && ships.parkedOn[f] !== j)) continue;
+        if (ships.mooredClaw[f]! < 0 || !rocks.includes(ships.parkedOn[f]!)) continue;
         const cb = ships.carrierBodyOf(bodies, f);
         const rd = cb < 0 ? null : ships.hullDesign[cb];
         if (rd === null || rd === undefined) continue;
@@ -609,6 +606,56 @@ export function rebaseMoorings(ships: Ships, bodies: Bodies): void {
         robot.awayDesign = rd;
     }
     ships.rebasingStranded.length = 0;
+}
+
+/**
+ * Move each ship `holdMoorings` noted, now the hull they were on has come
+ * apart, to the piece its claw grips: one of `pieces`, by ship, which are
+ * those that rode the hull and those made of it. One that grips none of
+ * them stays where it was, to let go.
+ */
+export function splitMoorings(ships: Ships, bodies: Bodies, pieces: readonly number[]): void {
+    for (let k = 0; k < ships.rebasing.length; k += 3) {
+        const f = ships.rebasing[k]!;
+        const piece = pieceAt(ships, bodies, pieces, ships.rebasing[k + 1]!, ships.rebasing[k + 2]!);
+        if (piece >= 0) ships.parkedOn[f] = piece;
+    }
+    for (let k = 0; k < ships.rebasingStranded.length; k += 3) {
+        const { robot } = ships.stranded[ships.rebasingStranded[k]!]!;
+        const piece = pieceAt(ships, bodies, pieces, ships.rebasingStranded[k + 1]!, ships.rebasingStranded[k + 2]!);
+        if (piece >= 0) robot.away = piece;
+    }
+    if (ships.rebasing.length > 0) {
+        for (const p of pieces) {
+            const b = bodies.indexOf(ships.bodyIds[p]!);
+            if (b >= 0) shipBreakup.settleMass(ships, bodies, b);
+        }
+    }
+    rebaseMoorings(ships, bodies);
+}
+
+/** The ship whose hull, of those `pieces` are on, has the module nearest a world point, within reach of it, or -1. */
+function pieceAt(ships: Ships, bodies: Bodies, pieces: readonly number[], x: number, y: number): number {
+    let best = -1;
+    let nearest = Infinity;
+    for (const p of pieces) {
+        const b = bodies.indexOf(ships.bodyIds[p]!);
+        const rd = b < 0 ? null : ships.hullDesign[b];
+        if (rd === null || rd === undefined) continue;
+        const c = cos(bodies.angle[b]!);
+        const s = sin(bodies.angle[b]!);
+        const lx = (x - bodies.x[b]!) * c + (y - bodies.y[b]!) * s;
+        const ly = (y - bodies.y[b]!) * c - (x - bodies.x[b]!) * s;
+        for (const module of rd.modules) {
+            const gap = length(module.x - lx, module.y - ly);
+            if (gap <= max(module.spec.length, module.spec.width) && gap < nearest) {
+                nearest = gap;
+                // The rock's own ship, not a wreck that rides it.
+                best = ships.shipByBody[b]!;
+            }
+        }
+    }
+    return best;
 }
 
 /** Put moored ship `f` where it sits on its rock, moving with it. */
@@ -772,7 +819,7 @@ export function shakeLoose(ships: Ships, world: World, k: number): boolean {
     const strength = width * thickness * JOINT_IMPULSE_PER_AREA * DOCK_HOLD * grip * factor;
     const jx = ships.blowJx[k]!;
     const jy = ships.blowJy[k]!;
-    const place = shipDocking.modulePlace(bodies, fb, fd, claw);
+    const place = shipDocking.modulePlace(bodies, fb, fd, claw, PLACE_CLAW);
     const carried = SHOCK_REACH / (SHOCK_REACH + length(ships.blowX[k]! - place.x, ships.blowY[k]! - place.y));
     const load = length(jx, jy) * carried;
     if (!(load > strength)) return false;
@@ -786,8 +833,18 @@ export function shakeLoose(ships: Ships, world: World, k: number): boolean {
     return true;
 }
 
-/** What an asteroid's rock still holds, kg: all of it, and the ore and ice in it less what mining wastes. */
-export function rockHeld(ships: Ships, b: number, design: ShipDesign): { rock: number; ore: number; ice: number } {
+/** What `rockHeld` gives, filled in afresh each call. */
+const HELD = { rock: 0, ore: 0, ice: 0 };
+
+/**
+ * What an asteroid's rock still holds, kg: all of it, and the ore and ice in it less what mining wastes. The same
+ * object every call, so read it before calling again.
+ */
+export function rockHeld(
+    ships: Ships,
+    b: number,
+    design: ShipDesign,
+): { readonly rock: number; readonly ore: number; readonly ice: number } {
     let rock = 0;
     let ore = 0;
     let ice = 0;
@@ -799,7 +856,10 @@ export function rockHeld(ships: Ships, b: number, design: ShipDesign): { rock: n
         ore += left * (spec.ore ?? 0) * (1 - DISASSEMBLY_WASTE);
         ice += left * (spec.ice ?? 0) * (1 - DISASSEMBLY_WASTE);
     }
-    return { rock, ore, ice };
+    HELD.rock = rock;
+    HELD.ore = ore;
+    HELD.ice = ice;
+    return HELD;
 }
 
 /**
@@ -838,9 +898,6 @@ export function pickSource(
     const bearing = pushBearing(layout, design.thrustBearing);
     const mains = layout.maxThrustAlong(cos(bearing), sin(bearing)) / mass;
     const exhaust = exhaustOf(design);
-    const jaws = design.modules[claw]!.spec.angle ?? 0;
-    // Towards its jaws, the way it is pulled to go round with a spinning source.
-    const toward = layout.maxThrustAlong(cos(jaws), sin(jaws)) / mass;
     let hands = 0;
     if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) hands += workRate(robot);
     const stripRate = hands / DAMAGE_ENERGY_PER_KG;
@@ -850,7 +907,8 @@ export function pickSource(
     let best = NO_TARGET;
     let bestScore = 0;
     for (let t = 0; t < ships.alive.length; t++) {
-        if (t === i || ships.alive[t] === 0) continue;
+        // Nor an FTL probe, which nothing can take hold of.
+        if (t === i || ships.alive[t] === 0 || t === ships.probe?.ship) continue;
         // What a claw will close on, and of the enemies only those that cannot shoot back.
         if (!drinkable(ships, i, t) || (ships.hasControl(t) && !ships.isDisarmed(t))) continue;
         const tb = bodies.indexOf(ships.bodyIds[t]!);
@@ -873,8 +931,7 @@ export function pickSource(
         if (!shipDecide.within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]!))
             continue;
         // Nor one spinning too fast to be carried round with at its gate.
-        const spin = bodies.angularVel[tb]!;
-        if (spin * spin * (bodies.radius[tb]! + bodies.radius[b]!) > SPIN_HOLD * toward) continue;
+        if (shipClaw.spinsTooFast(ships, bodies, i, b, tb, claw)) continue;
         const held = asteroid ? rockHeld(ships, tb, ships.designs[t]!) : null;
         const fuel = held !== null ? held.ice : ships.fuel.left(tb);
         const take = fuel < room ? fuel : room;

@@ -1,6 +1,7 @@
 import { compileBlueprint, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
 import { parseBlueprint, serialiseBlueprint } from "../sim/blueprintFile.js";
 import { isDoctrinePart, type DoctrinePart } from "../sim/doctrine.js";
+import type { ProbeVisit } from "../sim/probe.js";
 import type { Fetch } from "../sim/shipLeap.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import type { Battle } from "./types.js";
@@ -51,6 +52,10 @@ export type Order =
      * friend or a wreck. Ends only when told.
      */
     | { readonly kind: "flee"; readonly target: number }
+    /** Stay in an FTL probe's circle, waiting outside it until it comes, and fight from there. `target` is `NO_TARGET`. */
+    | { readonly kind: "approachProbe"; readonly target: number }
+    /** Get out of an FTL probe's circle and stay out, fighting from there. `target` is `NO_TARGET`. */
+    | { readonly kind: "fleeProbe"; readonly target: number }
     /** Fetch its own companion, adrift. */
     | { readonly kind: "recover"; readonly target: number };
 
@@ -59,7 +64,7 @@ export type Command =
     | { readonly kind: "order"; readonly ships: readonly number[]; readonly order: Order; readonly append: boolean }
     /** Take back one order, by its place in the ship's queue. */
     | { readonly kind: "drop"; readonly ship: number; readonly index: number }
-    /** Clear each ship's queue, handing it back to its doctrine. */
+    /** Clear each ship's queue, letting go of any wreck in its claw, and hand it back to its doctrine. */
     | { readonly kind: "stop"; readonly ships: readonly number[] }
     /** Tell each ship one field of one part of its doctrine, or with `null` take it back to its design's. */
     | {
@@ -93,6 +98,10 @@ export type Command =
      * across to a wreck for (`Ships.fetching`): the campaign's script gives it.
      */
     | { readonly kind: "job"; readonly ships: readonly number[]; readonly on: boolean; readonly fetch?: Fetch }
+    /** Tell each ship to hold its fire, or to fire again: it goes on aiming and flying as it would. */
+    | { readonly kind: "holdFire"; readonly ships: readonly number[]; readonly on: boolean }
+    /** An FTL probe is coming, where and when it says (`FtlProbe.expect`), taking no notice of one already coming or here. */
+    | ({ readonly kind: "probe" } & ProbeVisit)
     /** Read on past what the companion has said, where a scene waits for that (campaign/scene.ts). */
     | { readonly kind: "readOn" };
 
@@ -114,7 +123,11 @@ export function give(battle: Battle, command: Command): void {
         return;
     }
     if (command.kind === "stop") {
-        for (const i of command.ships) if (ships.isAlive(i)) ships.clearOrder(i);
+        for (const i of command.ships) {
+            if (!ships.isAlive(i)) continue;
+            ships.clearOrder(i);
+            ships.letGo(i);
+        }
         return;
     }
     if (command.kind === "doctrine") {
@@ -147,6 +160,14 @@ export function give(battle: Battle, command: Command): void {
         }
         return;
     }
+    if (command.kind === "holdFire") {
+        for (const i of command.ships) if (ships.isAlive(i)) ships.holdingFire[i] = command.on ? 1 : 0;
+        return;
+    }
+    if (command.kind === "probe") {
+        battle.probe.expect(battle.world, command);
+        return;
+    }
     if (command.kind === "readOn") {
         if (battle.readOn !== undefined) battle.readOn = true;
         return;
@@ -161,9 +182,14 @@ export function give(battle: Battle, command: Command): void {
         for (const i of command.ships) if (ships.isAlive(i)) ships.pushRecover(i);
         return;
     }
+    if (order.kind === "approachProbe" || order.kind === "fleeProbe") {
+        const way = order.kind === "approachProbe" ? "in" : "out";
+        for (const i of command.ships) if (ships.isAlive(i)) ships.pushProbe(i, way, command.append);
+        return;
+    }
     if (order.kind === "flee") {
         if (order.target !== NO_TARGET && !ships.isAlive(order.target)) return;
-        for (const i of command.ships) if (ships.isAlive(i)) ships.pushFlee(i, order.target);
+        for (const i of command.ships) if (ships.isAlive(i) && ships.pushFlee(i, order.target)) ships.letGo(i);
         return;
     }
     const errand = order.kind === "dock" || order.kind === "scavenge" || order.kind === "deliver";
@@ -175,23 +201,38 @@ export function give(battle: Battle, command: Command): void {
             // A dock or delivery is to a friend; a claw can take from anyone.
             if (!anywhere && order.kind !== "scavenge" && ships.teamOf(i) !== ships.teamOf(order.target)) continue;
             if (!command.append) ships.clearOrder(i);
-            if (order.kind === "dock") ships.pushDock(i, order.target);
-            else if (order.kind === "scavenge") ships.pushScavenge(i, order.target);
-            else ships.pushDeliver(i, order.target);
+            const { target } = order;
+            const given =
+                order.kind === "dock"
+                    ? ships.pushDock(i, target)
+                    : order.kind === "scavenge"
+                      ? ships.pushScavenge(i, target)
+                      : ships.pushDeliver(i, target);
+            // Sent to touch something else, it lets go of what it holds; to scavenge that same wreck, it holds on after all.
+            if (given && !command.append) ships.letGo(i);
             continue;
         }
         if (order.kind === "waypoint") {
-            if (!command.append) ships.clearOrder(i);
-            ships.pushWaypoint(i, order.target, order.distance, order.speed, order.reach, order.linger);
+            ships.orderHolding(i, command.append, () =>
+                ships.pushWaypoint(i, order.target, order.distance, order.speed, order.reach, order.linger),
+            );
             continue;
         }
         // A friend is defended and an enemy attacked, whatever a hand-written log says.
         const friend = ships.teamOf(i) === ships.teamOf(order.target);
         if (friend !== (order.kind === "defend")) continue;
-        if (!command.append) ships.clearOrder(i);
-        if (order.kind === "attack") ships.pushAttack(i, order.target, order.cancelOn, order.distance, order.speed);
-        else if (order.kind === "defend") ships.pushDefend(i, order.target, order.distance, order.speed);
-        else ships.pushRam(i, order.target, order.speed, OrderCancelCondition.CompletelyDead);
+        if (order.kind === "ram") {
+            if (!command.append) {
+                ships.clearOrder(i);
+                ships.letGo(i);
+            }
+            ships.pushRam(i, order.target, order.speed, OrderCancelCondition.CompletelyDead);
+            continue;
+        }
+        ships.orderHolding(i, command.append, () => {
+            if (order.kind === "attack") ships.pushAttack(i, order.target, order.cancelOn, order.distance, order.speed);
+            else ships.pushDefend(i, order.target, order.distance, order.speed);
+        });
     }
 }
 
@@ -206,9 +247,21 @@ function compiled(blueprint: Blueprint): ShipDesign {
     return design;
 }
 
-const KINDS = new Set(["attack", "defend", "waypoint", "ram", "dock", "scavenge", "deliver", "flee", "recover"]);
+const KINDS = new Set([
+    "attack",
+    "defend",
+    "waypoint",
+    "ram",
+    "dock",
+    "scavenge",
+    "deliver",
+    "flee",
+    "recover",
+    "approachProbe",
+    "fleeProbe",
+]);
 /** Orders whose target may be `NO_TARGET`. */
-const ANYWHERE = new Set(["dock", "scavenge", "deliver", "flee", "recover"]);
+const ANYWHERE = new Set(["dock", "scavenge", "deliver", "flee", "recover", "approachProbe", "fleeProbe"]);
 const CANCELS = new Set(Object.values(OrderCancelCondition).filter((v) => typeof v === "number"));
 
 /** A log read back from a file or a link. Throws on one it cannot read. */
@@ -231,6 +284,14 @@ export function parseLog(value: unknown): Logged[] {
             if (!shipList(command["ships"]) || typeof command["on"] !== "boolean") fail("a job wants ships and on");
             const fetch = command["fetch"] as { from?: unknown; kind?: unknown } | undefined;
             if (fetch !== undefined && (!whole(fetch?.from) || typeof fetch.kind !== "string")) fail("a fetch wants a ship and a kind");
+        } else if (command["kind"] === "holdFire") {
+            if (!shipList(command["ships"]) || typeof command["on"] !== "boolean") fail("holding fire wants ships and on");
+        } else if (command["kind"] === "probe") {
+            const number = (k: string): boolean => typeof command[k] === "number" && Number.isFinite(command[k]);
+            const some = (k: string): boolean => number(k) && (command[k] as number) > 0;
+            if (!["x", "y", "vx", "vy"].every(number) || !["radius", "comesIn", "stays"].every(some)) {
+                fail("a probe wants a place, a velocity, a radius and its times");
+            }
         } else if (command["kind"] === "readOn") {
             // Nothing more to say.
         } else if (command["kind"] === "doctrine") {

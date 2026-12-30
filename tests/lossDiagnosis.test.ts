@@ -17,6 +17,7 @@ const standing = (design: string, unarmed: Unarmed, immobile = Unarmed.None): Sh
     name: "1",
     design,
     unarmed,
+    armedAtLaunch: true,
     immobile,
     rounds: 0,
     quietFor: null,

@@ -1,12 +1,9 @@
 /// <reference lib="dom" />
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium, launchThrough, withoutView } from "./launch.js";
 import { shipFleet, type Blueprint } from "../../sim/index.js";
@@ -40,13 +37,6 @@ const answering = (skirmish: Skirmish): Skirmish => {
 const problems: string[] = [];
 
 beforeAll(async () => {
-    if (process.platform === "win32") {
-        await promisify(execFile)("cmd.exe", ["/c", "npx", "vite", "build"], { cwd: root });
-    } else {
-        await promisify(execFile)("npx", ["vite", "build"], { cwd: root });
-    }
-    expect(existsSync(appPage)).toBe(true);
-
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
@@ -279,36 +269,61 @@ describe("the skirmish in a browser", () => {
             expect(await page.textContent("#fight")).toBe("Fighting…");
             expect(await page.isDisabled("#fight")).toBe(true);
             expect(await page.textContent("#play")).toBe("Pause");
-            // Paused once it has moved, or there is nothing yet to resume.
-            await page.waitForFunction(() => /t [1-9]/.test(document.getElementById("readout")?.textContent ?? ""));
-            await page.click("#play");
+            // Paused once it has moved, or there is nothing yet to resume, and in the same breath: a slow click can come
+            // after the round is over.
+            await page.waitForFunction(() => {
+                if (!/t [1-9]/.test(document.getElementById("readout")?.textContent ?? "")) return false;
+                document.getElementById("play")!.click();
+                return true;
+            });
             expect(await page.textContent("#fight")).toBe("Resume");
             expect(await page.isDisabled("#fight")).toBe(false);
-            await page.click("#fight");
-            await page.waitForFunction(() => /t [1-9]/.test(document.getElementById("readout")?.textContent ?? ""));
+            // Resumed, then held at once for the next test, for the same reason.
+            const resumed = await page.evaluate(() => {
+                document.getElementById("fight")!.click();
+                return new Promise<string | null>((done) =>
+                    requestAnimationFrame(() => {
+                        const play = document.getElementById("play")!;
+                        done(play.textContent);
+                        play.click();
+                    }),
+                );
+            });
+            expect(resumed).toBe("Pause");
             expect(await page.textContent("#sides")).toContain("You");
             expect(problems).toEqual([]);
         }));
 
     it("takes orders for your ships alone, and winds back", async () => {
         // The round from the last test, paused part way.
-        if ((await page.textContent("#play")) === "Pause") await page.click("#play");
+        expect(await page.textContent("#play")).toBe("Resume");
         const canvas = (await page.locator("#view").boundingBox())!;
         type Viewer = { screenOf(i: number): { x: number; y: number }; orders: unknown[] };
         const click = async (ship: number, button: "left" | "right" = "left"): Promise<void> => {
-            const p = await page.evaluate((i) => (window as unknown as { viewer: Viewer }).viewer.screenOf(i), ship);
+            // Once the camera has settled, or a slow click lands where the ship was.
+            const p = await page.evaluate(async (i) => {
+                const { viewer } = window as unknown as { viewer: Viewer };
+                for (let still = 0, last = viewer.screenOf(i); ;) {
+                    await new Promise(requestAnimationFrame);
+                    const now = viewer.screenOf(i);
+                    still = Math.hypot(now.x - last.x, now.y - last.y) < 0.1 ? still + 1 : 0;
+                    if (still === 5) return now;
+                    last = now;
+                }
+            }, ship);
             await page.mouse.click(canvas.x + p.x, canvas.y + p.y, { button });
             await page.waitForTimeout(600);
         };
         const orders = (): Promise<unknown[]> => page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders);
         // Ship 0 is yours, ship 1 the enemy's.
         await click(0);
-        expect(await page.isVisible("#orderBar")).toBe(true);
+        // It follows the ship being picked, by most of a second on a slow machine.
+        await page.waitForSelector("#orderBar");
         await click(1, "right");
         expect(await orders()).toHaveLength(1);
         await page.keyboard.press("Escape");
         await click(1);
-        expect(await page.isHidden("#orderBar")).toBe(true);
+        await page.waitForSelector("#orderBar", { state: "hidden" });
         expect(Number(await page.getAttribute("#scrub", "max"))).toBeGreaterThan(0);
         await page.keyboard.press("Escape");
         expect(problems).toEqual([]);
@@ -406,6 +421,37 @@ describe("the skirmish in a browser", () => {
         // Pressed anyway, it says why and stays.
         await page.click("#backToFleet", { force: true });
         expect(page.url()).toContain("#/ship?design=");
+        expect(problems).toEqual([]);
+    });
+
+    it("lists being over budget with the ship editor's problems", async () => {
+        // The Gunship against the Bare core's budget.
+        const route = designRoute({
+            fleet: shipFleet(GUNSHIP),
+            design: GUNSHIP.name,
+            skirmish: { ...newSkirmish(shipFleet(BARE_CORE), shipFleet(BARE_CORE), 3), player: shipFleet(GUNSHIP) },
+        });
+        // A fresh load: only the hash would change from the test before, which keeps its ship.
+        await page.goto("about:blank");
+        await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${route}`);
+        await page.waitForFunction(() => /Over budget/.test(document.getElementById("problems")?.textContent ?? ""));
+        expect(await page.textContent("#problems")).not.toMatch(/No problems stop it launching/);
+        expect(problems).toEqual([]);
+    });
+
+    it("opens a sound design of a fleet with a broken one in a skirmish without throwing", async () => {
+        const broken: Blueprint = { ...GUNSHIP, name: "Broken", modules: [...GUNSHIP.modules, { ...GUNSHIP.modules[0]! }] };
+        const fleet = { ...shipFleet(CORVETTE), designs: { Corvette: CORVETTE, Broken: broken } };
+        fleet.ships = [...fleet.ships, { design: "Broken", x: 300, y: 0 }];
+        const route = designRoute({
+            fleet,
+            design: "Corvette",
+            skirmish: { ...newSkirmish(shipFleet(GUNSHIP), shipFleet(GUNSHIP), 3), player: fleet },
+        });
+        await page.goto("about:blank");
+        await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${route}`);
+        await page.waitForSelector("#backToFleet");
+        expect(await page.isVisible("#problems")).toBe(true);
         expect(problems).toEqual([]);
     });
 
@@ -657,6 +703,9 @@ describe("the skirmish in a browser", () => {
         // Only the player's side is stamped.
         expect(await first.locator(".stamp").allTextContents()).toEqual(["DEFEAT"]);
         expect(await page.locator("#timeline canvas").count()).toBeGreaterThan(0);
+        // Saving a fleet from it says, beside the button, the name it was saved under.
+        await first.locator(".row-buttons button", { hasText: "Save" }).first().click();
+        expect(await first.locator(".row-buttons .saved").first().textContent()).toMatch(/^Saved to your fleets as \S/);
         await first.locator(".match-head button").click();
         expect(await page.isVisible("#replaying")).toBe(true);
         // A match played again winds back, though no orders were given in it.

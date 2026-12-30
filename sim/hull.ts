@@ -1,6 +1,6 @@
 import { abs, cos, max, min, sin, sqrt } from "./math.js";
 import { domeRadius, isDomed, shapeOf } from "./shape.js";
-import { BEAM_STALK_WIDTH, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf } from "./modules.js";
+import { BEAM_STALK_WIDTH, clawReach, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf } from "./modules.js";
 import type { DesignModule, ShipDesign } from "./blueprint.js";
 import type { Bodies } from "./bodies.js";
 import type { Rng } from "./rng.js";
@@ -198,12 +198,14 @@ export function modulesAlong(
         // The segment in the module's own frame, where its box is axis-aligned.
         const ox = x0 - m.x;
         const oy = y0 - m.y;
-        const px = ox * c + oy * s;
+        // A claw is met as its block, aft of its middle: shots pass between its arms.
+        const back = m.spec.kind === "claw" ? clawReach(m.spec) * 0.5 : 0;
+        const px = ox * c + oy * s + back;
         const py = -ox * s + oy * c;
         const vx = ux * c + uy * s;
         const vy = -ux * s + uy * c;
 
-        const hl = m.spec.length * 0.5;
+        const hl = m.spec.length * 0.5 - back;
         const hw = m.spec.width * 0.5;
 
         // One slab per axis. The face that decides entry is the one entered last,
@@ -671,6 +673,8 @@ export interface HullDesigns {
     mountBearing?(bodyIndex: number, turret: number): number;
     /** How far open the door of fighter bay `module` of this body's design is, 0 shut to 1 open. */
     bayDoor?(bodyIndex: number, module: number): number;
+    /** Whether the claw at `module` of this body's design is destroyed, and its arms with it. */
+    armsGone?(bodyIndex: number, module: number): boolean;
     /** Joules this body's hull can take before a blow destroys it outright, `Infinity` for one nothing can (`spendHulls`). */
     toughness?(bodyIndex: number): number;
     /** How much of a module's interior is fuel, 0 to 1, for what a round has to get through. */

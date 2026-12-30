@@ -1,26 +1,38 @@
 import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { shipIn, type ScenePlay } from "~/campaign/scene";
+import { learningBy, learntBy } from "~/campaign/experience";
+import type { Loaded } from "~/campaign/save";
+import { hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
+import { Playback } from "~/features/battle/Playback";
+import { Scrub, type Marked } from "~/features/battle/Scrub";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { useSampled } from "~/features/battle/useSampled";
 import { PauseMenu } from "~/features/menu/PauseMenu";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
+import { ExportKept } from "~/features/campaign/ExportKept";
 import type { BattleView } from "~/host/battleView";
 import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
 import { Sight } from "~/host/sight";
-import { LIGHTS, lit } from "~/scenarios/lights";
-import { PLAYER, PROLOGUE, startPrologue } from "~/scenarios/prologue";
-import type { Snapshot } from "~/sim/index";
+import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
+import type { Battle } from "~/scenarios/types";
+import type { ShipModuleKind, ShipView, Snapshot } from "~/sim/index";
+import { KIND_NAMES } from "~/skirmish/techTree";
 import { Button } from "~/ui/buttons/Button";
+import { ConfirmDialog, type ConfirmDialogProps } from "~/ui/dialogs/ConfirmDialog";
+import { Modal } from "~/ui/dialogs/Modal";
 import { useRefit } from "../ship/useRefit";
+import { Card } from "./Card";
 import { Companion } from "./Companion";
 import { Ending, type Ended } from "./Ending";
+import { newPrologue } from "./saver";
+import { useCampaign, type OpenCampaign } from "./useCampaign";
+import { useTalk } from "./useTalk";
 
 const PAGE = "campaign";
 const OWN_SIDE = 0;
@@ -73,31 +85,178 @@ const RING_PX = 16;
 interface At {
     readonly step: number;
     readonly remark: string;
+    /** The hints now due, whether said yet or not. */
+    readonly hints: readonly string[];
+    /** What it calls out for, whatever step it is (`Scene.calls`). */
+    readonly call: readonly string[] | null;
+    /** The kinds the player can build with, null until their ship is seen, and how far they have got towards others (`experience.ts`). */
+    readonly learnt: readonly ShipModuleKind[] | null;
+    readonly learning: Readonly<Partial<Record<ShipModuleKind, number>>>;
     /** The ships it is about (`SceneStep.shows`). */
     readonly shows: readonly number[];
-    /** Whether the companion is adrift, to be pointed out too. */
+    /** Whether the companion is adrift or on a piece that came away, to be pointed out too. */
     readonly adrift: boolean;
     readonly ended: Ended | null;
 }
-const START: At = { step: 0, remark: "", shows: [], adrift: false, ended: null };
 
-function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
-    if (play === null || seen === null) return START;
+/** Where the scene is: at step `first` until it is on screen. */
+function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
+    if (play === null || seen === null)
+        return { step: first, remark: "", hints: [], call: null, learnt: null, learning: {}, shows: [], adrift: false, ended: null };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
-    const remark = player === undefined ? undefined : step?.remarks?.(player, seen);
-    const adrift = player?.leap?.at === "adrift";
-    return { step: play.playing, remark: remark ?? "", shows: step?.shows?.(seen) ?? [], adrift, ended };
+    const remark = player === undefined ? undefined : step?.remarks?.(player, seen, spentOn(play));
+    const hints = player === undefined ? [] : hintsDue(PROLOGUE, step, player, seen, spentOn(play));
+    const call = player === undefined ? undefined : PROLOGUE.calls?.find(({ when }) => when(player, seen))?.says;
+    const learnt = player === undefined ? null : learntBy(player);
+    const learning = player === undefined ? {} : learningBy(player);
+    const adrift = isAstray(player);
+    return {
+        step: play.playing,
+        remark: remark ?? "",
+        hints,
+        call: call ?? null,
+        learnt,
+        learning,
+        shows: step?.shows?.(seen) ?? [],
+        adrift,
+        ended,
+    };
 }
 
-/** The campaign, begun again from its first words each time. */
+/** The step the player may redesign their ship from. */
+const REDESIGNS_FROM = PROLOGUE.steps.findIndex(({ name }) => name === PROLOGUE.redesignsFrom);
+
+/** Whether the companion is off its ship and has to be gone for. */
+const isAstray = (player: ShipView | undefined): boolean => player?.leap?.at === "adrift" || player?.leap?.at === "stranded";
+
+/** What the companion says as it learns to build each kind: of those the story makes nothing of itself. */
+const newsOf = (learnt: readonly ShipModuleKind[]): string[] =>
+    learnt
+        .filter((kind) => PROLOGUE.tellsOf?.includes(kind) !== true)
+        .map((kind) => `One more for the list of things I can build: ${KIND_NAMES[kind].toLowerCase()}.`);
+
+/** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
+const wasRead = (loaded: Loaded | null): boolean => loaded !== null && loaded.play.ran > (loaded.play.finished.at(-1) ?? 0);
+
+/** Whether `battle`, the scene played, is just beginning a step with something for the player to do, and not already lost. */
+const begins = (battle: Battle): boolean => {
+    const play = battle as ScenePlay;
+    // The battle plays on behind the ending.
+    return play.lost === null && play.finished.at(-1) === play.ran && PROLOGUE.steps[play.playing]?.asks !== undefined;
+};
+
+/** Each step begun so far, by what it asks. */
+const stepsBegun = (view: BattleView): Marked[] =>
+    view.pinned.flatMap(({ step, battle }) => {
+        const text = PROLOGUE.steps[(battle as ScenePlay).playing]?.asks;
+        // From a save, a step may ask nothing now that once did.
+        return text === undefined ? [] : [{ kind: "step" as const, step, time: step * battle.dt, team: -1, ship: -1, text }];
+    });
+
+/** What the timeline marks: each step begun, and an FTL probe coming or leaving. */
+const marksOf = (view: BattleView): Marked[] =>
+    [...stepsBegun(view), ...view.events.filter((event) => event.kind === "probe")].sort((a, b) => a.step - b.step);
+
+const NotSaving = styled.span`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    color: var(--colour-warning);
+`;
+
+/** Asked before the campaign there is is thrown away, wherever that is offered, with a button to export it. */
+function AskAfresh({ children, ...props }: Pick<ConfirmDialogProps, "open" | "onConfirm" | "onCancel" | "children">) {
+    return (
+        <ConfirmDialog title="Start a new campaign?" confirmLabel="New campaign" confirmId="confirmAgain" {...props}>
+            <p>This one will be lost, with everything you have done in it, unless you export it first.</p>
+            {children}
+        </ConfirmDialog>
+    );
+}
+
+/** The campaign, from where it was left off, or from its first words. */
 export function CampaignPage() {
-    const [tries, setTries] = useState(0);
-    return <Prologue key={tries} onAgain={() => setTries((n) => n + 1)} />;
+    const campaign = useCampaign();
+    const navigate = useNavigate();
+    const { opened, opening } = campaign;
+    const [asking, setAsking] = useState(false);
+    if (opened.state === "playing") return <Prologue key={opening} campaign={campaign} loaded={opened.loaded} />;
+    const leave = <Button onClick={() => void navigate("/")}>Main menu</Button>;
+    return (
+        <Main>
+            {opened.state === "aside" && (
+                <Card
+                    id="aside"
+                    title="Your campaign is open in another tab"
+                    actions={
+                        <>
+                            {leave}
+                            <Button onClick={campaign.openAgain}>Play here</Button>
+                        </>
+                    }
+                >
+                    <p>It was saved as the other tab opened it, and goes on there.</p>
+                </Card>
+            )}
+            {opened.state === "failed" && (
+                <Card
+                    id="failed"
+                    title="Your campaign couldn't be read"
+                    actions={
+                        <>
+                            {leave}
+                            <Button onClick={() => setAsking(true)}>New campaign</Button>
+                            <Button onClick={campaign.openAgain}>Try again</Button>
+                        </>
+                    }
+                >
+                    <p>This browser didn't hand over what it has saved. It is kept until you start a new one.</p>
+                </Card>
+            )}
+            {opened.state === "unreadable" && (
+                <Card
+                    id="unreadable"
+                    title="Your campaign can't be loaded"
+                    actions={
+                        <>
+                            {leave}
+                            <ExportKept />
+                            <Button onClick={() => setAsking(true)}>New campaign</Button>
+                        </>
+                    }
+                >
+                    <p>The game has changed too much since it was saved. It is kept until you start a new one.</p>
+                </Card>
+            )}
+            <AskAfresh
+                open={asking}
+                onConfirm={() => {
+                    setAsking(false);
+                    campaign.startAfresh();
+                }}
+                onCancel={() => setAsking(false)}
+            >
+                <ExportKept />
+            </AskAfresh>
+        </Main>
+    );
 }
 
-function Prologue({ onAgain }: { readonly onAgain: () => void }) {
+function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; readonly loaded: Loaded | null }) {
+    const first = loaded?.play.playing ?? 0;
+    const { follow, saveNow } = campaign;
+    const [exportFailed, setExportFailed] = useState(false);
+    const exportFile = (): void => {
+        campaign.exportFile().catch((error: unknown) => {
+            console.error("The campaign could not be exported.", error);
+            setExportFailed(true);
+        });
+    };
+    /** How to carry on, while asked whether to start again. */
+    const [asking, setAsking] = useState<(() => void) | null>(null);
     const [view, setView] = useState<BattleView | null>(null);
     const [running, setRunning] = useState(true);
     const [speed, setSpeed] = useState({ speed: 1, auto: false });
@@ -107,29 +266,43 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     const [sight] = useState(() => new Sight());
     const navigate = useNavigate();
 
-    const at = JSON.parse(useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current)))) as At;
+    const at = JSON.parse(
+        useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current, first))),
+    ) as At;
     const step = PROLOGUE.steps[at.step];
-    // What it has said so far: each step's words as it is reached, and its remarks between.
-    const [talk, setTalk] = useState({ step: 0, remark: "", said: PROLOGUE.steps[0]!.says ?? [] });
-    // Its last remark stands while it has nothing to say, so it is not made again after a pause.
-    if (at.step !== talk.step || (at.remark !== "" && at.remark !== talk.remark)) {
-        const reached = PROLOGUE.steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? []);
-        const remark = at.remark === "" || at.remark === talk.remark ? [] : [at.remark];
-        setTalk({ step: at.step, remark: at.remark, said: [...talk.said, ...reached, ...remark] });
-    }
+    const talk = useTalk(
+        view,
+        running,
+        {
+            step: at.step,
+            remark: at.remark,
+            hints: at.hints,
+            call: at.call,
+            news: at.learnt === null ? null : newsOf(at.learnt),
+            isOver: at.ended !== null,
+        },
+        first,
+        wasRead(loaded),
+    );
 
     const orders = useOrderState(view, () => shown.current);
-    const { refit, redesign } = useRefit(view, () => shown.current, step?.unlocked ?? null);
+    const { refit, redesign } = useRefit(view, () => shown.current, at.learnt ?? [], at.learning);
 
+    useEffect(() => view?.playAs(PLAYER), [view]);
     const awake = step?.sight !== 0;
-    // Nothing to order while all there is to see is the ship itself.
-    const ordering = view !== null && step !== undefined && step.sight === undefined && at.ended === null;
+    // Nothing to order while all there is to see is the ship itself. Once it is over, the player may stay and play on.
+    const isSensing = step?.sight === undefined;
+    const ordering = view !== null && isSensing && (at.ended === null || at.ended === "over");
     useEffect(() => {
         if (!awake) return;
         // Whatever is picked: framing everything would show what the player has yet to find.
         view?.frameOn([PLAYER]);
         view?.pick([PLAYER]);
     }, [view, awake]);
+    // The long-range sensors find them.
+    useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
+    // As each step begins, and as it is paused, as someone about to leave might.
+    useEffect(() => saveNow(), [saveNow, at.step, running]);
     const shows = JSON.stringify(at.shows);
     useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
 
@@ -137,8 +310,10 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     useEffect(() => {
         if (view === null || !awake) return;
         const measure = (): void => {
-            const canvas = document.getElementById("view")!.getBoundingClientRect();
-            const words = document.getElementById("companion")!.getBoundingClientRect();
+            const canvas = document.getElementById("view")?.getBoundingClientRect();
+            const words = document.getElementById("companion")?.getBoundingClientRect();
+            // Told once more as the page goes.
+            if (canvas === undefined || words === undefined) return;
             const bar = document.getElementById("orderBar")?.getBoundingClientRect();
             const bottom = bar === undefined ? 0 : canvas.bottom - bar.top;
             const left = words.right - canvas.left;
@@ -161,7 +336,13 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
         if (next === null) return;
         next.keepView(PAGE);
         next.allowOrders(OWN_SIDE);
-        next.show(lit(startPrologue(), LIGHTS.nebula), true, true);
+        // Left off, it is found held, to be looked over first.
+        next.show(loaded?.play ?? newPrologue(), loaded === null, true, loaded?.orders, undefined, begins, loaded?.from);
+        follow(next);
+    };
+    const onAgain = (): void => {
+        const carryOn = pauseView(() => view)();
+        setAsking(() => carryOn);
     };
     const onDrawn = (seen: Snapshot): void => {
         shown.current = seen;
@@ -173,7 +354,7 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
             const of = (ring as HTMLElement).dataset["ship"];
             if (of === undefined) {
                 const leap = player?.leap;
-                (ring as HTMLElement).hidden = leap?.at !== "adrift";
+                (ring as HTMLElement).hidden = !isAstray(player);
                 if (leap === undefined) continue;
                 const { left, top } = view.placeOf(leap.x, leap.y);
                 (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${2 * RING_PX}px; height: ${2 * RING_PX}px`;
@@ -197,12 +378,20 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 <PauseMenu
                     title="Paused"
                     pause={pauseView(() => view)}
-                    actions={[{ id: "menuRestart", label: "Start the prologue again", onSelect: onAgain }]}
+                    actions={[
+                        {
+                            id: "menuExport",
+                            label: "Export to a file",
+                            title: "Import, on the main menu, carries on with it",
+                            onSelect: exportFile,
+                        },
+                        { id: "menuRestart", label: "New campaign", onSelect: onAgain },
+                    ]}
                     settings={view === null ? undefined : <LookFields view={view} />}
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
                 <FullScreenButton />
-                <Button id="play" onClick={() => view?.setRunning(!running)}>
+                <Button id="play" disabled={talk.waits === "reading"} onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
                 </Button>
                 <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>
@@ -211,9 +400,18 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 <Button id="fit" title="Show what is picked again, or your ship" disabled={!awake} onClick={() => view?.fit()}>
                     Fit
                 </Button>
-                <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
+                <Playback>
+                    <Scrub view={view} marksOf={marksOf} />
+                    <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
+                </Playback>
+                {!campaign.saving && (
+                    <NotSaving id="notSaving" role="status">
+                        Your progress isn't being saved: this browser's storage is full or turned off.
+                        <Button onClick={exportFile}>Export to a file</Button>
+                    </NotSaving>
+                )}
             </Controls>
-            <BattleCanvas id="view" onView={onView} onDrawn={onDrawn} onRunningChanged={setRunning}>
+            <BattleCanvas id="view" onView={onView} onStepped={talk.stepped} onDrawn={onDrawn} onRunningChanged={setRunning}>
                 <div ref={rings}>
                     {at.shows.map((ship) => (
                         <Ringed key={ship} data-ship={ship} hidden />
@@ -222,13 +420,20 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 </div>
                 <Dark ref={dark} id="dark" data-blind={!awake} />
                 <Companion
+                    key={talk.wound}
                     said={talk.said}
-                    ask={at.ended === null ? step?.asks : undefined}
-                    answer={step?.answer}
-                    onAnswer={() => {
-                        view?.issue({ kind: "readOn" });
-                        view?.setRunning(true);
-                    }}
+                    before={talk.before}
+                    ask={
+                        at.ended !== null || talk.waits === "reading"
+                            ? undefined
+                            : talk.isStuck
+                              ? "Click, tap or press any key"
+                              : step?.asks
+                    }
+                    isAlone={!awake}
+                    waits={talk.waits}
+                    passes={talk.isLast && (step?.asks !== undefined || at.call !== null)}
+                    onAnswer={talk.answer}
                 />
                 {ordering && (
                     <OrderBar
@@ -236,12 +441,37 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                         state={orders}
                         shown={() => shown.current}
                         remodels={false}
-                        {...(step.unlocked === undefined ? {} : { onRedesign: redesign })}
+                        {...(at.step < REDESIGNS_FROM ? {} : { onRedesign: redesign })}
                     />
                 )}
                 {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
             </BattleCanvas>
             {refit}
+            <Modal
+                open={exportFailed}
+                title="The campaign was not exported"
+                onCancel={() => setExportFailed(false)}
+                actions={
+                    <Button autoFocus onClick={() => setExportFailed(false)}>
+                        OK
+                    </Button>
+                }
+            >
+                <p>Something in the battle couldn't be written to a file. That is a fault in the game, not in your browser.</p>
+            </Modal>
+            <AskAfresh
+                open={asking !== null}
+                onConfirm={() => {
+                    setAsking(null);
+                    campaign.startAfresh();
+                }}
+                onCancel={() => {
+                    setAsking(null);
+                    asking?.();
+                }}
+            >
+                <Button onClick={exportFile}>Export to a file</Button>
+            </AskAfresh>
         </Main>
     );
 }

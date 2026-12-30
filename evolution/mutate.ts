@@ -36,6 +36,10 @@ import { canShape, isShaped, TRIANGLE_CORNERS, shapeOf, wedge } from "../sim/sha
 import { degreesToRadians, radiansToDegrees } from "../sim/blueprintFile.js";
 import {
     barrelCalibres,
+    clawReach,
+    LEAST_CLAW_REACH,
+    MAX_CLAW_REACH,
+    readsReach,
     DECK_HEIGHT,
     boreScale,
     DEFAULT_NOZZLE_WIDTHS,
@@ -807,6 +811,7 @@ type NumberKnob =
               | "reinforcement"
               | "nozzle"
               | "barrelCalibres"
+              | "reach"
               | "bore"
               | "traverse"
               | "turning"
@@ -1136,6 +1141,7 @@ function numbers(draft: Draft): NumberKnob[] {
         }
         if (readsBarrelCalibres(spec.kind)) out.push({ at: "barrelCalibres", site }, { at: "bore", site });
         if (spec.kind === "engine") out.push({ at: "nozzle", site });
+        if (readsReach(spec.kind)) out.push({ at: "reach", site });
     }
     return out;
 }
@@ -1150,6 +1156,7 @@ function numberWeight(knob: NumberKnob, { doctrine, build }: MutationLimits): nu
             return doctrine.gunnery;
         case "nozzle":
         case "barrelCalibres":
+        case "reach":
         case "bore":
             return build.fittings;
         case "fuse":
@@ -1218,6 +1225,8 @@ function renumberModule(knob: Exclude<NumberKnob, { at: "doctrine" }>, jitter: J
             return rebell(knob.site, jitter);
         case "barrelCalibres":
             return relength(knob.site, jitter);
+        case "reach":
+            return rereach(knob.site, jitter);
         case "bore":
             return rebore(knob.site, jitter);
         case "traverse":
@@ -1452,6 +1461,11 @@ function scaleList(list: PlacementList, factor: number): boolean {
         }
         placement.length = by(placement.length);
         placement.width = by(placement.width);
+        if (placement.reach !== undefined) {
+            const reach = placement.reach;
+            // Stubs (`clawsFromWhole`) grow into what is across the claw's bow if they grow at all.
+            placement.reach = reach < LEAST_CLAW_REACH ? min(reach, by(reach)) : clamp(by(reach), LEAST_CLAW_REACH, MAX_CLAW_REACH);
+        }
     }
     return true;
 }
@@ -1565,6 +1579,15 @@ function relength(site: ModuleSite, jitter: Jitter): string | null {
     if (now === was) return null;
     site.spec.barrelCalibres = now;
     return `${site.where} ${site.spec.kind}: barrel ${was} → ${now} calibres`;
+}
+
+/** Lengthen or shorten a claw's arms, by a fraction of what they are. */
+function rereach(site: ModuleSite, jitter: Jitter): string | null {
+    const was = clawReach(site.spec);
+    const now = tidy(clamp(was + jitter(was), LEAST_CLAW_REACH, MAX_CLAW_REACH), 3);
+    if (now === was) return null;
+    site.spec.reach = now;
+    return `${site.where} ${site.spec.kind}: reach ${was} → ${now} m`;
 }
 
 /**
@@ -3329,8 +3352,8 @@ function against(
     // radians here and exact in degrees in the file, which is where legibility
     // was the concern in the first place.
     const added: ModuleSpec =
-        // A fighter bay faces out too, its door the face away from the hull.
-        kind === "engine" || isHullMount(kind) || kind === "fighterBay"
+        // A claw faces out as well, and so does a fighter bay, its door the face away from the hull.
+        kind === "engine" || kind === "claw" || isHullMount(kind) || kind === "fighterBay"
             ? {
                   kind,
                   x: tidy(faceX + (nx * out) / 2, 6),
@@ -3370,7 +3393,7 @@ function against(
 
 /** Whether a kind points somewhere — an engine's bell, a hull weapon's muzzle — so a copy must not go in front of it. */
 function points(kind: ModuleKind): boolean {
-    return kind === "engine" || isHullMount(kind);
+    return kind === "engine" || kind === "claw" || isHullMount(kind);
 }
 
 /** Which face of a module a thing went on, in the module's own terms. */

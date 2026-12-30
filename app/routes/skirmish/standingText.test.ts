@@ -8,6 +8,7 @@ const ship = (over: Partial<ShipStanding>): ShipStanding => ({
     name: "1",
     design: "Gunny",
     unarmed: Unarmed.None,
+    armedAtLaunch: true,
     immobile: Unarmed.None,
     rounds: 0,
     quietFor: null,
@@ -20,6 +21,11 @@ describe("why a ship is out of the fight", () => {
         expect(outLine(ship({ unarmed: Unarmed.NoFuel, immobile: Unarmed.NoFuel, rounds: 4 }))).toBe(
             "out of fuel; casings for 4 rounds aboard, but no fuel to fire them; its engines are dry",
         );
+    });
+
+    it("tells a ship built without guns from one whose guns were knocked off", () => {
+        expect(outLine(ship({ unarmed: Unarmed.Unfitted, armedAtLaunch: false }))).toBe("built with no guns");
+        expect(outLine(ship({ unarmed: Unarmed.Unfitted, armedAtLaunch: true }))).toBe("its guns were knocked off");
     });
 
     it("says no more than that its core is out, when it is", () => {

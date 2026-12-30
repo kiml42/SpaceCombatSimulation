@@ -125,6 +125,10 @@ export function SkirmishCardHelp({ open, onClose }: SkirmishHelpProps) {
             <p>A card changes the limits your fleet is built to, for the rest of the skirmish.</p>
             <ul>
                 <li>Most raise one: more metal, fuel or build time, another ship, or room to deploy wider. Some trade one for another.</li>
+                <li>
+                    An <strong>unlock</strong> card lets you build a kind of module you could not before, and says what it does. A kind may
+                    need others unlocked first.
+                </li>
                 <li>Each card you pick adds to those before it.</li>
                 <li>
                     Earning a hand also lets you <strong>Evolve my doctrine</strong> for the rest of the round: your fleet's doctrine and
