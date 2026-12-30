@@ -244,8 +244,11 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
     if (slow(left) && slow(right) && turn("", left) === turn("", right)) {
         return [{ text: turn(left < 1000 * limit ? "either way" : "at all", left), measures: short }];
     }
+    // Turning one way only, nothing stops a turn once begun: it spins.
+    const spins = (time: number, other: number, otherSide: string): string =>
+        time >= 1000 * limit && other < 1000 * limit ? `, so once it turns to ${otherSide} it cannot stop: it spins` : "";
     const out: DesignWarning[] = [];
-    if (slow(left)) out.push({ text: turn("to port", left), measures: { turnLeft: short.turnLeft } });
-    if (slow(right)) out.push({ text: turn("to starboard", right), measures: { turnRight: short.turnRight } });
+    if (slow(left)) out.push({ text: turn("to port", left) + spins(left, right, "starboard"), measures: { turnLeft: short.turnLeft } });
+    if (slow(right)) out.push({ text: turn("to starboard", right) + spins(right, left, "port"), measures: { turnRight: short.turnRight } });
     return out;
 }
