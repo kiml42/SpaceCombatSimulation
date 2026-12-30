@@ -25,6 +25,8 @@ export interface StripShip {
     readonly radius: number;
     /** The radius it was built with, m, which its scale goes by, so that damage does not change it; `radius` when absent. */
     readonly builtRadius?: number;
+    /** The radius of it and all it is joined to, m: a wreck in its claw, say. Absent while it is on its own. */
+    readonly joinedRadius?: number;
     /** Which way it points, radians: its tile turns so it faces in from its edge of the view, towards the other side. Never turned when absent. */
     readonly heading?: number;
     /** Its design, the same for every ship of that design; absent for one never grouped. */
@@ -95,6 +97,8 @@ export const FILL = 0.8;
 const SIZE_POWER = 1 / 3;
 /** The least share of `FILL` the largest ship at a scale is drawn at, however small. */
 const LEAST_SHARE = 0.35;
+/** The most of a tile's half-width a ship and what it is joined to fill, before the tile is drawn further out for them. */
+const JOINED_FILL = 0.95;
 /** The most times larger one ship may be than another and still share its scale. */
 export const SAME_SCALE = 2.5;
 
@@ -264,7 +268,7 @@ function column(
     const x = fromLeft ? margin : widthPx - margin - size;
     const tiles = ships.slice(0, shown).map(({ ship, bodies }, k): StripTile => {
         const half = size / 2;
-        const span = scales.spans.get(sizeOf(ship))!;
+        const span = spanOf(ship, scales.spans);
         return {
             body: ship.body,
             count: bodies.length,
@@ -302,6 +306,9 @@ function column(
 /** Least a ship's radius is taken as, m. */
 const LEAST_RADIUS = 0.1;
 const sizeOf = (ship: StripShip): number => Math.max(ship.builtRadius ?? ship.radius, LEAST_RADIUS);
+/** Its size's scale, or further out where that would cut off what it is joined to. That is no larger a ship, so no other's scale changes. */
+const spanOf = (ship: StripShip, spans: ReadonlyMap<number, number>): number =>
+    Math.max(spans.get(sizeOf(ship))!, ship.out === undefined ? (ship.joinedRadius ?? 0) / JOINED_FILL : 0);
 const keyOf = (ship: StripShip): string | number => ship.id ?? ship.body;
 
 /** What each tile is drawn at: the span for each size of ship, and what each ship is shown at on its way there. */
@@ -322,7 +329,7 @@ export function stripsFor(
     now = 0,
 ): Strips {
     const spans = spansOf(ships.map(sizeOf));
-    const wanted = new Map(ships.map((ship) => [keyOf(ship), spans.get(sizeOf(ship))!]));
+    const wanted = new Map(ships.map((ship) => [keyOf(ship), spanOf(ship, spans)]));
     const scales = { spans, shown: zoom === undefined ? wanted : zoom.toward(wanted, now) };
     return {
         left: column(

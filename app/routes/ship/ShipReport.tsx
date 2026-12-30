@@ -198,18 +198,24 @@ export function ShipStats({
     );
 }
 
-/** What is wrong with the layout, listed rather than refused; what flies but badly or does nothing, each to ignore; and what a file carried that nothing reads. */
+/**
+ * What is wrong with the layout, listed rather than refused; what flies but badly or does nothing, each to ignore; and
+ * what a file carried that nothing reads. `blocks` are what stop it fighting beyond the layout itself, as a skirmish's limits.
+ */
 export function ShipProblems({
     doc,
     envelope,
+    blocks = [],
     onIgnore,
 }: {
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
+    readonly blocks?: readonly string[];
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
     readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
 }) {
-    const { problems, warnings, design } = doc.view;
+    const { warnings, design } = doc.view;
+    const problems = [...doc.view.problems, ...blocks];
     const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
         key: warning.text,
         text: warning.text,

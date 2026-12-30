@@ -23,6 +23,9 @@ import { ROBOT_SPENT } from "./shipRobots.js";
 import { SHOCK_REACH } from "./shipBreakup.js";
 import { NONE } from "./none.js";
 
+/** Each place a module is asked for every step, kept so asking allocates nothing. */
+const PLACE_CLAW = shipDocking.newPlace();
+
 /**
  * Foraging: a ship with a claw going for fuel, ore or wreckage, mooring to a
  * rock to mine it, and delivering what it holds to a friend.
@@ -816,7 +819,7 @@ export function shakeLoose(ships: Ships, world: World, k: number): boolean {
     const strength = width * thickness * JOINT_IMPULSE_PER_AREA * DOCK_HOLD * grip * factor;
     const jx = ships.blowJx[k]!;
     const jy = ships.blowJy[k]!;
-    const place = shipDocking.modulePlace(bodies, fb, fd, claw);
+    const place = shipDocking.modulePlace(bodies, fb, fd, claw, PLACE_CLAW);
     const carried = SHOCK_REACH / (SHOCK_REACH + length(ships.blowX[k]! - place.x, ships.blowY[k]! - place.y));
     const load = length(jx, jy) * carried;
     if (!(load > strength)) return false;

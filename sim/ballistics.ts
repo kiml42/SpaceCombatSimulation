@@ -108,14 +108,22 @@ export interface Strike {
  * `incidence` is the angle between the round's path and the plate's normal, so
  * zero is square-on and a right angle is along the face. It is taken as an
  * absolute: which side of the normal a round arrives from decides where it
- * goes next, which is the caller's arithmetic, not the plate's.
+ * goes next, which is the caller's arithmetic, not the plate's. Written into
+ * `out` where given, so a caller every step allocates nothing.
  */
-export function strike(mass: number, calibre: number, speed: number, thickness: number, incidence: number): Strike {
+export function strike(
+    mass: number,
+    calibre: number,
+    speed: number,
+    thickness: number,
+    incidence: number,
+    out: Strike = { outcome: Terminal.Embed, residualSpeed: 0, energy: 0 },
+): Strike {
     const energy = 0.5 * mass * speed * speed;
     // A plate with no thickness stops nothing, which is the ordinary case for a
     // shot leaving a hole it has already made.
     if (!(thickness > 0) || !(mass > 0) || !(calibre > 0)) {
-        return { outcome: Terminal.Perforate, residualSpeed: speed, energy: 0 };
+        return struck(out, Terminal.Perforate, speed, 0);
     }
 
     const slant = abs(cos(incidence));
@@ -123,7 +131,7 @@ export function strike(mass: number, calibre: number, speed: number, thickness: 
     // it at all. Treated as a skid rather than as infinite armour, which is what
     // the division would otherwise produce.
     if (slant < EDGE_ON) {
-        return { outcome: Terminal.Deflect, residualSpeed: speed, energy: 0 };
+        return struck(out, Terminal.Deflect, speed, 0);
     }
 
     const lineOfSight = thickness / slant;
@@ -134,25 +142,25 @@ export function strike(mass: number, calibre: number, speed: number, thickness: 
         // exactly the energy of a round arriving at the limit speed, which is what
         // makes the limit a limit.
         const residualSpeed = sqrt(speed * speed - limit * limit);
-        return {
-            outcome: Terminal.Perforate,
-            residualSpeed,
-            energy: 0.5 * mass * limit * limit,
-        };
+        return struck(out, Terminal.Perforate, residualSpeed, 0.5 * mass * limit * limit);
     }
 
     if (abs(incidence) > RICOCHET_ANGLE) {
         // A skid: the plate takes the part of the round's motion that was going
         // into it, and the round leaves with the part that was going along it.
         const along = abs(sin(incidence)) * speed;
-        return {
-            outcome: Terminal.Deflect,
-            residualSpeed: along,
-            energy: energy - 0.5 * mass * along * along,
-        };
+        return struck(out, Terminal.Deflect, along, energy - 0.5 * mass * along * along);
     }
 
-    return { outcome: Terminal.Embed, residualSpeed: 0, energy };
+    return struck(out, Terminal.Embed, 0, energy);
+}
+
+/** `out` set to what a strike did, and given back. */
+function struck(out: Strike, outcome: Terminal, residualSpeed: number, energy: number): Strike {
+    out.outcome = outcome;
+    out.residualSpeed = residualSpeed;
+    out.energy = energy;
+    return out;
 }
 
 /**
@@ -167,15 +175,23 @@ export function strike(mass: number, calibre: number, speed: number, thickness: 
  * small. §12 has the refinement.
  *
  * `dx, dy` is the round's direction and `nx, ny` the outward unit normal of
- * the surface it struck. The result is a unit direction.
+ * the surface it struck. The result is a unit direction, written into `out`
+ * where given.
  */
-export function deflected(dx: number, dy: number, nx: number, ny: number): { x: number; y: number } {
+export function deflected(
+    dx: number,
+    dy: number,
+    nx: number,
+    ny: number,
+    out: { x: number; y: number } = { x: 0, y: 0 },
+): { x: number; y: number } {
     const dot = dx * nx + dy * ny;
     const rx = dx - 2 * dot * nx;
     const ry = dy - 2 * dot * ny;
     const length = sqrt(rx * rx + ry * ry);
-    if (!(length > 0)) return { x: dx, y: dy };
-    return { x: rx / length, y: ry / length };
+    out.x = length > 0 ? rx / length : dx;
+    out.y = length > 0 ? ry / length : dy;
+    return out;
 }
 
 /**
