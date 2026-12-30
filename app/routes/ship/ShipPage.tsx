@@ -23,7 +23,7 @@ import { draftOf, keepDraft, sameShip } from "~/editor/draft";
 import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/editor/library";
 import { ANGLE_SNAP_DEGREES } from "~/editor/shipCanvas";
 import type { KeyRow } from "~/host/keyHelp";
-import { inSkirmish, isBlind, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
+import { fleetFault, inSkirmish, isBlind, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
     fighterProblem,
@@ -395,7 +395,9 @@ export function ShipPage() {
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
     // A ship that flies may still break the skirmish's rules: listed with its problems, as they block the fight too.
-    const skirmishLimitNow = skirmishNow !== null && broken === undefined ? skirmishLimit(skirmishNow) : null;
+    // Only once the whole fleet flies, which the limits are reckoned on.
+    const skirmishLimitNow =
+        skirmishNow !== null && broken === undefined && fleetFault(skirmishNow.player) === null ? skirmishLimit(skirmishNow) : null;
     const skirmishBlocks = skirmishLimitNow === null ? [] : [skirmishLimitNow];
     const tourSteps =
         tour === null

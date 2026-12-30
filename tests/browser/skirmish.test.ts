@@ -439,6 +439,22 @@ describe("the skirmish in a browser", () => {
         expect(problems).toEqual([]);
     });
 
+    it("opens a sound design of a fleet with a broken one in a skirmish without throwing", async () => {
+        const broken: Blueprint = { ...GUNSHIP, name: "Broken", modules: [...GUNSHIP.modules, { ...GUNSHIP.modules[0]! }] };
+        const fleet = { ...shipFleet(CORVETTE), designs: { Corvette: CORVETTE, Broken: broken } };
+        fleet.ships = [...fleet.ships, { design: "Broken", x: 300, y: 0 }];
+        const route = designRoute({
+            fleet,
+            design: "Corvette",
+            skirmish: { ...newSkirmish(shipFleet(GUNSHIP), shipFleet(GUNSHIP), 3), player: fleet },
+        });
+        await page.goto("about:blank");
+        await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${route}`);
+        await page.waitForSelector("#backToFleet");
+        expect(await page.isVisible("#problems")).toBe(true);
+        expect(problems).toEqual([]);
+    });
+
     it("edits a fleet of one design straight from the skirmish, and comes back to it", async () => {
         const mixed = { ...shipFleet(GUNSHIP), designs: { Gunship: GUNSHIP, Corvette: CORVETTE } };
         mixed.ships = [...mixed.ships, { design: "Corvette", x: 300, y: 0 }];
