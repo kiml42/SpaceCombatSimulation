@@ -1059,7 +1059,7 @@ export function battleView(
         if (pixi !== null) coverBeyond(into, scene, seen, canvas.width, canvas.height);
         if (tiles !== null) {
             const compared = comparedWith(view, you, selected, ownSide ?? 0);
-            drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache, compared);
+            drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, teamShots, stripCache, compared);
         } else stripCache.begin(stripCtx, null);
         stripCanvas.style.opacity = swung === null ? "" : `${1 - eased(swungShare)}`;
         const place = (x: number, y: number): { x: number; y: number } => {
