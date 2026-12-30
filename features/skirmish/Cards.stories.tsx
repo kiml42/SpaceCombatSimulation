@@ -56,3 +56,12 @@ export const NoneHeld: Story = {
         await expect(canvas.getByText("The enemy holds no upgrade cards yet.")).toBeInTheDocument();
     },
 };
+
+export const Unlocks: Story = {
+    render: () => <CardPick hand={["unlock-turret", "unlock-warhead", "fuel"]} onPick={() => {}} />,
+    play: async ({ canvas }) => {
+        // An unlock card says what its module does, not only that it unlocks one.
+        await expect(canvas.getByText("A gun that turns to aim")).toBeInTheDocument();
+        await expect(canvas.getByText("Blows itself apart when an enemy comes close")).toBeInTheDocument();
+    },
+};

@@ -436,15 +436,19 @@ export function partCutWelds(ships: Ships, world: World): number {
         if (ships.cutSeen[i] === version) continue;
         ships.cutSeen[i] = version;
 
+        // Cuts only deepen, so a hull with no more welds through than when its pieces were last
+        // worked out is in the same pieces: a cut into a weld that holds, or into one already through.
         const design = ships.designs[i]!;
         const all = joints(design);
-        let through = false;
-        for (let k = 0; k < all.length; k++) {
-            if (ships.damage.weldIntegrity(b, k, all[k]!.width) > 0) continue;
-            through = true;
-            break;
+        let through = 0;
+        for (let k = 0; k < all.length; k++) if (ships.damage.weldIntegrity(b, k, all[k]!.width) <= 0) through++;
+        const setUp = ships.damage.cutSetUp(b);
+        if (ships.throughSetUp[i] !== setUp) {
+            ships.throughSetUp[i] = setUp;
+            ships.throughSeen[i] = 0;
         }
-        if (!through) continue;
+        if (through <= ships.throughSeen[i]!) continue;
+        ships.throughSeen[i] = through;
 
         const parts = components(design, (joint) => {
             const k = jointBetween(design, joint.a, joint.b);
