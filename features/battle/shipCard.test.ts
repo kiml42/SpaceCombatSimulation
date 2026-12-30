@@ -44,8 +44,10 @@ describe("storesLine", () => {
 
 describe("pickedCard", () => {
     it("names one ship, its design and what it is fighting", () => {
-        const enemy = ship({ team: 1, body: 7, serial: 2, x: 1200, y: 500 });
-        const card = pickedCard([ship({ fighting: 7 })], snapshot([ship(), enemy]), standing());
+        // A friend hooked to the enemy shares its body: the card goes by ship.
+        const friend = ship({ body: 7, serial: 3, ship: 4 });
+        const enemy = ship({ team: 1, body: 7, serial: 2, ship: 5, x: 1200, y: 500 });
+        const card = pickedCard([ship({ fighting: 7 })], snapshot([ship(), friend, enemy]), standing(), undefined, 5);
         expect(card?.title).toBe("Blue 1 · Corvette");
         expect(card?.lines).toContain("fighting Red 2 · 1.3 km");
         expect(card?.out).toBe(false);

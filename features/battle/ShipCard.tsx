@@ -56,7 +56,8 @@ export function usePickedCard(view: BattleView | null, shown: () => Snapshot | n
         const ships = view.picked.map((i) => viewOf(at, i)).filter((ship) => ship !== null);
         const one = ships.length === 1 ? ships[0]! : null;
         const standing = one === null || one.ship === undefined || one.isDerelict || now === null ? null : standingOf(now, one.ship);
-        const card = pickedCard(ships, at, standing, view.sides);
+        const target = one?.ship === undefined || now === null ? undefined : now.ships.fightingOf(one.ship);
+        const card = pickedCard(ships, at, standing, view.sides, target);
         return card === null ? "" : JSON.stringify(card);
     });
     return useMemo(() => (text === "" ? null : (JSON.parse(text) as PickedCard)), [text]);

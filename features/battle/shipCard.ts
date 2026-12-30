@@ -1,6 +1,7 @@
 import type { ShipStanding } from "~/scenarios/decision";
 import { teamColour, teamName, type Sides } from "~/render/teams";
 import { Unarmed, type ShipView, type Snapshot } from "~/sim/index";
+import { viewOf } from "~/render/picking";
 import { outLine } from "./standingText";
 
 /** What the card for the picked ships says: plain data, so it can be compared as text. */
@@ -47,24 +48,27 @@ export function storesLine(ship: ShipView, rounds: number | null): string {
     return parts.join(" · ");
 }
 
-/** What a ship is fighting, by name, and how far off. */
-function fightingLine(ship: ShipView, shown: Snapshot, sides?: Sides): string | null {
-    if (ship.fighting === undefined || ship.fighting < 0) return null;
-    for (let i = 0; i < shown.shipCount; i++) {
-        const target = shown.ships[i]!;
-        if (target.body !== ship.fighting) continue;
-        const name = `${teamName(target.team, sides)} ${target.name ?? target.serial}`.trim();
-        return `fighting ${name} · ${metres(Math.sqrt((target.x - ship.x) ** 2 + (target.y - ship.y) ** 2))}`;
-    }
-    return null;
+/** What a ship is fighting, ship `target` in the simulation, by name, and how far off. */
+function fightingLine(ship: ShipView, shown: Snapshot, target: number | undefined, sides?: Sides): string | null {
+    // By ship rather than body: ships hooked together share one.
+    const them = target === undefined || target < 0 ? null : viewOf(shown, target);
+    if (them === null) return null;
+    const name = `${teamName(them.team, sides)} ${them.name ?? them.serial}`.trim();
+    return `fighting ${name} · ${metres(Math.sqrt((them.x - ship.x) ** 2 + (them.y - ship.y) ** 2))}`;
 }
 
 /**
  * The card for the ships picked: for one, its side, name and design, how much of
  * its hull and stores are left, whether it is out of the fight and why, and what
- * it is fighting; for several, how many of each design.
+ * it is fighting (`target`, a ship index); for several, how many of each design.
  */
-export function pickedCard(ships: readonly ShipView[], shown: Snapshot, standing: ShipStanding | null, sides?: Sides): PickedCard | null {
+export function pickedCard(
+    ships: readonly ShipView[],
+    shown: Snapshot,
+    standing: ShipStanding | null,
+    sides?: Sides,
+    target?: number,
+): PickedCard | null {
     const flown = ships.filter((ship) => ship.team >= 0 && ship.rock === undefined && ship.probe !== true);
     if (flown.length === 0) return null;
     const team = flown[0]!.team;
@@ -88,7 +92,7 @@ export function pickedCard(ships: readonly ShipView[], shown: Snapshot, standing
     if (ship.isDerelict) lines.push("Wreckage: its core is gone");
     else if (out) lines.push(`Out of the fight: ${outLine(standing)}`);
     if (ship.refitting === true) lines.push("being refitted");
-    const fighting = fightingLine(ship, shown, sides);
+    const fighting = fightingLine(ship, shown, target, sides);
     if (fighting !== null) lines.push(fighting);
     return { title: `${teamName(team, sides)} ${name} · ${design}`, colour, lines, out };
 }
