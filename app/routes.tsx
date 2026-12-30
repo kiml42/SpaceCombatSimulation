@@ -10,6 +10,7 @@ import { SkirmishRoute } from "./routes/skirmish/SkirmishPage";
 import { Home } from "./routes/home/Home";
 import { IconPage } from "./routes/icon/IconPage";
 import { LibraryPage } from "./routes/library/LibraryPage";
+import { Spike3dBattlePage } from "./routes/spike3dBattle/Spike3dBattlePage";
 import { NotFound } from "./routes/NotFound";
 import { RouteError } from "./routes/RouteError";
 
@@ -41,6 +42,8 @@ export const ROUTES: RouteObject[] = [
             { path: "library", element: <LibraryPage /> },
             { path: "effects", element: <EffectsPage /> },
             { path: "icon", element: <IconPage /> },
+            // A throwaway trial of fighting in 3D, reached only by its address.
+            { path: "spike-3d-battle", element: <Spike3dBattlePage /> },
             { path: "*", element: <NotFound /> },
         ],
     },

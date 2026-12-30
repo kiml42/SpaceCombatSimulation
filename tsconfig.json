@@ -1,10 +1,21 @@
 {
-  // Tests and scripts may use Node APIs. The simulation itself may not —
-  // see sim/tsconfig.json. `pnpm typecheck` checks both projects.
-  "extends": "./tsconfig.base.json",
-  "compilerOptions": {
-    "lib": ["ES2022"],
-    "types": ["node"]
-  },
-  "include": ["campaign", "evolution", "scenarios", "skirmish", "scripts", "benchmarks", "tests", "*.config.ts", ".storybook/main.ts"]
+    // Tests and scripts may use Node APIs. The simulation itself may not —
+    // see sim/tsconfig.json. `pnpm typecheck` checks both projects.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ES2022"],
+        "types": ["node"]
+    },
+    "include": [
+        "spike3d",
+        "campaign",
+        "evolution",
+        "scenarios",
+        "skirmish",
+        "scripts",
+        "benchmarks",
+        "tests",
+        "*.config.ts",
+        ".storybook/main.ts"
+    ]
 }
