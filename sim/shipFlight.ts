@@ -165,6 +165,8 @@ function moduleSizes(design: ShipDesign): Float64Array {
 const LEFT_FOR_LANDING = 1;
 /** The most drift a ship lets be while its companion has a leap to make, m/s. */
 const STILL_FOR_LEAP = 0.3;
+/** How far off the skin of a piece its companion is on a ship holds for it to leap back, m, at the nearest. */
+const LEAP_ROOM = 3;
 /** Where a companion adrift is, for the ship going to fetch it. */
 const ADRIFT: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
 
@@ -281,7 +283,18 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     } else if (order?.recover === true) {
         // Right up to it, so that its hull comes within reach.
         const adrift = shipLeap.leaperOf(ships, i);
-        if (adrift !== undefined) {
+        const on = adrift === undefined || adrift.on < 0 ? -1 : bodies.indexOf(ships.bodyIds[adrift.on]!);
+        if (on >= 0) {
+            // Close by what it is on, for it to leap from.
+            const touching = bodies.radius[b]! + bodies.radius[on]!;
+            const at = ships.locate(bodies, adrift!.on, on, ships.fightAt);
+            hold(ships, bodies, i, b, at, touching + LEAP_ROOM, touching + 3 * LEAP_ROOM, order.approachSpeed, URGE_REFERENCE);
+            ships.intent = STEER;
+        } else if (adrift !== undefined && !adrift.adrift) {
+            // On its way back: just as it is.
+            urge(ships, URGE_REFERENCE, bodies.vx[b]!, bodies.vy[b]!);
+            ships.intent = STEER;
+        } else if (adrift !== undefined) {
             ADRIFT.x = adrift.x;
             ADRIFT.y = adrift.y;
             ADRIFT.vx = adrift.vx;
@@ -290,7 +303,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
             // Turned to stop what drift across the way it has, or it would circle it.
             ships.intent = STEER;
         }
-        avoid(ships, bodies, i, b, NO_TARGET, NO_TARGET);
+        avoid(ships, bodies, i, b, on >= 0 ? adrift!.on : NO_TARGET, NO_TARGET);
     } else if (order !== undefined && target !== NO_TARGET && ships.alive[target] === 1) {
         const tb = bodies.indexOf(ships.bodyIds[target]!);
         // Holding it in its claw, or sat on its pad: nothing to fly for while it drinks.

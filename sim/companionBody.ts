@@ -146,6 +146,9 @@ export interface CompanionBody {
     winding: number;
     /** Whether it is out from its spot on purpose, at the edge it leaps from: cleared each step, and set again while it still is. */
     edging: boolean;
+    /** The module it was last about to step onto, and how much of that was left: it waits for one burning through. */
+    eyed: number;
+    eyedLeft: number;
     aim: number;
     springs: number;
     /** Each foot, x, y and how high off the hull. */
@@ -188,6 +191,8 @@ export function newBody(): CompanionBody {
         faced: 0,
         winding: 0,
         edging: false,
+        eyed: -1,
+        eyedLeft: 0,
         aim: 0,
         springs: 0,
         feet: new Float64Array(3 * COMPANION_LEGS),

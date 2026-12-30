@@ -756,6 +756,15 @@ export function momentum(ships: Ships, bodies: Bodies): void {
 }
 
 export function breakApart(ships: Ships, world: World, i: number, design: ShipDesign, parts: readonly number[][]): number {
+    const { bodies } = world;
+    const b = bodies.indexOf(ships.bodyIds[i]!);
+    const stood = shipLeap.standingOn(ships, bodies, b);
+    const pieces = partInto(ships, world, i, design, parts);
+    if (stood.length > 0) shipLeap.comeApart(ships, bodies, b, stood);
+    return pieces;
+}
+
+function partInto(ships: Ships, world: World, i: number, design: ShipDesign, parts: readonly number[][]): number {
     const bodies = world.bodies;
     const b = bodies.indexOf(ships.bodyIds[i]!);
     const pilots = ships.pilots[b] ?? null;

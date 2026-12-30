@@ -126,7 +126,7 @@ entity KindUnlock {
 entity Companion {
     campaign: Campaign
     scripted_job: ScriptedJob?
-    status: berthed | working | crossing | drifting | destroyed
+    status: berthed | working | crossing | drifting | stranded | destroyed    -- stranded: on a piece that has come off the ship
 
     transitions status {
         berthed -> working
@@ -135,10 +135,18 @@ entity Companion {
         crossing -> working
         crossing -> drifting
         drifting -> berthed
+        berthed -> drifting
+        working -> drifting
+        berthed -> stranded
+        working -> stranded
+        stranded -> crossing
+        stranded -> drifting
+        stranded -> working
         berthed -> destroyed
         working -> destroyed
         crossing -> destroyed
         drifting -> destroyed
+        stranded -> destroyed
         terminal: destroyed
     }
 }
@@ -637,9 +645,45 @@ rule CompanionRescued {
     ensures: companion.status = berthed
 }
 
+-- What it stands on goes, whether a part of its own ship or of a wreck.
+rule CompanionThrownOff {
+    when: PartUnderCompanionDestroyed(companion)
+    requires: companion.status in {berthed, working, stranded}
+    ensures: companion.status = drifting
+}
+
+rule CompanionCarriedOff {
+    when: PieceBrokenOff(piece, companion)
+    requires: companion.status in {berthed, working}
+    ensures: companion.status = stranded
+
+    @guidance
+        -- The scene goes on while it can be got back.
+}
+
+rule CompanionJumpsBack {
+    when: PlayerShipHoldsStillBy(companion)
+    requires: companion.status = stranded
+    ensures: companion.status = crossing
+}
+
+-- No jump off it can be judged, so it is picked up instead.
+rule CompanionLetsGo {
+    when: PieceSpinsTooFast(companion)
+    requires: companion.status = stranded
+    ensures: companion.status = drifting
+}
+
+rule PieceTakenInClaw {
+    when: PlayerShipGrabsPiece(companion)
+    requires: companion.status = stranded
+    ensures: companion.status = working
+}
+
+-- Hit in open space, or where a probe's circle comes or goes without it: never by losing what it stands on.
 rule CompanionDestroyed {
     when: CompanionDestroyed(companion)
-    requires: companion.status in {berthed, working, crossing, drifting}
+    requires: companion.status in {berthed, working, crossing, drifting, stranded}
     ensures: companion.status = destroyed
 }
 

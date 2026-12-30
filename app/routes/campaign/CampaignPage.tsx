@@ -21,7 +21,7 @@ import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
 import { Sight } from "~/host/sight";
 import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
 import type { Battle } from "~/scenarios/types";
-import type { ShipModuleKind, Snapshot } from "~/sim/index";
+import type { ShipModuleKind, ShipView, Snapshot } from "~/sim/index";
 import { KIND_NAMES } from "~/skirmish/techTree";
 import { Button } from "~/ui/buttons/Button";
 import { ConfirmDialog, type ConfirmDialogProps } from "~/ui/dialogs/ConfirmDialog";
@@ -94,7 +94,7 @@ interface At {
     readonly learning: Readonly<Partial<Record<ShipModuleKind, number>>>;
     /** The ships it is about (`SceneStep.shows`). */
     readonly shows: readonly number[];
-    /** Whether the companion is adrift, to be pointed out too. */
+    /** Whether the companion is adrift or on a piece that came away, to be pointed out too. */
     readonly adrift: boolean;
     readonly ended: Ended | null;
 }
@@ -111,7 +111,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     const call = player === undefined ? undefined : PROLOGUE.calls?.find(({ when }) => when(player, seen))?.says;
     const learnt = player === undefined ? null : learntBy(player);
     const learning = player === undefined ? {} : learningBy(player);
-    const adrift = player?.leap?.at === "adrift";
+    const adrift = isAstray(player);
     return {
         step: play.playing,
         remark: remark ?? "",
@@ -127,6 +127,9 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
 
 /** The step the player may redesign their ship from. */
 const REDESIGNS_FROM = PROLOGUE.steps.findIndex(({ name }) => name === PROLOGUE.redesignsFrom);
+
+/** Whether the companion is off its ship and has to be gone for. */
+const isAstray = (player: ShipView | undefined): boolean => player?.leap?.at === "adrift" || player?.leap?.at === "stranded";
 
 /** What the companion says as it learns to build each kind: of those the story makes nothing of itself. */
 const newsOf = (learnt: readonly ShipModuleKind[]): string[] =>
@@ -350,7 +353,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             const of = (ring as HTMLElement).dataset["ship"];
             if (of === undefined) {
                 const leap = player?.leap;
-                (ring as HTMLElement).hidden = leap?.at !== "adrift";
+                (ring as HTMLElement).hidden = !isAstray(player);
                 if (leap === undefined) continue;
                 const { left, top } = view.placeOf(leap.x, leap.y);
                 (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${2 * RING_PX}px; height: ${2 * RING_PX}px`;

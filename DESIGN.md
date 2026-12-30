@@ -1613,7 +1613,7 @@ inside any one file is not contiguous.
   0.8 s to rise off its pad before it goes anywhere, and as long to settle. **At work** it stands on the hull beside the job, its whole
   body tipped nose down and its hands either side of two short points under its eyes, which weld what it builds or mends and cut
   what it takes apart, with light and sparks (`render/companionWork.ts`), shuffling round to another side of it every few seconds, unless it is too small for it to stand on. **Any robot stands on what a part is welded to, to work on one too small to
-  stand on** (`footholdOf`, `sim/robots.ts`): its block less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. Starting a module, a repair robot stands at the edge that will join on to, spread along it with the rest, and reaches over it. As the module grows, one more of them walks onto it for each `ROBOT_WORK_AREA` it has, the rest still working from beside it until all are on or it is up; and they come back off one they are taking apart the same way (`shareOut`). It is lost with what it stands on.
+  stand on** (`footholdOf`, `sim/robots.ts`): its block less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. Starting a module, a repair robot stands at the edge that will join on to, spread along it with the rest, and reaches over it. As the module grows, one more of them walks onto it for each `ROBOT_WORK_AREA` it has, the rest still working from beside it until all are on or it is up; and they come back off one they are taking apart the same way (`shareOut`). A repair robot is lost with what it stands on.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
   forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off, nor, while it is on its way back, correcting the last 1 m/s of its speed under it.
@@ -1628,7 +1628,11 @@ inside any one file is not contiguous.
   block of a module alone, never an engine's bell, a gun's barrel or a claw's arms.
   A foot with no hull in reach as it lands is held out towards the nearest, ready to take hold. If it misses it scrabbles for a hold, then curls up and goes still, its knees out all round it, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
   its own ship passing within 2 m picks it up, which is what the order to recover it flies for. In open space a
-  round or beam through it destroys it. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
+  round or beam through it destroys it, once it is clear of the hull it left.
+  **The companion outlives what it stands on.** Destroyed under it, the part throws it clear at 1 m/s, and it is adrift. Broken off with it on, the piece carries it along, and the same
+  order brings the ship close by and still, for it to jump back; or the ship takes the piece in its claw, and it walks home. A piece carrying it round
+  faster than 1.2 m/s cannot be jumped from, so it lets go of that once its ship is beside it, and is picked up. It waits rather than step onto a part that will burn through within 3 s, whosever flame it is.
+  It is lost for good only if hit in open space, caught in a circle of space as a probe comes, or left behind as one leaves. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything
   under control keeps clear of it, but a hulk cannot, and dragging a wreck it cannot dodge. Closing on a
   source, it keeps clear of hulks and of nothing else.
@@ -1962,7 +1966,7 @@ and can go back to the start of any scene they have reached.
 
 What the companion says as a step begins comes a line at a time, and the battle is held from that very step until the player has clicked, tapped or
 pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its remarks on how they are getting on hold nothing up. What it calls out for whenever it happens, whatever the step, is waited for
-too (`Scene.calls`): that it has missed its jump and needs fetching. A scene wound back does not wait over words already read.
+too (`Scene.calls`): that it has missed its jump, been thrown off, or gone with a piece that broke off, and needs fetching. A scene wound back does not wait over words already read.
 The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it.
 
 Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
