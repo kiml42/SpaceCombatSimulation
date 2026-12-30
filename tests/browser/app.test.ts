@@ -86,7 +86,7 @@ it("routes by the hash from a file, and lists what browser storage holds", async
         .click();
     expect(new URL(page.url()).hash).toBe("#/library");
     const ships = page.getByRole("region", { name: "Ships" });
-    await expect.poll(() => ships.textContent()).toContain("Probesaved");
+    await expect.poll(() => ships.textContent()).toContain("My shipsProbe");
 
     // The route survives a reload: it is in the address, not in memory.
     await page.reload();
