@@ -1977,12 +1977,14 @@ In the fleet strips ships of about a size share a scale, up to 2.5 times between
 `render/fleetStrip.ts`), so they can be compared by eye. The largest ship of either side fills its tile. A smaller
 lot is drawn closer up, its largest filling a share that goes by the cube root of how it compares, never under about
 a third and never so much that a ship looks larger than one that is. It goes by ships as built, so damage changes no
-scale. A tile at another scale than the ship compared with (`comparedWith`) has that ship in it too, to scale and in
-its side's colour, friend or foe: a shape in the corner, running off the edge if it must, or an outline round the
-tile's ship where it is over twice as large; where that would not fit the tile, its bow comes in behind the tile's
-ship instead, so that an edge of it always shows (`hullReach`). It is the ship the player is in the campaign, else
-the one selected, else the largest on their side. Its guns' barrels are in the picture, as they point at rest, but
-are not counted in whether it fits. The ship editor's rosettes draw the ship by the same code (`drawSilhouette`).
+scale. One joined to something, as by its claw, is drawn far enough out to show both, which changes no other tile's
+scale, and it is compared with the others without it. A tile at another scale than the ship compared with
+(`comparedWith`) has that ship in it too, to scale and in its side's colour, friend or foe: a shape in the corner,
+running off the edge if it must, or an outline round the tile's ship where it is over twice as large; where that
+would not fit the tile, its bow comes in behind the tile's ship instead, so that an edge of it always shows
+(`hullReach`). It is the ship the player is in the campaign, else the one selected, else the largest on their side.
+Its guns' barrels are in the picture, as they point at rest, but are not counted in whether it fits. The ship
+editor's rosettes draw the ship by the same code (`drawSilhouette`).
 
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
