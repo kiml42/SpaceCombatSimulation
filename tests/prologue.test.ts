@@ -145,6 +145,18 @@ describe("the prologue", () => {
         }
         bodies.x[at(raider)] = bodies.x[at(PLAYER)]! + 300;
         expect(isBeaten()).toBe(false);
+        // Nor can the player, out of control for good, be left waiting on it.
+        const copy = cloneBattle(run);
+        const own = copy.world.bodies.indexOf(copy.ships.body(PLAYER));
+        const mine = copy.ships.currentStructure(PLAYER);
+        for (let i = 0; i < 60 * 70 && copy.lost === null; i++) {
+            // Knocked out rather than destroyed, which would be a loss of its own.
+            const { damage } = copy.ships;
+            for (const core of mine.cores) damage.absorb(own, core, damage.capacityLeft(own, core) - 0.2 * damage.capacityOf(own, core));
+            copy.world.bodies.x[copy.world.bodies.indexOf(copy.ships.body(raider))] = copy.world.bodies.x[own]! + 300;
+            copy.step();
+        }
+        expect(copy.lost).toBe("ship");
         for (const core of cores) wreck(core);
         expect(isBeaten()).toBe(true);
     });

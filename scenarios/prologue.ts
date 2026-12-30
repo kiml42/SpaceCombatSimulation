@@ -33,7 +33,7 @@ import {
     shipIn,
 } from "../campaign/scene.js";
 import { experienceOf } from "../campaign/experience.js";
-import { holdsStill, turnsBothWays, working } from "../campaign/ship.js";
+import { canFight, holdsStill, turnsBothWays, working } from "../campaign/ship.js";
 
 /**
  * The campaign's prologue (campaign/campaign.allium), playing itself: a
@@ -199,20 +199,10 @@ const has =
 
 /** A raider coming in facing the player. */
 const raider = (blueprint: Blueprint, x: number, y: number): Arrival => ({ blueprint, team: RAIDERS, x, y, angle: math.PI });
-/** A raider with no guns left this far off, and getting further, is not coming back, m. */
-const GONE_OFF = 2000;
-const hasGone = (ship: ShipView, from: ShipView): boolean => {
-    const dx = ship.x - from.x;
-    const dy = ship.y - from.y;
-    return math.distance(ship.x, ship.y, from.x, from.y) > GONE_OFF && dx * (ship.vx - from.vx) + dy * (ship.vy - from.vy) > 0;
-};
-/** The raiders not beaten yet: with its guns gone one may still ram, until it is out of control, cannot move, or has gone. The derelicts have no working core. */
+/** The raiders not beaten yet: the derelicts on their side have no working core. */
 const raiders = (seen: Snapshot): ShipView[] => {
     const player = shipIn(seen, PLAYER);
-    return seen.ships
-        .slice(0, seen.shipCount)
-        .filter((ship) => ship.team === RAIDERS && ship.hasControl && !ship.isMissionKilled)
-        .filter((ship) => ship.disarmed !== true || player === undefined || !hasGone(ship, player));
+    return seen.ships.slice(0, seen.shipCount).filter((ship) => ship.team === RAIDERS && canFight(ship, player));
 };
 const hostile = (seen: Snapshot): readonly number[] => raiders(seen).map((ship) => ship.ship!);
 const fight: Orders = (_, seen) =>
