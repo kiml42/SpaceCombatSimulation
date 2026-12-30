@@ -46,6 +46,7 @@ import { MoreMenu } from "~/ui/buttons/MoreMenu";
 import { useSmallScreen } from "~/features/layout/useSmallScreen";
 import { useHelp } from "~/features/help/Help";
 import { SIMULATOR_HELP_KEY, SIMULATOR_HELP_LABEL, SimulatorHelp } from "./SimulatorHelp";
+import { BackToLibrary, useFromLibrary } from "~/features/library/BackToLibrary";
 
 /** The old viewer's own, so a speed kept there is kept here. */
 const PAGE = "viewer";
@@ -129,6 +130,7 @@ export function BattlePage() {
     const small = useSmallScreen();
     const [recording, setRecording] = useState(false);
     const [search, setSearch] = useSearchParams();
+    const openedFromLibrary = useFromLibrary();
     // The address names the scene, so a reload comes back to it.
     const [scene, setScene] = useState(() => sceneIndex(search.get("scene")));
     const [variant, setVariant] = useState(() => variantIndex(scene, search.get("variant")));
@@ -339,6 +341,7 @@ export function BattlePage() {
                     notes={NOTES}
                     help={{ label: SIMULATOR_HELP_LABEL, show: help.show }}
                 />
+                {openedFromLibrary && <BackToLibrary />}
                 <FullScreenButton />
                 <Button id="play" onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}

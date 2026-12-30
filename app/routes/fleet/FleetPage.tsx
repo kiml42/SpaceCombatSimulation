@@ -33,6 +33,7 @@ import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
+import { BackToLibrary, useFromLibrary } from "~/features/library/BackToLibrary";
 
 const KEYS: readonly KeyRow[] = [
     { keys: "Click a ship", does: "Select it" },
@@ -243,6 +244,7 @@ export function FleetPage() {
     // Whether the next livery change continues the last: a slider dragged is one undo step.
     const gesture = useRef(false);
     const menu = useRef<PauseMenuHandle>(null);
+    const openedFromLibrary = useFromLibrary();
 
     // A design saved since, here or in another tab, is checked against the fleet's copy again.
     const [checked, setChecked] = useState(ships);
@@ -528,6 +530,7 @@ export function FleetPage() {
                         });
                     }}
                 />
+                {openedFromLibrary && skirmish === null && <BackToLibrary leave={(then) => menu.current?.leave(then)} />}
                 <Grow />
                 <Button
                     id="save"

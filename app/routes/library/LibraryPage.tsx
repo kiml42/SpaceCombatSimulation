@@ -215,7 +215,7 @@ export function LibraryPage() {
                 title="Ships"
                 filter={filter}
                 entries={shown(ships.list())}
-                edit={openShipRoute}
+                edit={(entry) => openShipRoute(entry, true)}
                 fleet={shipAsFleet(ships)}
             />
             <Entries
@@ -224,7 +224,7 @@ export function LibraryPage() {
                 title="Fleets"
                 filter={filter}
                 entries={shown(fleets.list())}
-                edit={openFleetRoute}
+                edit={(entry) => openFleetRoute(entry, true)}
                 fleet={(entry) => fromLibrary(fleets, entry)}
             />
             <LibraryHelp open={help.open} onClose={help.close} />

@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
+import { BackToLibrary, useFromLibrary } from "~/features/library/BackToLibrary";
 import { EditorDocument } from "~/editor/document";
 import { renameShip } from "~/editor/edit";
 import { replacedName } from "~/editor/fleetEdit";
@@ -211,6 +212,7 @@ export function ShipPage() {
     const edits = useShipEditing(doc, filed);
     const { engine, editing, refresh, reopen } = edits;
     const menu = useRef<PauseMenuHandle>(null);
+    const openedFromLibrary = useFromLibrary();
     // A first ship from nothing goes straight into the tutorial; anything else is offered it first.
     const [startsBlank] = useState(() => doc.view.modules.length === 0);
     const help = useHelp(SHIP_HELP_KEY, { auto: !startsBlank });
@@ -493,6 +495,7 @@ export function ShipPage() {
                     unsaved={inFleet === null && (!listed || reverts) ? { what: name, save } : null}
                     help={{ label: SHIP_HELP_LABEL, show: help.show }}
                 />
+                {openedFromLibrary && inFleet === null && <BackToLibrary leave={(then) => menu.current?.leave(then)} />}
                 <FullScreenButton />
                 {inFleet === null && (
                     <select
