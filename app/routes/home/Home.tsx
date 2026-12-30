@@ -244,7 +244,7 @@ export function MainMenu({ current, onNewSkirmish, onNewCampaign, onImportCampai
                             </Secondary>
                         )}
                         <Secondary type="button" title="Carry on with a campaign exported to a file" onClick={() => file.current?.click()}>
-                            Import
+                            Import campaign
                         </Secondary>
                         <input
                             ref={file}

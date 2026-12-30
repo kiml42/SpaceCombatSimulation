@@ -11,9 +11,10 @@ const Table = styled.table`
     }
 
     td:first-child {
+        /* Wrapped, so one long way to do something does not squeeze what every row does. */
+        width: 35%;
         padding-right: 1.2rem;
         color: var(--colour-heading);
-        white-space: nowrap;
     }
 `;
 
