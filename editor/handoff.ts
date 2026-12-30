@@ -10,9 +10,19 @@ import { parseSkirmish, serialiseSkirmish, type Skirmish } from "../scenarios/sk
 
 const param = (value: unknown): string => encodeURIComponent(JSON.stringify(value));
 
-/** The app's battle route, carrying this fleet as its first side; `tested` to set an opponent against it, when trying it out. */
-export function battleRoute(fleet: Fleet, tested = false): string {
-    return `/simulator?fleet=${param(serialiseFleet(fleet))}${tested ? "&tested" : ""}`;
+/** Which library entry a fleet handed to the battle route is: a ship or a fleet, by its key. */
+export interface LibrarySource {
+    readonly kind: "ship" | "fleet";
+    readonly key: string;
+}
+
+/**
+ * The app's battle route, carrying this fleet as its first side; `tested` to set an opponent against it, when
+ * trying it out; `from` the library entry it is, to name its side by.
+ */
+export function battleRoute(fleet: Fleet, tested = false, from?: LibrarySource): string {
+    const source = from === undefined ? "" : `&${from.kind === "ship" ? "libraryShip" : "libraryFleet"}=${encodeURIComponent(from.key)}`;
+    return `/simulator?fleet=${param(serialiseFleet(fleet))}${tested ? "&tested" : ""}${source}`;
 }
 
 export { shipFleet };
