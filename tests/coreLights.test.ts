@@ -84,8 +84,8 @@ it("has the player see the battery start to fill from nothing", () => {
     const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
     const at = (name: string): number => PROLOGUE_STEPS.findIndex((step) => step.name === name);
     const held = (): number => run.ships.power.pieceHeld(run.world.bodies.indexOf(run.ships.body(PLAYER)), 0);
-    while (run.playing < at("generator")) run.step();
-    expect(held()).toBe(0);
     while (run.playing < at("battery")) run.step();
+    expect(held()).toBe(0);
+    while (run.playing < at("fuel")) run.step();
     expect(held()).toBeGreaterThan(0);
 });

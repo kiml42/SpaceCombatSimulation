@@ -360,17 +360,18 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "generator",
         sight: 0,
-        lights: ["generator", "battery"],
-        begins: () => [{ kind: "flatten", ships: [PLAYER] }],
-        goal: (_player, _seen, spent) => spent > 4,
+        lights: ["generator"],
+        // As long as it takes to come up (`host/coreLights.ts`), and a moment more.
+        goal: (_player, _seen, spent) => spent > 2.7,
     },
     {
         name: "battery",
         sight: 0,
         lights: ["generator", "battery"],
+        begins: () => [{ kind: "flatten", ships: [PLAYER] }],
         // Nothing waits for it to be read, so that the battery is filling as it is pointed out.
-        remarks: () => "See that? Your battery's charging.",
-        goal: (_player, _seen, spent) => spent > 5,
+        remarks: (_player, _seen, spent) => (spent > 2 ? "See that? Your battery's charging." : undefined),
+        goal: (_player, _seen, spent) => spent > 7,
     },
     {
         name: "fuel",

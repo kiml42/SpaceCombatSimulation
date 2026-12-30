@@ -238,8 +238,8 @@ entity FtlProbe {
 
 config {
     save_every: Duration = 10.seconds
-    generator_comes_up: Duration = 4.seconds
-    battery_seen: Duration = 5.seconds
+    generator_comes_up: Duration = 2.7.seconds
+    battery_seen: Duration = 7.seconds
     look_round: Duration = 1.second
     control_seen: Duration = 2.seconds
 
@@ -320,14 +320,14 @@ rule GeneratorStarts {
     when: CompanionHeardOut(prologue)
     requires: prologue.step = greeting
     ensures: StepReached(prologue: prologue, next: generator)
-
-    @guidance
-        -- The battery is emptied as this begins, so that it is seen to fill.
 }
 
 rule BatteryPointedOut {
     when: prologue: Prologue.generator_is_up
     ensures: StepReached(prologue: prologue, next: battery)
+
+    @guidance
+        -- The battery is emptied as this begins, so that it is seen to fill.
 }
 
 rule FuelFound {

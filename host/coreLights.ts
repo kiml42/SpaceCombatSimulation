@@ -3,7 +3,7 @@ import { drawCoreLights } from "../render/canvas2d.js";
 import { isCompanionCore, type ShipView } from "../sim/index.js";
 
 /** How long each light takes to come up, ms: the generator as though powering up. */
-const COMES_UP: Readonly<Record<CoreLight, number>> = { generator: 2500, battery: 600, fuel: 600, metal: 600, control: 900 };
+const COMES_UP: Readonly<Record<CoreLight, number>> = { generator: 2500, battery: 400, fuel: 600, metal: 600, control: 900 };
 /** The status light catching as it comes on, lit or not. */
 const CATCHES = [true, false, false, true, false, true, true, false, true];
 
