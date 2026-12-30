@@ -1712,7 +1712,8 @@ export function SkirmishPage() {
                                     )}
                                 </div>
                             )}
-                            {parsedSides.length > 0 && <h2>Sides</h2>}
+                            {/* Played on past the result, the figures move but do not change it. */}
+                            {parsedSides.length > 0 && <h2 id="sidesHeading">{decided === null ? "Sides" : "Sides, since the result"}</h2>}
                             <div id="sides">
                                 {parsedSides.map((side, i) => (
                                     <div key={i}>
