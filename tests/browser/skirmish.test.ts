@@ -672,6 +672,9 @@ describe("the skirmish in a browser", () => {
         // Only the player's side is stamped.
         expect(await first.locator(".stamp").allTextContents()).toEqual(["DEFEAT"]);
         expect(await page.locator("#timeline canvas").count()).toBeGreaterThan(0);
+        // Saving a fleet from it says, beside the button, the name it was saved under.
+        await first.locator(".row-buttons button", { hasText: "Save" }).first().click();
+        expect(await first.locator(".row-buttons .saved").first().textContent()).toMatch(/^Saved to your fleets as \S/);
         await first.locator(".match-head button").click();
         expect(await page.isVisible("#replaying")).toBe(true);
         // A match played again winds back, though no orders were given in it.
