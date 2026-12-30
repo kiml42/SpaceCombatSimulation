@@ -17,7 +17,28 @@ export { Metal } from "./metal.js";
 export { Charge } from "./charge.js";
 export { Claim, Resource, Supply } from "./supply.js";
 export { doorBetween, ROBOT_VIEW_STRIDE } from "./robots.js";
-export { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_VIEW_STRIDE } from "./scars.js";
+export {
+    COMPANION_LEGS,
+    COMPANION_VIEW_STRIDE,
+    MARK_VIEW_STRIDE,
+    companionHeight,
+    CompanionTask,
+    footRest,
+    HAND,
+    HIP_AHEAD,
+    HIP_APART,
+    HIP_ASIDE,
+    HIP_BELOW,
+    LEG_LOWER,
+    LEG_UPPER,
+    legPlace,
+    legSide,
+    NESTLED_HEIGHT,
+    REST,
+    STANDING_HEIGHT,
+    WORKS_AHEAD,
+} from "./companionBody.js";
+export { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_SCRATCH, SCAR_VIEW_STRIDE } from "./scars.js";
 export { Store } from "./store.js";
 export { Rng, type RngState } from "./rng.js";
 export { Bodies, NO_BODY, bodyIndex, bodyGeneration, type BodyId, type BodySpec } from "./bodies.js";
@@ -72,6 +93,7 @@ export {
     type ProjectileSpec,
 } from "./projectiles.js";
 export { detonateWarheads } from "./warheads.js";
+export { FtlProbe, PROBE_RADIUS, ProbeState, STEADY_REACH, steadyHeight, takeAway, type ProbeVisit } from "./probe.js";
 export { spendHulls, throwShrapnel, throwWreckage, WRECKAGE_LIFE, WRECKAGE_SHARE } from "./wreckage.js";
 export {
     Beams,
@@ -290,6 +312,11 @@ export {
     TRAVERSE_POWER_PER_KG,
     TRAVERSE_TOP_RATE,
     CLAW_MASS_PER_AREA,
+    CLAW_REACH_SHARE,
+    clawReach,
+    LEAST_CLAW_REACH,
+    MAX_CLAW_REACH,
+    readsReach,
     CLAW_PUMP_PER_METRE,
     PAD_MASS_PER_AREA,
     PAD_PUMP_PER_METRE,
@@ -445,7 +472,7 @@ export {
 } from "./doctrine.js";
 export { Choice, cohesionUrge, look, score, visibility, type Candidate } from "./targeting.js";
 export { JOINT_IMPULSE_PER_AREA, DOCK_HOLD, cuts, components, joints, weldFactor, type Cut, type Joint } from "./connectivity.js";
-export { Collisions, Contacts, RESTITUTION, findContacts, resolveContacts } from "./collision.js";
+export { CLAW_GRIP_DEPTH, Collisions, Contacts, RESTITUTION, findContacts, resolveContacts } from "./collision.js";
 export { BUMP_SHARE, CRASH_SHARE, ContactGrades, ENCOUNTER_GAP } from "./contactGrades.js";
 export {
     ATTACHMENT_TOLERANCE,
@@ -458,6 +485,7 @@ export {
     blueprintProblems,
     compileBlueprint,
     blueprintOf,
+    compiledFrom,
     nominalReach,
     reachAgainst,
     lethalRadius,
@@ -482,6 +510,7 @@ export {
     COMPANION_CORE_STAYS,
     refitShare,
     type RefitPlan,
+    type Unbuilt,
     modulesOverlap,
     placementAt,
     samePlacement,
@@ -548,6 +577,7 @@ export { padApproaches, type PadApproach } from "./padApproach.js";
 export { pushNeighbours, sharedFace, shiftSeam, withFaceMoved, type FaceOf, type SharedFace } from "./push.js";
 export {
     BLUEPRINT_FORMAT_VERSION,
+    upgradeHeld,
     blueprintFileProblem,
     blueprintWarnings,
     degreesToRadians,
@@ -608,7 +638,7 @@ export { CLAW_BITE, CLAW_GRIP_CHANCE, clawChance } from "./shipWeld.js";
 export { PAD_SPEED } from "./shipDocking.js";
 export { shellOf } from "./rebuild.js";
 export { CLAW_SPEED_HIGH, CLAW_SPEED_LOW, CLAW_SPEED_MAX } from "./shipClaw.js";
-export { capture, copyDebris, Snapshot, type OrderView, type ShipView } from "./snapshot.js";
+export { type JumpView, type ProbeView, capture, copyDebris, Snapshot, type OrderView, type ShipView } from "./snapshot.js";
 export { UNPAINTED } from "./debris.js";
 export { DE_MARRE_K, RICOCHET_ANGLE, Terminal, deflected, incidenceAngle, strike, type Strike } from "./ballistics.js";
 export {

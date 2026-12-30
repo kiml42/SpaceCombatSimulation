@@ -34,6 +34,13 @@ export interface WellSpec {
     exempt?: BodyId;
 }
 
+/** Something that accelerates everything at a place alike, as gravity does: `pushAt` puts how hard, m/s², into `pushX` and `pushY`. */
+export interface PushField {
+    pushX: number;
+    pushY: number;
+    pushAt(x: number, y: number): void;
+}
+
 /**
  * The acceleration a well imposes, as a scale factor: multiply the offset
  * *towards* the well by this to get the acceleration vector.
@@ -66,7 +73,7 @@ export function gravityWell(spec: WellSpec): ForceProvider {
     return new GravityWell(spec);
 }
 
-class GravityWell {
+export class GravityWell {
     constructor(readonly spec: WellSpec) {}
 
     applyForces(world: World): void {

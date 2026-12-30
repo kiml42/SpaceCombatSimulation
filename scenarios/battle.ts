@@ -8,6 +8,7 @@ import {
     Collisions,
     ContactGrades,
     Credit,
+    FtlProbe,
     gravityWell,
     Impacts,
     math,
@@ -17,6 +18,7 @@ import {
     SpatialGrid,
     shoot,
     spendHulls,
+    takeAway,
     throwShrapnel,
     throwWreckage,
     World,
@@ -29,6 +31,7 @@ import {
     type Rails,
     type WellSpec,
 } from "../sim/index.js";
+import { cloneBattle } from "./clone.js";
 import type { Battle } from "./types.js";
 
 /**
@@ -108,13 +111,15 @@ export interface BattleOptions {
      * it into something.
      */
     readonly pilots?: boolean;
+    /** Whether the battle goes with an FTL probe as it leaves, rather than staying with what it left behind; or a ship, by index, that it goes with the probe only if it has aboard. */
+    readonly ridesProbe?: boolean | number;
 }
 
 /** Seconds of a ship's starting speed the map keeps clear for. */
 const MAP_LOOK_AHEAD = 10;
 
 /** A force provider put in its place before it is known: the map's rails, drawn after the ships. */
-class Later {
+export class Later {
     provider: ForceProvider | null = null;
 
     applyForces(world: World): void {
@@ -146,8 +151,12 @@ export function makeBattle<Extra extends object = Record<never, never>>(
     if (mapRails !== null) world.addForceProvider(mapRails);
     for (const well of wells) world.addForceProvider(gravityWell(well));
 
+    // Before the ships, which ride it.
+    const probe = new FtlProbe();
+    world.addForceProvider(probe);
     const ships = new Ships();
     ships.wells = wells;
+    ships.probe = probe;
     world.addForceProvider(ships.forceProvider());
 
     const extra = setup(ships, world, wells) ?? ({} as Extra);
@@ -185,6 +194,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
     }
 
     const pilots = options.pilots ?? true;
+    const ridesProbe = options.ridesProbe ?? false;
     const grid = new SpatialGrid(CELL_SIZE);
     const projectiles = new Projectiles(options.projectiles ?? 512);
     const beams = new Beams(options.beams ?? 512);
@@ -220,6 +230,9 @@ export function makeBattle<Extra extends object = Record<never, never>>(
         totalCookOffs: 0,
         totalWelded: 0,
         totalCulled: 0,
+        probe,
+        carried: null,
+        plainStep: () => undefined,
 
         step(): void {
             // What changes is read through `this`, so a copy of the battle steps its own (`clone.ts`).
@@ -234,6 +247,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
                 this.ramming = new Int32Array(world.bodies.capacity);
             }
             ships.markSteering(world.bodies, this.steering, this.ramming);
+            this.probe.reachOut(ships, world);
             world.step();
             // Hulls are solid: what the world's step drove into each other is pushed
             // back apart before anything asks where anything is.
@@ -263,6 +277,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // Exhaust burns whatever it is playing on, which is as much a weapon as
             // a gun and answers to the same rebuilt index.
             ships.scorch(world, grid, dt, credit, impacts.log);
+            this.probe.sweep(ships, projectiles, dt);
             projectiles.tracing = ships.leapers.length > 0;
             projectiles.step(dt, world.bodies, grid, hits, wells, ships.hulls, world.rng);
             // Debris flies on, made only while a viewer is watching and changing nothing.
@@ -287,8 +302,42 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // A hull a collision destroyed outright goes on into what it met, as rounds: last, so
             // nothing made later in the step takes its body's place while its contact is still read.
             spendHulls(ships, world, projectiles, collisions.contacts);
+            this.probe.confine(ships, world, projectiles);
+            this.probe.arrive(ships, world, projectiles);
+            if (!this.probe.leaves(ships, world)) return;
+            if (typeof ridesProbe === "number" ? isAboard(this, ridesProbe) : ridesProbe) goWith(this);
+            else this.carried = carryOff(this);
         },
     };
+    run.plainStep = run.step;
 
     return run;
+}
+
+/** Take what is in the probe's circle out of `battle`, and return it as a battle of its own, with no wells and nothing of a scene's. */
+function carryOff(battle: Battle): Battle {
+    const carried = cloneBattle(battle);
+    carried.step = battle.plainStep;
+    goWith(carried);
+    keepSide(battle, false);
+    return carried;
+}
+
+/** Whether ship `i` is in the probe's circle, once what was across its edge has been cut. */
+function isAboard({ probe, ships, world }: Battle, i: number): boolean {
+    const b = world.bodies.indexOf(ships.body(i));
+    return b >= 0 && probe.holds(world.bodies.x[b]!, world.bodies.y[b]!);
+}
+
+/** Leave `battle` with only what is in the probe's circle, and no wells. */
+function goWith(battle: Battle): void {
+    (battle.wells as WellSpec[]).length = 0;
+    battle.world.keepForceProviders([battle.probe, battle.ships.forceProvider()]);
+    keepSide(battle, true);
+}
+
+/** Leave `battle` with only what is in the probe's circle, if `inside`, or only what is not. */
+function keepSide(battle: Battle, inside: boolean): void {
+    takeAway(battle.ships, battle.world, battle.projectiles, battle.ships.debris, battle.probe, !inside);
+    battle.beams.clear();
 }

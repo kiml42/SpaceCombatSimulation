@@ -23,7 +23,7 @@ import { draftOf, keepDraft, sameShip } from "~/editor/draft";
 import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/editor/library";
 import { ANGLE_SNAP_DEGREES } from "~/editor/shipCanvas";
 import type { KeyRow } from "~/host/keyHelp";
-import { inSkirmish, isBlind, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
+import { fleetFault, inSkirmish, isBlind, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
     fighterProblem,
@@ -56,7 +56,7 @@ import {
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
-import { backBlock, SidebarTitle, SkirmishBudget } from "../fleet/SkirmishCard";
+import { backBlock, SidebarTitle, SkirmishBudget, skirmishLimit } from "../fleet/SkirmishCard";
 import { budgetUsed } from "~/features/skirmish/BudgetTable";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
 import { useShipEditing } from "./useShipEditing";
@@ -394,6 +394,11 @@ export function ShipPage() {
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
+    // A ship that flies may still break the skirmish's rules: listed with its problems, as they block the fight too.
+    // Only once the whole fleet flies, which the limits are reckoned on.
+    const skirmishLimitNow =
+        skirmishNow !== null && broken === undefined && fleetFault(skirmishNow.player) === null ? skirmishLimit(skirmishNow) : null;
+    const skirmishBlocks = skirmishLimitNow === null ? [] : [skirmishLimitNow];
     const tourSteps =
         tour === null
             ? null
@@ -718,6 +723,7 @@ export function ShipPage() {
                     <ShipProblems
                         doc={doc}
                         envelope={engine?.envelope() ?? null}
+                        blocks={skirmishBlocks}
                         onIgnore={ignoreWarnings}
                         onShow={(modules) => engine?.show(modules)}
                     />

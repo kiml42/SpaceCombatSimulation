@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { bayWall, compileBlueprint } from "../sim/index.js";
+import { bayWall, compileBlueprint, type Snapshot } from "../sim/index.js";
 import { TORPEDO_BOAT } from "../scenarios/blueprints.js";
 import { previewSnapshot } from "../editor/preview.js";
-import { build, moduleDepth } from "../render/three/ships3d.js";
+import { build, moduleDepth, Ships3D } from "../render/three/ships3d.js";
 
 /** A hangar in 3D: a hollow with a floor and a roof, open at its front for its door (SCS-381). */
 
@@ -50,5 +50,24 @@ describe("a hangar's 3D model", () => {
             expect(Math.abs(across)).toBeLessThanOrEqual(spec.width / 2 - wall + 1e-6);
             expect(along).toBeGreaterThanOrEqual(-spec.length / 2 + wall - 1e-6);
         }
+    });
+});
+
+describe("ships in 3D", () => {
+    it("are each drawn when one has hold of another, though they share a body", () => {
+        const one = previewSnapshot(compileBlueprint(TORPEDO_BOAT));
+        const ship = one.ships[0]!;
+        const pair = { ...one, shipCount: 2, ships: [ship, { ...ship, team: 1 }] } as unknown as Snapshot;
+        // Nothing is rendered, so its renderer need only take the shadows' settings.
+        const view = new Ships3D({ shadowMap: {} } as ConstructorParameters<typeof Ships3D>[0]);
+        view.update(pair, { x: ship.x, y: ship.y, scale: 10 } as Parameters<Ships3D["update"]>[1], {
+            minX: -100,
+            maxX: 100,
+            minY: -100,
+            maxY: 100,
+        });
+        const shown = view.scene.children.filter((child) => child.visible);
+        const models = shown.flatMap((child) => child.children).filter((child) => child.type === "Group");
+        expect(models.filter((group) => group.visible)).toHaveLength(2);
     });
 });

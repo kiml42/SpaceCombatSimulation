@@ -5,10 +5,11 @@ import { faceToward, fittingOf, inFrame, SHELL_STEPS, shellOf } from "./rebuild.
 import { Claim, Resource } from "./supply.js";
 import { berthsRobots, type ModuleSpec, type ModuleStats, ROBOT_REPAIR_RATE, partPriority } from "./modules.js";
 import { abs, angleDelta, min } from "./math.js";
-import { neighbourOf, RobotMode, staysWhole } from "./robots.js";
+import { meeting, neighbourOf, RobotMode, shareOut, staysWhole, type Door } from "./robots.js";
 import type { World } from "./world.js";
 import { moduleOverlapsHull } from "./collision.js";
 import { type Ships, movable, NO_TARGET } from "./ships.js";
+import * as shipRobotViews from "./shipRobotViews.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipDocking from "./shipDocking.js";
@@ -31,7 +32,20 @@ export interface StripShape {
     readonly face: number;
     /** How much of its walls still stand. */
     readonly share: number;
+    /** How much of it was left, 1 untouched, when it was started on. */
+    readonly sound?: number;
 }
+
+/** What of one kind of module a ship's robots have taken apart. */
+export interface TakenApart {
+    /** How many, one part done counting as the share of it that is. */
+    parts: number;
+    /** The same, each counted by how sound it was when it was started on. */
+    sound: number;
+}
+
+/** With this much of it left a module counts as untouched: a robot's own feet scratch what it takes apart, and a grab knocks it. */
+const SOUND_ENOUGH = 0.75;
 
 /** A ship's hull matched to the design it set out as, for rebuilding what it has lost. */
 export interface Rebuild {
@@ -45,6 +59,17 @@ export interface Rebuild {
     readonly work: Float64Array;
     /** Each hull module's launch module a refit fits out in its walls (`swapFor`), or -1; worked out when first asked. */
     swaps: Int32Array | null;
+    /** What `startOf` has worked out, by launch module and hull module: null where there is nothing to lay it out by. */
+    readonly starts: Map<number, Start | null>;
+}
+
+/** The first step of the walls of a module to go up, as a module of the hull it is to be, and where it will meet what it is built from: all in the hull's frame. */
+export interface Start {
+    readonly x: number;
+    readonly y: number;
+    readonly angle: number;
+    readonly spec: ModuleSpec;
+    readonly door: Door | null;
 }
 
 /** Whether two modules stand in the same place with walls of the same shape, whatever they are. */
@@ -84,9 +109,43 @@ export function rebuildFor(ships: Ships, i: number, design: ShipDesign): Rebuild
     for (let m = 0; m < design.modules.length && frame < 0; m++) {
         if (design.modules[m]!.shell === undefined && originOf(design, m).design === compiled) frame = m;
     }
-    const rebuild = { design, at, frame, work: known?.work ?? new Float64Array(launch.modules.length), swaps: null };
+    const rebuild = {
+        design,
+        at,
+        frame,
+        work: known?.work ?? new Float64Array(launch.modules.length),
+        swaps: null,
+        starts: new Map<number, Start | null>(),
+    };
     ships.rebuilds[i] = rebuild;
     return rebuild;
+}
+
+/** The first step of the walls of launch module `l` of ship `i`, begun against module `from` of its hull `design` (`grow`), or null with nothing to lay it out by. */
+export function startOf(ships: Ships, i: number, design: ShipDesign, l: number, from: number): Start | null {
+    const { frame, starts } = rebuildFor(ships, i, design);
+    const key = l * design.modules.length + from;
+    const known = starts.get(key);
+    if (known !== undefined) return known;
+    let start: Start | null = null;
+    if (frame >= 0) {
+        const origin = originOf(ships.launched[i]!, l);
+        const whole = origin.design.modules[origin.module]!;
+        const reference = originOf(design, frame);
+        const against = design.modules[from]!.spec;
+        const placed = inFrame(whole.spec, reference.design.modules[reference.module]!.spec, design.modules[frame]!.spec);
+        const { spec } = shellOf(placed, whole.stats, faceToward(placed, against), 1 / SHELL_STEPS);
+        const met = meeting(against, spec);
+        start = {
+            x: spec.x - design.centreOfMassX,
+            y: spec.y - design.centreOfMassY,
+            angle: spec.angle ?? 0,
+            spec,
+            door: met === null ? null : [met[0] - design.centreOfMassX, met[1] - design.centreOfMassY, met[2]],
+        };
+    }
+    starts.set(key, start);
+    return start;
 }
 
 /** Whether anything of hull `design` stands where launch module `l` of `launch` would be built. */
@@ -178,6 +237,7 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
     const claim = Claim.Mend;
     const priority = partPriority(origin.design.modules[origin.module]!.spec);
     if (shipSupply.allowed(ships, Resource.Metal, b, payer, claim, cost, priority) < cost) return;
+    const stood = shipRobotViews.whereStood(ships, b, design);
 
     shipBreakup.momentum(ships, bodies);
     const beforeX = ships.momentumX;
@@ -201,8 +261,11 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
             robot.build = -1;
             robot.target = at;
             if (robot.mode === RobotMode.Working) robot.at = at;
+            robot.beside = true;
         }
     }
+    shareOut(next, ships.robots.on(b) ?? NONE, at);
+    shipRobotViews.keepStanding(ships, b, next, stood);
 }
 
 /**
@@ -495,13 +558,31 @@ export function stripStep(ships: Ships, b: number, design: ShipDesign, m: number
         step.stats = shape.stats;
         step.face = shape.face;
         step.share = shape.share;
+        step.sound = shape.sound ?? 1;
     } else {
         step.spec = module.spec;
         step.stats = stats;
         step.face = faceOf(design, m);
         step.share = 1;
+        step.sound = ships.damage.integrity(b, m);
     }
     return step;
+}
+
+/**
+ * Count `kg` of `at`, a step down of a module that is not its own, among what
+ * ship `owner` has taken apart: a whole part only once the last of its walls is down.
+ */
+export function countTaken(ships: Ships, owner: number, at: StripStep, kg: number): void {
+    const { kind } = at.spec;
+    if (kind === "rock" || kind === "kernel" || !(kg > 0) || !(at.kg > 0)) return;
+    const { structureMass } = at.stats;
+    const fittings = fittingOf(at.stats);
+    const ofPart = ((at.share < 1 ? 0 : fittings) + structureMass / SHELL_STEPS) / (fittings + structureMass);
+    const done = (kg / at.kg) * ofPart;
+    const taken = (ships.takenApart[owner]![kind] ??= { parts: 0, sound: 0 });
+    taken.parts += done;
+    taken.sound += done * min(1, at.sound / SOUND_ENOUGH);
 }
 
 /** `stripStep`'s answer. */
@@ -510,10 +591,12 @@ export interface StripStep {
     stats: ModuleStats;
     face: number;
     share: number;
+    /** How much of it was left when it was started on. */
+    sound: number;
     kg: number;
 }
 
-const step: StripStep = { spec: undefined!, stats: undefined!, face: 0, share: 1, kg: 0 };
+const step: StripStep = { spec: undefined!, stats: undefined!, face: 0, share: 1, sound: 1, kg: 0 };
 
 /** Each design's whole modules' faces towards their first neighbour, by module; -1 not yet worked out. */
 const faces = new WeakMap<ShipDesign, Int32Array>();
@@ -547,7 +630,7 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
         return;
     }
     if (!staysWhole(design, m)) return;
-    const { spec, stats, face, share: was, kg } = stripStep(ships, b, design, m);
+    const { spec, stats, face, share: was, sound, kg } = stripStep(ships, b, design, m);
     const share = was - 1 / SHELL_STEPS;
     if (!(share > 1e-9)) {
         takeApart(ships, world, b, m);
@@ -556,14 +639,17 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
     shipBreakup.settleShed(ships, bodies);
     const part = shellOf(spec, stats, face, share);
     const next = rebuiltDesign(design, m, part.spec, part.stats, originOf(design, m), { share, face }, design.pieces?.[m] ?? 0);
-    ships.stripShapes.set(part.spec, { spec, stats, face, share });
+    ships.stripShapes.set(part.spec, { spec, stats, face, share, sound });
 
     shipBreakup.momentum(ships, bodies);
     const beforeX = ships.momentumX;
     const beforeY = ships.momentumY;
     const mass = bodies.mass[b]!;
     const inertia = bodies.inertia[b]!;
+    const stood = shipRobotViews.whereStood(ships, b, design);
     regrow(ships, world, p, b, design, next, m, p);
+    shareOut(next, ships.robots.on(b) ?? NONE, m);
+    shipRobotViews.keepStanding(ships, b, next, stood);
     // A smaller shell takes what damage it had as harder hit, but nothing was
     // destroyed under a robot working it: it takes its footing again.
     for (const robot of ships.robots.on(b) ?? NONE) if (robot.stoodOn === m) robot.stoodOn = -1;
@@ -598,6 +684,7 @@ export function takeApart(ships: Ships, world: World, b: number, m: number): voi
     for (let k = 0; k < design.modules.length; k++) if (k !== m) keep.push(k);
     const next = subDesign(design, keep);
     const after = (k: number): number => (k > m ? k - 1 : k);
+    const stood = shipRobotViews.whereStood(ships, b, design);
     // Every robot where it was and about what it was about, renumbered; one on
     // what is coming away steps onto what it was reached across.
     const step = neighbourOf(design, m);
@@ -657,6 +744,7 @@ export function takeApart(ships: Ships, world: World, b: number, m: number): voi
     );
     for (const r of riders) if (r !== p) ships.board(r, p);
     renumber(ships, bodies, b, riders, m, p);
+    shipRobotViews.keepStanding(ships, b, next, stood);
     // A ship riding here with none of its hull left is gone, and the body
     // passes to one that has some, if it was this one's.
     const left = ships.pilots[b];

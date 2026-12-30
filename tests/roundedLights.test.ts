@@ -30,6 +30,14 @@ describe("rounded parts for the dynamic lights", () => {
         expect(at(parts.thick, 1, 2)).toBeCloseTo(0.5, 12);
     });
 
+    it("lights less of what something is laid over", () => {
+        const parts = new RoundedParts();
+        parts.dome(FRAME, 0, 0, 1, [255, 255, 255], 0, "middle");
+        parts.dome(FRAME, 50, 0, 1, [255, 255, 255], 0, "middle");
+        parts.cover(FRAME.e, FRAME.f, 20, 0.75);
+        expect([at(parts.middle, 0, 10), at(parts.middle, 0, 12), at(parts.middle, 4, 10)]).toEqual([0.25, 0.25, 1]);
+    });
+
     it("keeps a dome where a turret stands, and nothing of no size", () => {
         const parts = new RoundedParts();
         parts.dome(FRAME, 0, 0, 1, [0, 0, 0], 0, "thick");

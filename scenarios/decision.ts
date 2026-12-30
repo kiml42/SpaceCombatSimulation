@@ -1,4 +1,4 @@
-import { NEUTRAL_TEAM, Unarmed, type Credit, type Ships } from "../sim/index.js";
+import { NEUTRAL_TEAM, Unarmed, type Credit, type ShipDesign, type Ships } from "../sim/index.js";
 import * as math from "../sim/math.js";
 
 /**
@@ -311,6 +311,8 @@ export interface ShipStanding {
     readonly design: string;
     /** Why it could not shoot, or `Unarmed.None` if it could. */
     readonly unarmed: Unarmed;
+    /** Whether it set out with something to shoot, so having none now means it lost them rather than was built without; true unless `Unfitted`. */
+    readonly armedAtLaunch: boolean;
     /** Why it could not push, or `Unarmed.None` if it could. */
     readonly immobile: Unarmed;
     /** Rounds it has the casings for, for the mount with most. */
@@ -319,6 +321,11 @@ export interface ShipStanding {
     readonly quietFor: number | null;
     /** Metres to the nearest enemy under control; Infinity if none. */
     readonly nearest: number;
+}
+
+/** Whether a design has a mount or weapon engine to shoot with. */
+function armedAtLaunch(design: ShipDesign): boolean {
+    return design.turrets.length > 0 || design.weaponEngines.length > 0;
 }
 
 /** Every ship of the first `sides` sides still in the battle, as it stands now: broken-off pieces and ships gone left out. */
@@ -334,11 +341,13 @@ export function standings(
         // A ship gone has nothing left to say of it, nor any design to name.
         if (team === NEUTRAL_TEAM || team >= sides || ships.isDerelict(i) || !ships.isAlive(i)) continue;
         const fired = ships.lastFired(i);
+        const unarmed = ships.whyUnarmed(i);
         out.push({
             team,
             name: labelOf(ships, i, painted),
             design: ships.designs[i]!.name,
-            unarmed: ships.whyUnarmed(i),
+            unarmed,
+            armedAtLaunch: unarmed === Unarmed.Unfitted ? armedAtLaunch(ships.blueprint(i)) : true,
             immobile: ships.whyImmobile(i),
             rounds: ships.roundsAboard(i),
             quietFor: fired < 0 ? null : (world.tick - fired) * world.dt,

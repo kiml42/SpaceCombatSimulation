@@ -31,7 +31,7 @@ Press **Start a skirmish** on the main menu. The setup screen has these:
   your budget.
 
 **Customise** picks any fleet or ship from your library as the enemy, and sets your budget: **metal**
-(tonnes of hull and fittings), **fuel** (tonnes in the tanks) and **build** (hours to build). **Match the
+(tonnes of hull and fittings), **fuel** (tonnes in the tanks) and **build time** (minutes to build). **Match the
 enemy** sets it to what the enemy costs. **Advanced settings** holds the rest, such as the time cap and the
 mutation odds. Hover over a field to see what it does. To begin with, the presets are fine.
 

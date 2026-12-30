@@ -1,11 +1,22 @@
 import { ColorMatrixFilter, Container, type Filter, Graphics, GraphicsContext, Matrix, Texture } from "pixi.js";
-import { bayDoor, bayDoorLeaves, isDomed, originOf, type Livery, type ModuleSpec, type ShipDesign, type Snapshot } from "../sim/index.js";
+import {
+    bayDoor,
+    bayDoorLeaves,
+    isDomed,
+    originOf,
+    type Livery,
+    type ModuleSpec,
+    type ShipDesign,
+    type ShipView,
+    type Snapshot,
+} from "../sim/index.js";
 import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
 import {
     BEVEL_DARK,
     BEVEL_LIGHT,
     BEVEL_OF_RADIUS,
     BEVEL_STRIDE,
+    bevelOutline,
     bevelQuad,
     drawnBevels,
     drawnMounts,
@@ -32,10 +43,11 @@ import {
     type Light,
 } from "./light.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
+import { armLines, hasArms, poseClawsIn } from "./clawPose.js";
 import { fillAlpha, fillColour, isFighterModule, moduleFills, padMark, paintedSide, type Fill } from "./moduleFills.js";
 import { legibleWidth } from "./strokes.js";
 import { pushLitBevel } from "./bevelLighting.js";
-import { MIN_SCAR_PX, scarShapes, scarWidth, type Bounds, type ScarShape } from "./scars.js";
+import { MIN_SCAR_PX, scarSeen, scarShapes, type Bounds, type ScarShape } from "./scars.js";
 import { SCAR_VIEW_STRIDE } from "../sim/index.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "./leakHoles.js";
 import { SOOT, SOOT_ALPHA, wearLevel, wearSeed, wearShows, wearTile, wearTransform } from "./wear.js";
@@ -196,6 +208,7 @@ export class HullLayer {
 
     update(snapshot: Snapshot, camera: Camera, widthPx: number, heightPx: number, light: Light = DEFAULT_LIGHT): void {
         this.see(light);
+        poseClawsIn(snapshot);
         // The inverse of the world's own placing, metres up from the middle of the canvas.
         this.deck.position.set(-widthPx / 2 / camera.scale, heightPx / 2 / camera.scale);
         this.deck.scale.set(1 / camera.scale, -1 / camera.scale);
@@ -220,7 +233,7 @@ export class HullLayer {
         for (let s = 0; s < snapshot.shipCount; s++) {
             const ship = snapshot.ships[s]!;
             const design = ship.currentStructure;
-            if (tooSmall(design.radius, camera.scale)) continue;
+            if (ship.probe === true || tooSmall(design.radius, camera.scale)) continue;
             const dx = ship.x - camera.x;
             const dy = ship.y - camera.y;
             const rock = rockHeight(design.radius);
@@ -336,6 +349,7 @@ export class HullLayer {
                 else if (depth === this.kernel) cast(this.kernelShadows, rock * (KERNEL_RISE - THICK_ROCK_RISE));
             }
             if (!there) continue;
+            this.armShadows(ship, awayX, awayY, camera);
             if ((ship.scars?.length ?? 0) > 0) {
                 const scars = scarsOf(ship, camera.scale);
                 if (scars.thin !== null) place(this.thinScars.next(scars.thin), dx, dy, ship.angle);
@@ -379,6 +393,32 @@ export class HullLayer {
             }
         }
         for (const pool of this.pools()) pool.end();
+    }
+
+    /** The shadows of `ship`'s claws' arms: a fighter's, and those as high as a thick module, as nothing is lower than the rest. */
+    private armShadows(ship: ShipView, awayX: number, awayY: number, camera: Camera): void {
+        const design = ship.currentStructure;
+        for (let i = 0; i < design.modules.length; i++) {
+            const m = design.modules[i]!;
+            if (m.spec.kind !== "claw" || ship.drawn?.[i] === false || !hasArms(ship, i, camera.scale)) continue;
+            const fighter = isFighterModule(design, i);
+            if (!fighter && !m.weaponsLayer) continue;
+            const height = !fighter ? THICK_SHADOW_M : design.fighter ? fighterHeight(ship.riding, ship.lowered) : LANDED_SHADOW_M;
+            const ox = awayX * height - camera.x;
+            const oy = awayY * height - camera.y;
+            const ends = this.barrelEnds;
+            ends.length = 0;
+            const width = armLines(ship, i, (x0, y0, x1, y1) => ends.push(x0 + ox, y0 + oy, x1 + ox, y1 + oy));
+            if (!fighter) {
+                this.thickShadows.lines(ends, width);
+                continue;
+            }
+            for (let k = 0; k < ends.length; k += 4) {
+                this.fighterBarrels.moveTo(ends[k]!, ends[k + 1]!).lineTo(ends[k + 2]!, ends[k + 3]!);
+                this.fighterBarrelCount++;
+            }
+            if (ends.length > 0) this.fighterBarrels.stroke({ width, color: 0x000000 });
+        }
     }
 
     private lighting = false;
@@ -775,7 +815,7 @@ function scarsOf(ship: Snapshot["ships"][number], scale: number): ShipScars {
         const i = scars[k]!;
         const m = design.modules[i];
         if (m === undefined || m.spec.kind === "rock" || m.spec.kind === "kernel" || isFighterModule(design, i)) continue;
-        if (scarWidth(scars, k, m.spec) < least) continue;
+        if (scarSeen(scars, k, m.spec) < least) continue;
         const into = m.weaponsLayer && !isDomed(m.spec.kind) ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
         // One landed off what it is held to — on a bell — would be squashed against its edge.
         const box = boundsOf(m.spec);
@@ -990,7 +1030,7 @@ function outlineFor(spec: ModuleSpec, mounts: Mounts): GraphicsContext {
 
 const bounds = new WeakMap<ModuleSpec, Bounds>();
 
-/** The box `spec`'s fills lie in: an engine's block alone, as a scar held to a bell's box would hang off it. */
+/** The box `spec`'s fills lie in: an engine's or claw's block alone, as a scar held to a bell's or an arm's box would hang off it. */
 export function boundsOf(spec: ModuleSpec): Bounds {
     let box = bounds.get(spec);
     if (box === undefined) {
@@ -1000,7 +1040,12 @@ export function boundsOf(spec: ModuleSpec): Bounds {
         let y1 = -Infinity;
         // An engine's block, whatever of it is drawn.
         const layout = spec.kind === "engine" ? engineLayout(spec) : null;
-        const all = layout === null ? shapesOf(spec) : [[layout.mouth, -layout.halfWidth, layout.front, layout.halfWidth]];
+        const all =
+            spec.kind === "claw"
+                ? [bevelOutline(spec)]
+                : layout === null
+                  ? shapesOf(spec)
+                  : [[layout.mouth, -layout.halfWidth, layout.front, layout.halfWidth]];
         for (const points of all) {
             for (let v = 0; v < points.length; v += 2) {
                 x0 = Math.min(x0, points[v]!);

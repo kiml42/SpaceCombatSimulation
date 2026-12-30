@@ -199,21 +199,29 @@ export function ShipStats({
     );
 }
 
-/** What is wrong with the layout, listed rather than refused; what flies but badly or does nothing, each to ignore; and what a file carried that nothing reads. */
+/**
+ * What is wrong with the layout, listed rather than refused; what flies but badly or does nothing, each to ignore; and
+ * what a file carried that nothing reads. `blocks` are what stop it fighting beyond the layout itself, as a skirmish's limits.
+ */
 export function ShipProblems({
     doc,
     envelope,
+    blocks = [],
     onIgnore,
     onShow,
 }: {
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
+    readonly blocks?: readonly string[];
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
     readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
     /** Move the view to these drawn modules, which their problem highlights, to see which it is about. */
     readonly onShow: (modules: readonly number[]) => void;
 }) {
-    const { problems, problemModules, warnings, design } = doc.view;
+    const { warnings, design } = doc.view;
+    const problems = [...doc.view.problems, ...blocks];
+    // A skirmish's blocks come after the layout's problems, and are about no module.
+    const modulesOf = (i: number): readonly number[] => doc.view.problemModules[i] ?? [];
     const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
         key: warning.text,
         text: warning.text,
@@ -234,14 +242,14 @@ export function ShipProblems({
                             // Two faults can read alike, two copies of a part overlapping two others.
                             <li key={i}>
                                 {problem.charAt(0).toUpperCase() + problem.slice(1)}
-                                {problemModules[i]!.length > 0 && (
+                                {modulesOf(i).length > 0 && (
                                     <>
                                         {" "}
                                         <Button
                                             data-show-problem={i}
                                             title="Move the view to what this is about, which is highlighted"
                                             aria-label={`Show where: ${problem}`}
-                                            onClick={() => onShow(problemModules[i]!)}
+                                            onClick={() => onShow(modulesOf(i))}
                                         >
                                             Show
                                         </Button>
@@ -281,15 +289,15 @@ export function ShipProblems({
     );
 }
 
-/** A ship already built to the design as it was opened, refitted to this one: what is built and taken down. */
-export function ShipRefit({ doc }: { readonly doc: EditorDocument }) {
+/** A ship already built to the design as it was opened, or as it is in a battle, refitted to this one: what is built and taken down. */
+export function ShipRefit({ doc, inBattle = false }: { readonly doc: EditorDocument; readonly inBattle?: boolean }) {
     const refit = doc.refit;
     if (refit === null) return null;
     return (
         <section id="refitSection">
             <h2>Refit</h2>
             <div id="refit">
-                <p>{`A ship built as it was opened, refitted to this: ${refit.built.length} built (green), ${refit.takenDown.length} taken down (dashed).`}</p>
+                <p>{`${inBattle ? "From the ship as it is now" : "A ship built as it was opened, refitted to this"}: ${refit.built.length} built (green), ${refit.takenDown.length} taken down (dashed).`}</p>
                 {refit.refused !== null ? (
                     <Warn>
                         <p>{`It could not be refitted: ${refit.refused}.`}</p>

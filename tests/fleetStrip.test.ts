@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { MOST_TILES, outFor, StripLosses, stripsFor, stripTileAt, type StripShip } from "../render/fleetStrip.js";
-import { Snapshot, type ShipView } from "../sim/index.js";
-import { fleetStrips } from "../render/canvas2d.js";
+import {
+    hullReach,
+    FILL,
+    MOST_TILES,
+    outFor,
+    SAME_SCALE,
+    spansOf,
+    StripLosses,
+    stripsFor,
+    StripZoom,
+    stripTileAt,
+    type StripShip,
+} from "../render/fleetStrip.js";
+import { GUNSHIP, STAR_DESTROYER } from "../scenarios/blueprints.js";
+import { compileBlueprint, Snapshot, type ShipDesign, type ShipView } from "../sim/index.js";
+import { comparedWith, fleetStrips } from "../render/canvas2d.js";
+import { salvageRun } from "../scenarios/salvage.js";
+import { prologue } from "../scenarios/prologue.js";
 import { capture } from "../sim/snapshot.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 
@@ -76,6 +91,14 @@ describe("the fleets down the edges", () => {
         expect(stripsFor(few, W, H, SETTINGS).left.tiles.map((tile) => tile.count)).toEqual(Array(MOST_TILES).fill(1));
     });
 
+    it("gives more than that a tile each where told to", () => {
+        const eight = Array.from({ length: 8 }, (_, k) => kind(k, 0, 0));
+        const wrecks = eight.map((each) => ({ ...each, body: each.body + 8, team: 1, wreckIn: 1 as const }));
+        const { left, right } = stripsFor([...eight, ...wrecks], W, H, { ...SETTINGS, most: 8 });
+        expect([left, right].map(({ tiles }) => tiles.length)).toEqual([8, 8]);
+        expect(stripsFor(eight, W, H, SETTINGS).left.tiles).toHaveLength(1);
+    });
+
     it("past that, shares a tile among the commonest design first, fighter or not, until few enough", () => {
         // Six of design 0, three of 1, two of 2: grouping 0 leaves 1 + 3 + 2 = 6, so 1 goes too.
         const fleet = [
@@ -123,6 +146,42 @@ describe("the fleets down the edges", () => {
         const fighters = Array.from({ length: 5 }, (_, k): StripShip => ({ ...ship(100 + k, 0, 5), design: 0, intact: 1 }));
         const column = stripsFor([...many, ...fighters], W, H, SETTINGS).left;
         expect(column.tiles.length + column.hidden).toBe(45);
+    });
+});
+
+describe("wrecks in the strips", () => {
+    const wreck = (body: number, mass: number, design = body): StripShip => ({ ...ship(body, 1), mass, design, wreckIn: 1 });
+    const bodies = (ships: StripShip[]): number[] => stripsFor(ships, W, H, SETTINGS).right.tiles.map((tile) => tile.body);
+
+    it("go under the ships across from the player's, heaviest first, whoever's they were", () => {
+        const strips = stripsFor([wreck(5, 10), { ...wreck(6, 30), team: 0 }, ship(1, 0), ship(2, 1)], W, H, SETTINGS);
+        expect(strips.left.tiles.map((tile) => tile.body)).toEqual([1]);
+        expect(strips.right.tiles.map((tile) => [tile.body, tile.isWreck])).toEqual([
+            [2, undefined],
+            [6, true],
+            [5, true],
+        ]);
+    });
+
+    it("share tiles by design before the lightest are left out", () => {
+        const fleet = [ship(1, 1), ship(2, 1), ship(3, 1)];
+        expect(bodies([...fleet, wreck(4, 10), wreck(5, 20, 9), wreck(6, 20, 9)])).toEqual([1, 2, 3, 5, 4]);
+        expect(bodies([...fleet, wreck(4, 10), wreck(5, 20), wreck(6, 30)])).toEqual([1, 2, 3, 6, 5]);
+    });
+
+    it("are those adrift with something left to take apart, and only where asked for", () => {
+        const run = prologue(1);
+        run.step();
+        const picture = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams);
+        const listed = (salvager: number | null): (number | undefined)[] =>
+            fleetStrips(picture, 1000, 600, 1, undefined, salvager).right.tiles.map((tile) => tile.body);
+        const wrecks = picture.ships.slice(0, picture.shipCount).filter((each) => !each.hasControl);
+        expect(wrecks).toHaveLength(2);
+        expect(listed(null)).toEqual([]);
+        // The gun derelict is the heavier.
+        expect(listed(0)).toEqual([wrecks[1]!.body, wrecks[0]!.body]);
+        wrecks[1]!.isDerelict = true;
+        expect(listed(0)).toEqual([wrecks[0]!.body]);
     });
 });
 
@@ -285,5 +344,144 @@ describe("the ships a battle has lost", () => {
             [1, undefined],
             [2, undefined],
         ]);
+    });
+});
+
+describe("how big the ships in the fleet strips are drawn", () => {
+    it("fills a tile with the largest ship of either side, and draws the rest smaller", () => {
+        const strips = stripsFor([ship(1, 0, 3.4), ship(3, 1, 39)], W, H, SETTINGS);
+        const [player, gunship] = [strips.left.tiles[0]!, strips.right.tiles[0]!];
+        expect(39 / gunship.span).toBeCloseTo(FILL, 9);
+        expect(3.4 / player.span).toBeLessThan(FILL / 2);
+        expect(player.camera.scale * player.span).toBeCloseTo(player.size / 2, 9);
+    });
+
+    it("draws ships of about a size at one scale, however damaged", () => {
+        const spans = spansOf([40, 40 / SAME_SCALE, 39 / SAME_SCALE]);
+        expect(spans.get(40 / SAME_SCALE)).toBe(spans.get(40));
+        expect(spans.get(39 / SAME_SCALE)).toBeLessThan(spans.get(40)!);
+        const [fresh, wrecked] = stripsFor([ship(1, 0, 20), { ...ship(2, 0, 3), builtRadius: 20 }], W, H, SETTINGS).left.tiles;
+        expect(wrecked!.span).toBe(fresh!.span);
+    });
+
+    it("draws one holding something far enough out to show both, and the rest as they were", () => {
+        const alone = stripsFor([ship(1, 0, 20), ship(2, 0, 18)], W, H, SETTINGS).left.tiles;
+        const holding = (joinedRadius: number) =>
+            stripsFor([ship(1, 0, 20), { ...ship(2, 0, 18), joinedRadius }], W, H, SETTINGS).left.tiles;
+        expect(holding(200)[0]!.camera.scale).toBe(alone[0]!.camera.scale);
+        const { camera, size } = holding(200)[1]!;
+        expect(200 * camera.scale).toBeLessThan(size / 2);
+        expect(200 * camera.scale).toBeGreaterThan(0.9 * (size / 2));
+        // What fits as it is changes nothing.
+        expect(holding(22)[1]!.camera.scale).toBe(alone[1]!.camera.scale);
+    });
+
+    it("fits a wreck in the tile of the ship whose claw takes hold of it", () => {
+        const run = salvageRun();
+        const seen = new Snapshot();
+        const look = (): ShipView => capture(seen, run.world, run.ships, run.projectiles, run.beams).ships[0]!;
+        const alone = look().currentStructure.radius;
+        for (let step = 0; step < 4000 && !((look().currentStructure.seams?.length ?? 0) > 0); step++) run.step();
+        const both = look().currentStructure.radius;
+        expect(both).toBeGreaterThan(2 * alone);
+        const tile = fleetStrips(seen, W, H).left.tiles[0]!;
+        expect(tile.body).toBe(seen.ships[0]!.body);
+        expect(both * tile.camera.scale).toBeLessThan(tile.size / 2);
+    });
+
+    it("never draws a ship larger than one that is, nor too small to make out", () => {
+        const radii = Array.from({ length: 200 }, (_, k) => 1000 * 0.96 ** k);
+        for (let from = 0; from < 30; from++) {
+            const some = radii.filter((_, k) => k >= from && (k * 7 + from) % 5 < 3);
+            const spans = spansOf(some);
+            const fills = some.map((radius) => radius / spans.get(radius)!);
+            for (let k = 1; k < fills.length; k++) expect(fills[k]!).toBeLessThanOrEqual(fills[k - 1]! + 1e-9);
+        }
+        expect(1 / spansOf([1, 1e6]).get(1)!).toBeGreaterThan(FILL / 4);
+    });
+
+    it("eases to a new scale, however often it is drawn, and starts a new ship at its own", () => {
+        const [often, seldom] = [new StripZoom(), new StripZoom()];
+        const [small, large] = [new Map([[1, 4]]), new Map([[1, 40]])];
+        expect(often.toward(small, 0).get(1)).toBe(4);
+        seldom.toward(small, 0);
+        let span = 4;
+        for (let ms = 10; ms <= 500; ms += 10) {
+            const next = often.toward(large, ms).get(1)!;
+            expect(next).toBeGreaterThan(span);
+            span = next;
+        }
+        expect(seldom.toward(large, 500).get(1)).toBeCloseTo(span, 9);
+        expect(
+            often
+                .toward(
+                    new Map([
+                        [1, 40],
+                        [2, 9],
+                    ]),
+                    510,
+                )
+                .get(2),
+        ).toBe(9);
+    });
+});
+
+describe("the ship the others are compared with", () => {
+    const seen = new Snapshot();
+    [
+        [10, 0, 5],
+        [11, 0, 30],
+        [12, 1, 90],
+    ].forEach(([body, team, radius], k) => {
+        seen.ships[k] = { body, team, ship: k, hasControl: true, currentStructure: { radius } } as unknown as ShipView;
+    });
+    seen.shipCount = 3;
+
+    it("is the player's own before the one selected, and that before the largest on their side", () => {
+        expect(comparedWith(seen, 0, 12, 0)?.body).toBe(10);
+        expect(comparedWith(seen, null, 12, 0)?.body).toBe(12);
+        expect(comparedWith(seen, null, -1, 0)?.body).toBe(11);
+        expect(comparedWith(seen, 7, -1, 0)?.body).toBe(11);
+        expect(comparedWith(seen, null, -1, 5)).toBeNull();
+    });
+
+    it("goes by the ship without what it holds, and is the one flying a hull, not the wreck in its claw", () => {
+        const holding = new Snapshot();
+        const joined = { radius: 200, seams: [{ a: 0, b: 1, width: 1, dock: "claw" }] };
+        holding.ships.push(
+            { ...seen.ships[0]!, hasControl: false, ship: 5, currentStructure: joined } as unknown as ShipView,
+            { ...seen.ships[0]!, currentStructure: joined, blueprint: { radius: 5 } } as unknown as ShipView,
+            seen.ships[1]!,
+        );
+        holding.shipCount = 3;
+        expect(comparedWith(holding, null, -1, 0)?.body).toBe(11);
+        expect(comparedWith(holding, null, 10, 0)?.ship).toBe(0);
+    });
+});
+
+describe("the bow of a ship too large for a tile", () => {
+    const box = (x: number, y: number, length: number, width: number, angle = 0): object => ({
+        x,
+        y,
+        angle,
+        spec: { kind: "structure", length, width },
+    });
+    const bow = (...modules: object[]): { x: number; y: number } => {
+        const { bowX: x, bowY: y } = hullReach({ radius: 10, modules } as unknown as ShipDesign);
+        return { x, y };
+    };
+
+    it("is the middle of whatever is foremost", () => {
+        expect(bow(box(0, 0, 4, 4), box(5, 3, 2, 1))).toEqual({ x: 6, y: 3 });
+        expect(bow(box(5, 3, 2, 1), box(5, -3, 2, 1))).toEqual({ x: 6, y: 0 });
+        expect(bow(box(0, 0, 4, 2, Math.PI / 2)).x).toBeCloseTo(1, 9);
+    });
+
+    it("is where the hull is drawn to: a wedge's point, not its box's end, and not a gun's barrels", () => {
+        const destroyer = compileBlueprint(STAR_DESTROYER);
+        expect(hullReach(destroyer).bowX / destroyer.radius).toBeCloseTo(1, 3);
+        const gunship = compileBlueprint(GUNSHIP);
+        expect(hullReach(gunship).bowX).toBeLessThan(0.9 * gunship.radius);
+        expect(hullReach(gunship).reach).toBeLessThan(0.9 * gunship.radius);
     });
 });

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test";
 import { ObservedStorage, memoryStore } from "~/features/storage/observedStorage";
 import { StorageProvider } from "~/features/storage/StorageProvider";
-import { comingDown, heldBattle, shipIntegrity } from "~/editor/battleShip";
+import { comingDown, heldBattle, shipIntegrity, stillToBuild } from "~/editor/battleShip";
 import { Flashes } from "~/render/flashes";
 import { fromFrame, toFrame } from "~/render/frame";
 import { sidesOf } from "~/render/teams";
@@ -51,6 +51,17 @@ export const Untouched: Story = {
     },
 };
 
+/** Left as it was with a part of it gone, that is shown as to be built, and it is sent back to have it built. */
+export const PartGone: Story = {
+    args: { integrity: new Map([["1", 0]]), unbuilt: new Map([["1", "gone"]]) },
+    play: async ({ args, canvasElement }) => {
+        await expect(canvasElement.querySelector("#refit")).toHaveTextContent("1 built (green), 0 taken down");
+        await expect(canvasElement.querySelector("#refitDamage")).toBeNull();
+        await userEvent.click(within(canvasElement).getByRole("button", { name: "Done" }));
+        await expect(args.onDone).toHaveBeenCalledOnce();
+    },
+};
+
 const battle = refitting();
 const seen = capture(new Snapshot(), battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells);
 const ship = seen.ships[0]!;
@@ -78,11 +89,11 @@ export const InABattle: Story = {
 
 /** Part way through a refit, a module still to come down is kept by clicking it. */
 export const PartWayThrough: Story = {
-    args: { ...InABattle.args, leftOn: comingDown(ship), onSwing: fn(() => Promise.resolve()) },
+    args: { ...InABattle.args, leftOn: comingDown(ship), unbuilt: stillToBuild(ship), onSwing: fn(() => Promise.resolve()) },
     play: async ({ args, canvasElement }) => {
         await waitFor(() => expect(canvasElement.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
         const refit = canvasElement.querySelector("#refit")!;
-        await expect(refit).toHaveTextContent("2 taken down");
+        await expect(refit).toHaveTextContent("2 built (green), 2 taken down");
         // Where the engine is on the page, by where the battle's view was told to have the ship.
         const seat = mocked(args.onSwing!).mock.calls[0]![0]!;
         const engine = moduleCentre(comingDown(ship).find(({ part }) => part.kind === "engine")!.part);
@@ -101,11 +112,12 @@ export const PartWayThrough: Story = {
 
 /** Held to what is unlocked, with what is known of but locked there to be seen, and the rest left out. */
 export const Locked: Story = {
-    args: { unlocked: ["engine"], known: ["hullGun"] },
+    args: { unlocked: ["engine"], known: { hullGun: 0.4 } },
     play: async ({ canvasElement }) => {
         await expect(tile(canvasElement, "engine")).toBeEnabled();
         await expect(tile(canvasElement, "hullGun")).toBeDisabled();
         await expect(tile(canvasElement, "hullGun")).toHaveTextContent("🔒");
+        await expect(tile(canvasElement, "hullGun")).toHaveTextContent("40% learnt");
         await expect(tile(canvasElement, "claw")).toBeNull();
         // Nor can one be had by turning a module into it.
         await userEvent.click(tile(canvasElement, "engine"));

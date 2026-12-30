@@ -1,6 +1,6 @@
 import type { PlumeSlice } from "./exhaust.js";
 import type { Bodies, BodyId } from "./bodies.js";
-import { sqrt } from "./math.js";
+import { clamp, sqrt } from "./math.js";
 
 /**
  * Engine allocation: turning a desired body-frame wrench into throttles.
@@ -150,6 +150,9 @@ export const ACROSS_COST = 0;
  * cancel a torque that is not there (SCS-336).
  */
 const NO_ARM = 1e-9;
+
+/** How much further than nothing at all an answer must leave the wrench from the demand to be searched for again. */
+const WORSE_THAN_NOTHING = 1e-9;
 
 /** How near zero a determinant must be, relative to the matrix scale, to count as singular. */
 const DET_EPSILON = 1e-12;
@@ -541,11 +544,58 @@ export class EngineLayout {
             this.ct[i] = this.wts[i]!;
         }
 
+        const ft0 = demandTorque * this.scale;
+        this.search(fx0, fy0, ft0, uniform, throttles, out, false);
+        // The search can leave engines lit that only take the ship further from what was asked, to spin it up without end.
+        if (this.miss(fx0, fy0, ft0, throttles) > (fx0 * fx0 + fy0 * fy0 + ft0 * ft0) * (1 + WORSE_THAN_NOTHING))
+            this.search(fx0, fy0, ft0, uniform, throttles, out, true);
+
+        this.trim(throttles);
+
+        // Report what the throttles actually produce, rather than what was asked
+        // for or what the solve believed: the two part company under saturation.
+        let fx = 0;
+        let fy = 0;
+        let torque = 0;
+        for (let i = 0; i < n; i++) {
+            const u = throttles[i]!;
+            // Read from the answer rather than from the pinning decisions: a throttle
+            // that lands exactly on 1 is at the limit just as much as one that had to
+            // be pulled back to it.
+            if (u >= 1) out.saturated = true;
+            fx += this.wfx[i] * u;
+            fy += this.wfy[i] * u;
+            torque += this.wt[i] * u;
+        }
+        out.fx = fx;
+        out.fy = fy;
+        out.torque = torque;
+    }
+
+    /**
+     * The passes of `allocate`, in the solve's frame. `exact` ends on the best the last one or two
+     * engines can do, rather than pinning each where it falls: always nearer to what was asked, but
+     * by whatever it takes, so asked for more turn than there is it may push the ship hard sideways for a little more.
+     */
+    private search(
+        fx0: number,
+        fy0: number,
+        ft0: number,
+        uniform: boolean,
+        throttles: Float64Array,
+        out: Allocation,
+        exact: boolean,
+    ): void {
+        const n = this.count;
+        for (let i = 0; i < n; i++) {
+            throttles[i] = 0;
+            this.pinned[i] = 0;
+        }
         // Demand still to be met, after the contribution of anything pinned at 1,
         // in that frame. Torque is carried in preconditioned units throughout the solve.
         let rx = fx0;
         let ry = fy0;
-        let rt = demandTorque * this.scale;
+        let rt = ft0;
 
         const passLimit = n + 1 < MAX_PASSES ? n + 1 : MAX_PASSES;
         for (let pass = 0; pass < passLimit; pass++) {
@@ -568,13 +618,13 @@ export class EngineLayout {
             let violated: boolean;
 
             if (k < 3) {
-                violated = this.solveOverdetermined(k, rx, ry, rt, throttles);
+                violated = this.solveOverdetermined(k, rx, ry, rt, throttles, exact);
                 if (violated) {
                     // Recompute the residual from scratch: solveOverdetermined pins as it
                     // goes, and anything pinned at full throttle has taken its share.
                     rx = fx0;
                     ry = fy0;
-                    rt = demandTorque * this.scale;
+                    rt = ft0;
                     for (let i = 0; i < n; i++) {
                         if (this.pinned[i] === 1 && throttles[i]! === 1) {
                             rx -= this.cx[i]!;
@@ -650,27 +700,20 @@ export class EngineLayout {
             if (u < 0) throttles[i] = 0;
             else if (u > 1) throttles[i] = 1;
         }
+    }
 
-        this.trim(throttles);
-
-        // Report what the throttles actually produce, rather than what was asked
-        // for or what the solve believed: the two part company under saturation.
-        let fx = 0;
-        let fy = 0;
-        let torque = 0;
-        for (let i = 0; i < n; i++) {
+    /** How far `throttles` leave the wrench from the one asked for, squared, in the solve's frame. */
+    private miss(fx0: number, fy0: number, ft0: number, throttles: Float64Array): number {
+        let x = -fx0;
+        let y = -fy0;
+        let t = -ft0;
+        for (let i = 0; i < this.count; i++) {
             const u = throttles[i]!;
-            // Read from the answer rather than from the pinning decisions: a throttle
-            // that lands exactly on 1 is at the limit just as much as one that had to
-            // be pulled back to it.
-            if (u >= 1) out.saturated = true;
-            fx += this.wfx[i] * u;
-            fy += this.wfy[i] * u;
-            torque += this.wt[i] * u;
+            x += this.cx[i]! * u;
+            y += this.cy[i]! * u;
+            t += this.ct[i]! * u;
         }
-        out.fx = fx;
-        out.fy = fy;
-        out.torque = torque;
+        return x * x + y * y + t * t;
     }
 
     /**
@@ -750,9 +793,10 @@ export class EngineLayout {
 
     /**
      * Least squares over one or two free engines: minimise ‖A u − r‖² rather
-     * than ‖u‖². Returns true if any throttle had to be pinned at a bound.
+     * than ‖u‖². Returns true if any throttle had to be pinned at a bound;
+     * `exact`, none is, and they are the best there are within their bounds.
      */
-    private solveOverdetermined(k: number, rx: number, ry: number, rt: number, throttles: Float64Array): boolean {
+    private solveOverdetermined(k: number, rx: number, ry: number, rt: number, throttles: Float64Array, exact: boolean): boolean {
         const i0 = this.freeIdx[0]!;
         const a0x = this.cx[i0]!;
         const a0y = this.cy[i0]!;
@@ -761,7 +805,9 @@ export class EngineLayout {
         if (k === 1) {
             const denominator = a0x * a0x + a0y * a0y + a0t * a0t;
             const u = denominator > 0 ? (a0x * rx + a0y * ry + a0t * rt) / denominator : 0;
-            return this.place(i0, u, throttles);
+            if (!exact) return this.place(i0, u, throttles);
+            throttles[i0] = clamp(u, 0, 1);
+            return false;
         }
 
         const i1 = this.freeIdx[1]!;
@@ -786,6 +832,32 @@ export class EngineLayout {
         } else {
             u0 = g00 > 0 ? b0 / g00 : 0;
             u1 = 0;
+        }
+
+        if (exact) {
+            if (!(u0 >= 0 && u0 <= 1 && u1 >= 0 && u1 <= 1)) {
+                // Out of bounds, the best is with one of them at a bound and the other the best it can be with it there.
+                let least = Infinity;
+                let best0 = 0;
+                let best1 = 0;
+                for (let edge = 0; edge < 4; edge++) {
+                    const at = edge & 1;
+                    const first = edge < 2;
+                    const v0 = first ? at : g00 > 0 ? clamp((b0 - g01 * at) / g00, 0, 1) : 0;
+                    const v1 = first ? (g11 > 0 ? clamp((b1 - g01 * at) / g11, 0, 1) : 0) : at;
+                    const off = v0 * v0 * g00 + 2 * v0 * v1 * g01 + v1 * v1 * g11 - 2 * (v0 * b0 + v1 * b1);
+                    if (off < least) {
+                        least = off;
+                        best0 = v0;
+                        best1 = v1;
+                    }
+                }
+                u0 = best0;
+                u1 = best1;
+            }
+            throttles[i0] = u0;
+            throttles[i1] = u1;
+            return false;
         }
 
         // Both are placed before returning, so a single pass can pin either or both.

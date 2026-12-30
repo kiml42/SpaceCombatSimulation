@@ -1,19 +1,26 @@
-import type { ShipDesign } from "./blueprint.js";
+import type { DesignModule, ShipDesign } from "./blueprint.js";
 import { joints } from "./connectivity.js";
-import { abs, cos, floor, imul, length, sin, sqrt } from "./math.js";
+import { abs, cos, floor, imul, length, max, min, sin, sqrt } from "./math.js";
 import {
+    blockBox,
+    blockIn,
     COMPANION_BULK,
     COMPANION_PACE,
     isCompanionCore,
     moduleOutline,
+    type ModuleSpec,
     ROBOT_CHARGE,
     ROBOT_LOAD,
     ROBOT_REFILL_TIME,
     ROBOT_REPAIR_RATE,
     ROBOT_SPEED,
     robotMassIn,
+    ROBOT_WORK_AREA,
     robotSpeedOver,
+    COMPANION_SCALE,
+    ROBOT_ROOM_TO_STAND,
 } from "./modules.js";
+import { newBody, type CompanionBody } from "./companionBody.js";
 import { NONE } from "./none.js";
 
 /**
@@ -27,8 +34,8 @@ import { NONE } from "./none.js";
  * this holds where each robot is and how it gets about.
  */
 
-/** How many numbers a snapshot gives each robot: x, y, heading, the shares of its charge and metal left, and 1 for the companion. */
-export const ROBOT_VIEW_STRIDE = 6;
+/** How many numbers a snapshot gives each robot: x, y, heading, the shares of its charge and metal left, 1 for the companion, what its tools are at (`CompanionTask`), and a number of its own. */
+export const ROBOT_VIEW_STRIDE = 8;
 
 export const enum RobotMode {
     /** In its bay, being refilled or waiting for work. */
@@ -92,23 +99,19 @@ export interface Robot {
     tag: number;
     /**
      * Whether it is the campaign's companion (campaign/campaign.allium), which
-     * berths in the player's core: bigger, quicker, never rebuilt, and in
-     * hiding there while enemies are about unless its ship has a job for it
-     * (`Ships.scripted`).
+     * berths in the player's core: bigger, quicker and never rebuilt.
      */
     readonly companion: boolean;
-    /** Seconds the companion stays wary once no armed enemy can reach its hull; nought while it is at ease. */
-    wary: number;
-    /**
-     * Which way the companion leans on what it works on, out of an enemy's
-     * sight: body frame, 1 long once it is there. Only for where it is drawn,
-     * since a robot is hit only with the module it is on.
-     */
-    shelterX: number;
-    shelterY: number;
-    /** Where the companion came down from a leap, from its spot on the module it landed on, until it has stepped over there, m, body frame. */
+    /** The companion's body and feet; null for any other robot. */
+    readonly body: CompanionBody | null;
+    /** Where it is from its spot on the module it is on, until it has stepped over there, m, body frame: where the companion came down from a leap, or a robot's last spot on that module. */
     offX: number;
     offY: number;
+    /** Which way it faced as it set out from there, and how far it had to go, m. */
+    offFaced: number;
+    offFar: number;
+    /** Whether it stands beside what it is putting up or taking apart, there being no room on that for it (`shareOut`). */
+    beside: boolean;
     /** What it last brought home, as a share of a full load: drawn emptying out of it while it is refilled, nought once it is. */
     brought: number;
 }
@@ -298,7 +301,7 @@ export function pathTo(prev: Int32Array, dist: Float64Array, to: number): Int32A
     return path;
 }
 
-/** How much of a module's half sizes a robot's spot on it may lie out from its middle. */
+/** How much of the half sizes of a module's block a robot's spot on it may lie out from the block's middle. */
 export const ROBOT_SPOT_SHARE = 0.6;
 /** How far from the straight way through a robot passing over a module strays, as a share of its spot there. */
 const ROBOT_PASS_SPREAD = 0.2;
@@ -306,13 +309,129 @@ const ROBOT_PASS_SPREAD = 0.2;
 /** Where on the way a robot is, design frame, as `wayPoint` and its kind fill it. */
 export const spot = { x: 0, y: 0 };
 
+/** How far in from its edge a robot stands on a part to work on what is welded to it, m. */
+const ROBOT_STANDS_IN = 0.35;
+
+const footholds = new WeakMap<ShipDesign, Map<number, number>>();
+
 /**
- * Robot `tag`'s own spot on module `m` of a design, from the module's middle,
- * into `spot`: a low-discrepancy sequence by tag, so robots numbered together
- * stand apart.
+ * The module a robot stands on to work on module `m` of a design, where that is
+ * less than `room` across (`besideOf`). -1 where it stands on `m` itself, as it
+ * is big enough or nothing beside it is.
  */
-export function spotOn(design: ShipDesign, m: number, tag: number): void {
-    const spec = design.modules[m]!.spec;
+export const footholdOf = (design: ShipDesign, m: number, room = ROBOT_ROOM_TO_STAND): number =>
+    acrossOf(design, m) < room ? besideOf(design, m, room) : -1;
+
+/** The biggest module that `m` of a design is welded to, at least `room` across, which is what it is built out from; or -1 with none. */
+export function besideOf(design: ShipDesign, m: number, room = ROBOT_ROOM_TO_STAND): number {
+    let known = footholds.get(design);
+    if (known === undefined) footholds.set(design, (known = new Map()));
+    // Rooms are metres, so well under the thousand between modules.
+    const key = 1000 * m + room;
+    const before = known.get(key);
+    if (before !== undefined) return before;
+    let best = -1;
+    let most = 0;
+    for (const next of graphOf(design).next[m]!) {
+        const { spec } = design.modules[next]!;
+        const long = blockIn(spec).length;
+        const { width } = spec;
+        if (!(acrossOf(design, next) >= room) || !(long * width > most) || doorBetween(design, m, next) === null) continue;
+        best = next;
+        most = long * width;
+    }
+    known.set(key, best);
+    return best;
+}
+
+/**
+ * The module `robot` stands on to work on module `m`: `footholdOf`, and while
+ * `m` is going up or coming down, still the one beside it while there is no
+ * room on `m` for this robot too (`shareOut`). -1 for `m` itself.
+ */
+export function standsBy(design: ShipDesign, robot: Robot, m: number): number {
+    if (robot.companion || robot.away >= 0 || m !== robot.target || !sharesOut(design, robot, m))
+        return footholdOf(design, m, roomToStand(robot));
+    return robot.beside || robot.mode === RobotMode.Out ? besideOf(design, m) : footholdOf(design, m);
+}
+
+/** Whether `robot` shares the deck of module `m` as it works on it: only walls, or being taken apart. */
+export const sharesOut = (design: ShipDesign, robot: Robot, m: number): boolean => robot.strip || design.modules[m]!.shell !== undefined;
+
+/**
+ * Have as many of the robots putting module `m` up, or taking it apart, stand
+ * on it as it has the deck for (`ROBOT_WORK_AREA` each), those on it staying, and
+ * the rest beside it.
+ */
+export function shareOut(design: ShipDesign, robots: readonly Robot[], m: number): void {
+    if (m >= design.modules.length) return;
+    const { spec } = design.modules[m]!;
+    let room = acrossOf(design, m) < ROBOT_ROOM_TO_STAND ? 0 : floor((blockIn(spec).length * spec.width) / ROBOT_WORK_AREA);
+    const works = (robot: Robot): boolean =>
+        robot.target === m && robot.mode === RobotMode.Working && robot.away < 0 && !robot.companion && sharesOut(design, robot, m);
+    for (const robot of robots) if (works(robot) && !robot.beside && --room < 0) robot.beside = true;
+    for (const robot of robots) if (room > 0 && works(robot) && robot.beside && room-- > 0) robot.beside = false;
+}
+
+/** How far across a module's block is: a bell, a barrel or a claw's arms is nothing to stand on, or to work on. */
+const acrossOf = (design: ShipDesign, m: number): number => min(blockIn(design.modules[m]!.spec).length, design.modules[m]!.spec.width);
+
+/** The middle of a module's block, from the module's own, design frame, into `middle`. */
+export const middle = { x: 0, y: 0 };
+export function middleOf(module: DesignModule): void {
+    const { along } = blockIn(module.spec);
+    middle.x = along * cos(module.angle);
+    middle.y = along * sin(module.angle);
+}
+
+/**
+ * Where robot `tag` stands to work on module `m` of a design, from the
+ * module's middle, into `spot`: its own spot on it, or, where it is too small
+ * to stand on, by it on its foothold.
+ */
+export function spotOn(design: ShipDesign, m: number, tag: number, foothold = footholdOf(design, m)): void {
+    if (foothold < 0) {
+        pointOn(design, m, tag);
+        return;
+    }
+    const part = design.modules[m]!;
+    const on = design.modules[foothold]!;
+    const door = doorBetween(design, m, foothold)!;
+    middleOf(part);
+    standBy(on, door, door[0] - part.x - middle.x, door[1] - part.y - middle.y, tag);
+    spot.x -= part.x;
+    spot.y -= part.y;
+}
+
+/**
+ * Where robot `tag` stands on module `on`, at its edge by `door`,
+ * to work on what is welded to it there, which is the other way from
+ * (`inX`, `inY`): design frame, into `spot`.
+ */
+export function standBy(on: DesignModule, door: Door, inX: number, inY: number, tag: number): void {
+    const far = max(1e-6, length(inX, inY));
+    // Beside one another along the edge, robots numbered together as far apart as they may be.
+    const along = (2 * ((0.5 + tag * 0.6180339887) % 1) - 1) * max(ROBOT_ROOM_TO_STAND, door[2] - ROBOT_STANDS_IN);
+    const x = door[0] + (inX * ROBOT_STANDS_IN - inY * along) / far - on.x;
+    const y = door[1] + (inY * ROBOT_STANDS_IN + inX * along) / far - on.y;
+    const c = cos(on.angle);
+    const s = sin(on.angle);
+    const block = blockIn(on.spec);
+    const halfL = max(0, block.length / 2 - ROBOT_STANDS_IN);
+    const halfW = max(0, on.spec.width / 2 - ROBOT_STANDS_IN);
+    const u = block.along + max(-halfL, min(halfL, x * c + y * s - block.along));
+    const v = max(-halfW, min(halfW, y * c - x * s));
+    spot.x = on.x + u * c - v * s;
+    spot.y = on.y + u * s + v * c;
+}
+
+/**
+ * Robot `tag`'s own point on module `m` of a design, from the module's middle,
+ * into `spot`: a low-discrepancy sequence by tag, so robots numbered together
+ * are apart.
+ */
+export function pointOn(design: ShipDesign, m: number, tag: number): void {
+    const { spec, angle } = design.modules[m]!;
     const u = (tag * 0.7548776662 + robotShare(m, 1)) % 1;
     const v = (tag * 0.5698402911 + robotShare(m, 2)) % 1;
     const corners = spec.vertices;
@@ -332,9 +451,9 @@ export function spotOn(design: ShipDesign, m: number, tag: number): void {
         spot.y = x * s + y * c;
         return;
     }
-    const along = (2 * u - 1) * ROBOT_SPOT_SHARE * 0.5 * spec.length;
+    const block = blockIn(spec);
+    const along = block.along + (2 * u - 1) * ROBOT_SPOT_SHARE * 0.5 * block.length;
     const across = (2 * v - 1) * ROBOT_SPOT_SHARE * 0.5 * spec.width;
-    const angle = spec.angle ?? 0;
     const c = cos(angle);
     const s = sin(angle);
     spot.x = along * c - across * s;
@@ -353,7 +472,7 @@ export function passSpot(design: ShipDesign, path: Int32Array, j: number, tag: n
     const into = doorBetween(design, path[j - 1]!, m);
     const out = doorBetween(design, m, path[j + 1]!);
     if (into === null || out === null) return false;
-    spotOn(design, m, tag);
+    pointOn(design, m, tag);
     const module = design.modules[m]!;
     spot.x = (into[0] + out[0]) / 2 - module.x + ROBOT_PASS_SPREAD * spot.x;
     spot.y = (into[1] + out[1]) / 2 - module.y + ROBOT_PASS_SPREAD * spot.y;
@@ -382,9 +501,31 @@ export function legLength(design: ShipDesign, path: Int32Array, leg: number, tag
     const x = spot.x;
     const y = spot.y;
     wayPoint(design, path, leg + 1, tag, last);
-    const door = doorBetween(design, path[leg]!, path[leg + 1]!);
+    const door = crossedAt(design, path, leg, last);
     if (door === null) return length(spot.x - x, spot.y - y);
     return length(door[0] - x, door[1] - y) + length(spot.x - door[0], spot.y - door[1]);
+}
+
+/** The module a robot is on: where it stands, or of the two its leg joins, the nearer. At a part too small to stand on, it is on that part's foothold. */
+export function robotOn(design: ShipDesign, robot: Robot): number {
+    const { path, leg, at } = robot;
+    const walking = path !== null && leg < path.length - 1;
+    const on = walking && robot.along * 2 >= legLength(design, path, leg, robot.tag) ? path[leg + 1]! : at;
+    // In its berth, or passing over it on the way to somewhere else.
+    if ((on === robot.bay && robot.away < 0) || (walking && on !== path[0] && on !== path[path.length - 1])) return on;
+    const beside = standsBy(design, robot, on);
+    return beside < 0 ? on : beside;
+}
+
+/** How far across a module must be for `robot` to stand on it, m. */
+export const roomToStand = (robot: Robot): number => ROBOT_ROOM_TO_STAND * (robot.companion ? COMPANION_SCALE : 1);
+
+/** Where a robot crosses on leg `leg` of a path ending at `path[last]`, or null where it goes straight there: over a seam, or stopping on, or starting from, its foothold for the part beyond. */
+export function crossedAt(design: ShipDesign, path: Int32Array, leg: number, last = path.length - 1): Door | null {
+    const from = path[leg]!;
+    const to = path[leg + 1]!;
+    if ((leg + 1 === last && footholdOf(design, to) === from) || (leg === 0 && footholdOf(design, from) === to)) return null;
+    return doorBetween(design, from, to);
 }
 
 /**
@@ -450,17 +591,19 @@ let walked = new Int32Array(16);
 /** How near two faces must lie to be the one weld, m: well past `ATTACHMENT_TOLERANCE`, for rounding. */
 const DOOR_TOLERANCE = 0.05;
 
-const doors = new WeakMap<ShipDesign, Map<number, readonly [number, number] | null>>();
+/** The middle of where two modules meet, x and y, and how far along that goes to either side, m. */
+export type Door = readonly [number, number, number];
+const doors = new WeakMap<ShipDesign, Map<number, Door | null>>();
 const outlineA: number[] = [];
 const outlineB: number[] = [];
 
 /**
- * The middle of where modules `a` and `b` of a design meet, in its frame: the
+ * The middle of where the blocks of modules `a` and `b` of a design meet, in its frame: the
  * longest stretch of a face of one lying along a face of the other, or the
  * corner they touch at, the way a robot crosses from one to the other. Null
  * where no face of one lies along one of the other, as a seam's may not.
  */
-export function doorBetween(design: ShipDesign, a: number, b: number): readonly [number, number] | null {
+export function doorBetween(design: ShipDesign, a: number, b: number): Door | null {
     let byPair = doors.get(design);
     if (byPair === undefined) {
         byPair = new Map();
@@ -471,13 +614,21 @@ export function doorBetween(design: ShipDesign, a: number, b: number): readonly 
     const key = lo * design.modules.length + hi;
     const known = byPair.get(key);
     if (known !== undefined) return known;
-    const ma = design.modules[lo]!;
-    const mb = design.modules[hi]!;
-    const na = moduleOutline(ma.spec, outlineA);
-    const nb = moduleOutline(mb.spec, outlineB);
+    const { spec, x, y } = design.modules[lo]!;
+    const met = meeting(spec, design.modules[hi]!.spec);
+    // From the blueprint's frame, which outlines are in, to the design's.
+    const door = met === null ? null : ([met[0] - (spec.x - x), met[1] - (spec.y - y), met[2]] as const);
+    byPair.set(key, door);
+    return door;
+}
+
+/** The middle of where the blocks of two modules meet, as `doorBetween` has it, in their blueprint's frame. */
+export function meeting(a: ModuleSpec, b: ModuleSpec): Door | null {
+    const na = moduleOutline(blockBox(a), outlineA);
+    const nb = moduleOutline(blockBox(b), outlineB);
     // A corner they only touch at is a stretch of nought, still a way across.
     let best = -DOOR_TOLERANCE;
-    let door: readonly [number, number] | null = null;
+    let door: Door | null = null;
     for (let i = 0; i < na; i++) {
         const px = outlineA[2 * i]!;
         const py = outlineA[2 * i + 1]!;
@@ -501,12 +652,10 @@ export function doorBetween(design: ShipDesign, a: number, b: number): readonly 
             const to = (s0 < s1 ? s1 : s0) < span ? (s0 < s1 ? s1 : s0) : span;
             if (!(to - from > best)) continue;
             best = to - from;
-            // From the blueprint's frame, which outlines are in, to the design's.
             const mid = 0.5 * (from + to);
-            door = [px + ux * mid - (ma.spec.x - ma.x), py + uy * mid - (ma.spec.y - ma.y)];
+            door = [px + ux * mid, py + uy * mid, max(0, best / 2)];
         }
     }
-    byPair.set(key, door);
     return door;
 }
 
@@ -522,6 +671,8 @@ export class Robots {
     /** The mass of the robots each body's bays are short of, kg, and its moment of inertia, kg·m². */
     private readonly missing: number[] = [];
     private readonly missingSpin: number[] = [];
+    /** How many companions have ever been aboard anything: none in most battles, which then need not look for any. */
+    companions = 0;
 
     /**
      * A hull's robots: those `carried` over to it, or for a fresh one every bay
@@ -536,7 +687,9 @@ export class Robots {
             robots = [];
             for (let m = 0; m < design.modules.length; m++) {
                 const count = design.modules[m]!.stats.robots;
-                for (let r = 0; r < count; r++) robots.push(stocked(m, robots.length, isCompanionCore(design.modules[m]!.spec)));
+                const companion = isCompanionCore(design.modules[m]!.spec);
+                if (companion) this.companions += count;
+                for (let r = 0; r < count; r++) robots.push(stocked(m, robots.length, companion));
             }
         }
         let berths = 0;
@@ -654,8 +807,8 @@ export class Robots {
     /**
      * The robots that go with a remade hull, renumbered by `moduleOf`, which
      * gives a module of the old body's design its index in the new one, or -1.
-     * Only one whose bay and whose module both come over goes: it can still get
-     * home. Taken from the old body, so a piece cut off takes its robots with it.
+     * Only one whose bay comes over, with the module it is at or its foothold
+     * for that, goes: it can still get home. Taken from the old body, so a piece cut off takes its robots with it.
      * Each carries on where it was and about what it was about, walking the
      * same welds; one whose way or whose work did not come over finds new
      * (`Ships.tend`).
@@ -665,9 +818,15 @@ export class Robots {
         const out: Robot[] = [];
         if (robots === null || robots === undefined) return out;
         const left: Robot[] = [];
+        const design = this.designs[bodyIndex];
         for (const robot of robots) {
             const bay = moduleOf(robot.bay);
-            const at = robot.away >= 0 ? bay : moduleOf(robot.at);
+            let at = robot.away >= 0 ? bay : moduleOf(robot.at);
+            if (bay >= 0 && at < 0 && design !== null && design !== undefined) {
+                // Its part has gone, but not what it stood on to work on it.
+                const on = robotOn(design, robot);
+                if (on === footholdOf(design, robot.at, roomToStand(robot))) at = moduleOf(on);
+            }
             if (bay < 0 || at < 0) {
                 left.push(robot);
                 continue;
@@ -724,11 +883,12 @@ function spinOf(design: ShipDesign, m: number): number {
 function stocked(bay: number, tag: number, companion = false): Robot {
     return {
         companion,
-        wary: 0,
-        shelterX: 0,
-        shelterY: 0,
+        body: companion ? newBody() : null,
         offX: 0,
         offY: 0,
+        offFaced: 0,
+        offFar: 0,
+        beside: false,
         bay,
         at: bay,
         mode: RobotMode.Berthed,

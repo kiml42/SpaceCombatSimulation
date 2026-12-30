@@ -1,5 +1,5 @@
 import type { Bodies } from "./bodies.js";
-import { wellPull, type WellSpec } from "./gravity.js";
+import { type PushField, wellPull, type WellSpec } from "./gravity.js";
 import type { Hulls } from "./hull.js";
 import { abs, cos, imul, length, max, min, PI, sin, sqrt, TAU } from "./math.js";
 import { RayHit, type SpatialGrid } from "./spatialGrid.js";
@@ -321,24 +321,60 @@ export class Debris {
         this.cloudCount = 0;
     }
 
+    /** Drop every bit and cloud where `gone` says to. */
+    drop(gone: (x: number, y: number) => boolean): void {
+        let kept = 0;
+        for (let i = 0; i < this.count; i++) {
+            if (gone(this.x[i]!, this.y[i]!)) continue;
+            if (kept !== i) this.move(i, kept);
+            kept++;
+        }
+        this.count = kept;
+        kept = 0;
+        for (let i = 0; i < this.cloudCount; i++) if (!gone(this.cloudX[i]!, this.cloudY[i]!)) this.moveCloud(i, kept++);
+        this.cloudCount = kept;
+    }
+
+    /** Speed up every bit and cloud as `field` pushes it, over `dt`. */
+    push(field: PushField, dt: number): void {
+        for (let i = 0; i < this.count; i++) {
+            field.pushAt(this.x[i]!, this.y[i]!);
+            this.vx[i]! += field.pushX * dt;
+            this.vy[i]! += field.pushY * dt;
+            this.quiet[i] = 0;
+        }
+        for (let i = 0; i < this.cloudCount; i++) {
+            field.pushAt(this.cloudX[i]!, this.cloudY[i]!);
+            this.cloudVx[i]! += field.pushX * dt;
+            this.cloudVy[i]! += field.pushY * dt;
+        }
+    }
+
     /** Drift every cloud on by `dt`, dropping those past `CLOUD_LIFE`. */
     private stepClouds(dt: number): void {
         let kept = 0;
         for (let i = 0; i < this.cloudCount; i++) {
             const age = this.cloudAge[i]! + dt;
             if (age >= CLOUD_LIFE) continue;
-            this.cloudX[kept] = this.cloudX[i]! + this.cloudVx[i]! * dt;
-            this.cloudY[kept] = this.cloudY[i]! + this.cloudVy[i]! * dt;
-            this.cloudVx[kept] = this.cloudVx[i]!;
-            this.cloudVy[kept] = this.cloudVy[i]!;
+            this.moveCloud(i, kept);
+            this.cloudX[kept] = this.cloudX[kept]! + this.cloudVx[kept]! * dt;
+            this.cloudY[kept] = this.cloudY[kept]! + this.cloudVy[kept]! * dt;
             this.cloudAge[kept] = age;
-            this.cloudFuel[kept] = this.cloudFuel[i]!;
-            this.cloudFill[kept] = this.cloudFill[i]!;
-            this.cloudSize[kept] = this.cloudSize[i]!;
-            this.cloudSeed[kept] = this.cloudSeed[i]!;
             kept++;
         }
         this.cloudCount = kept;
+    }
+
+    private moveCloud(from: number, to: number): void {
+        this.cloudX[to] = this.cloudX[from]!;
+        this.cloudY[to] = this.cloudY[from]!;
+        this.cloudVx[to] = this.cloudVx[from]!;
+        this.cloudVy[to] = this.cloudVy[from]!;
+        this.cloudAge[to] = this.cloudAge[from]!;
+        this.cloudFuel[to] = this.cloudFuel[from]!;
+        this.cloudFill[to] = this.cloudFill[from]!;
+        this.cloudSize[to] = this.cloudSize[from]!;
+        this.cloudSeed[to] = this.cloudSeed[from]!;
     }
 
     /** How hot bit `i` still glows, from 1 as it is born in a blast to 0 once cooled. */

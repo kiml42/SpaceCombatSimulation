@@ -100,11 +100,11 @@ describe("the Beam Carrier with no raid", () => {
 
     it("has its tender bring what it scavenges back to the carrier, unasked, once it is full", { timeout: 60_000 }, () => {
         const carrierFuel = (): number => ships.fuel.pieceHeld(body(CARRIER), 1);
-        for (let s = 0; s < 5 * 60; s++) run.step();
+        for (let s = 0; s < 240 * 60; s++) run.step();
         expect(ships.body(TENDER)).not.toBe(ships.body(CARRIER));
         const before = carrierFuel();
         let docked = false;
-        // It docks a few seconds past 300 s: room for that to move.
+        // It docks at about 290 s: room for that to move.
         for (let s = 0; s < 360 * 60 && !docked; s++) {
             run.step();
             docked = ships.body(TENDER) === ships.body(CARRIER);

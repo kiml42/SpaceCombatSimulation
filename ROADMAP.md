@@ -649,10 +649,10 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
 18. **Campaign** (#836) — last, because its screens would otherwise be built in plain DOM and then
     rewritten in React. Its prologue is specified in [campaign/campaign.allium](campaign/campaign.allium)
     ([SCS-201](https://linear.app/space-combat-simulation/issue/SCS-201)). What it needs that a battle cannot do yet:
-    unlocking a kind by stripping parts of it; losing, and going back to a step; and the FTL probe, with its wave
-    and jump. What plays a scene's steps is built (`campaign/scene.ts`): each has what is said, who arrives,
-    the companion's job and the goal it waits for. The ship editor opens over a battle on a ship in it (`RefitEditor`), and can be held to what is unlocked. The campaign's screen (`app/routes/campaign/`), from the main menu, plays the prologue for a person as far as the gunship. The Campaign 1 - Prologue scene (`scenarios/prologue.ts`) plays the level by
-    itself as far as the gunship the player will run from, with stand-ins for what is not built, listed there. Each piece built for the campaign replaces its stand-in,
+    going on from scene to scene ([SCS-454](https://linear.app/space-combat-simulation/issue/SCS-454)); and how the FTL probe's wave
+    bends what is seen, and whether a ship is inside its circle. Its coming and going is built, with its wave (`sim/probe.ts`), and so are its looks (`render/probe.ts`). The campaign saves itself, carries on where it was left, and exports to a file (`campaign/save.ts`, `features/campaign/`), each battle written out whole (`scenarios/battleFile.ts`), so state added to a battle must be reachable from it as plain data or a class listed there. What plays a scene's steps is built (`campaign/scene.ts`): each has what is said, who arrives,
+    the companion's job and the goal it waits for. The ship editor opens over a battle on a ship in it (`RefitEditor`), and can be held to what is unlocked. The campaign's screen (`app/routes/campaign/`), from the main menu, plays the prologue for a person, to the end. The Campaign 1 - Prologue scene (`scenarios/prologue.ts`) plays the level by
+    itself, with stand-ins for what is not built, listed there. Each piece built for the campaign replaces its stand-in,
     until the scene is an automated playthrough of the real level
     ([SCS-434](https://linear.app/space-combat-simulation/issue/SCS-434)).
 

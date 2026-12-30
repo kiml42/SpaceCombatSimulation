@@ -1,3 +1,4 @@
+import { armKnuckles, armLinks, clawFront } from "./clawArms.js";
 import {
     bayDoor,
     bayWall,
@@ -33,8 +34,11 @@ import { BARE_TEAM, type Palette } from "./teams.js";
  * the renderer that draws it. DOM-free, so it is unit-tested.
  */
 
-/** How much of a claw's width each of its two jaws is drawn across. */
-export const CLAW_JAW_SHARE = 0.3;
+/** A claw's arms' links, bare steel, and the knuckles they turn on. */
+export const CLAW_ARM = "#8b919a";
+export const CLAW_KNUCKLE = "#565b63";
+/** Corners round a knuckle. */
+const KNUCKLE_CORNERS = 10;
 /**
  * How far a nub reaches into the gap, as a share of half of it, and how wide
  * it is at its root and its tip, as shares of the space between nubs.
@@ -424,11 +428,8 @@ export function moduleFills(
             });
         }
     } else if (spec.kind === "claw") {
-        // The pump aft, and two jaws reaching out of the bow face it grips with.
-        const jaw = spec.width * CLAW_JAW_SHARE;
-        box(-l, -w, 0, w);
-        box(0, -w, l, -w + jaw);
-        box(0, w - jaw, l, w);
+        // Its block: its arms move, so are drawn over it each frame (`armFills`).
+        box(-l, -w, clawFront(spec), w);
     } else {
         // A shaped module's corners as authored, which is what the simulation
         // weighs, shoots at and welds.
@@ -437,6 +438,42 @@ export function moduleFills(
         else box(-l, -w, l, w);
     }
     for (const points of mounts) out.push({ colour, points: points as number[] });
+}
+
+/** Add to `out` a claw's arm posed as `arm` on the `side` of it at +y or -y, 1 or -1, as convex polygons: its links, then its knuckles over them unless not `knuckled`, its shoulder cut off at its block. */
+export function armFills(spec: ModuleSpec, arm: ArrayLike<number>, side: number, out: Fill[], knuckled = true): void {
+    const front = clawFront(spec);
+    let shoulder = true;
+    armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) => {
+        const dx = x1 - x0;
+        const dy = side * (r1 - r0);
+        const long = Math.hypot(dx, dy) || 1;
+        const nx = -dy / long;
+        const ny = dx / long;
+        const [ax, ay, bx, by] = [front + x0, side * r0, front + x1, side * r1];
+        const points = [ax - nx * thick0, ay - ny * thick0, bx - nx * thick1, by - ny * thick1];
+        if (thick1 > 0) points.push(bx + nx * thick1, by + ny * thick1);
+        points.push(ax + nx * thick0, ay + ny * thick0);
+        out.push({ colour: CLAW_ARM, points: shoulder ? aheadOf(front, points) : points });
+        shoulder = false;
+    });
+    if (!knuckled) return;
+    shoulder = true;
+    armKnuckles(spec, arm, (x, r, radius) => {
+        const points: number[] = [];
+        for (let k = 0; k < KNUCKLE_CORNERS; k++) {
+            const a = (k * 2 * Math.PI) / KNUCKLE_CORNERS;
+            points.push(front + x + radius * Math.cos(a), side * r + radius * Math.sin(a));
+        }
+        out.push({ colour: CLAW_KNUCKLE, points: shoulder ? aheadOf(front, points) : points });
+        shoulder = false;
+    });
+}
+
+/** An outline cut off at `front`, x and y in turn: what is behind it drawn in to it. */
+function aheadOf(front: number, points: number[]): number[] {
+    for (let k = 0; k < points.length; k += 2) points[k] = Math.max(front, points[k]!);
+    return points;
 }
 
 const NO_MOUNTS: readonly (readonly number[])[] = [];

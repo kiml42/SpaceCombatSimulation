@@ -3,11 +3,14 @@ import {
     type Fetch,
     isCompanionCore,
     NEUTRAL_TEAM,
+    NO_TARGET,
+    ProbeState,
     Snapshot,
     type Blueprint,
     type ShipModuleKind,
     type ShipView,
 } from "../sim/index.js";
+import { canFight } from "./ship.js";
 import { give, type Command } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 
@@ -23,24 +26,33 @@ export interface Scene {
     readonly player: number;
     readonly start: (seed: number) => Battle;
     readonly steps: readonly SceneStep[];
+    readonly calls?: readonly Call[];
+    /** Said whatever step is being played, as a step's own are. */
+    readonly hints?: readonly Hint[];
+    /** The step from which the player may redesign their ship, by name. */
+    readonly redesignsFrom?: string;
+    /** The kinds whose learning its own words tell of, so it is no news. */
+    readonly tellsOf?: readonly ShipModuleKind[];
 }
 
 export interface SceneStep {
     readonly name: string;
-    /** What the companion says as it begins, line by line. */
+    /** The step it took the place of, by name, which one saved there goes on from this. */
+    readonly was?: string;
+    /** What the companion says as it begins, a line at a time: a player reads each before the battle goes on. */
     readonly says?: readonly string[];
-    /** What it says of how the player is getting on, each time that changes; nothing where it has nothing to add. */
-    readonly remarks?: (player: ShipView, seen: Snapshot) => string | undefined;
+    /** What it says of how the player is getting on, each time that changes, the battle going on; nothing where it has nothing to add. */
+    readonly remarks?: (player: ShipView, seen: Snapshot, spent: number) => string | undefined;
+    /** Nudges for a player who is stuck, each said once at most. */
+    readonly hints?: readonly Hint[];
     /** What the player is asked to do, kept in view until the step is over. */
     readonly asks?: string;
-    /** What the player answers to read on, where that ends the step. */
-    readonly answer?: string;
+    /** What comes up over and over, `n` counting from 0, until the player does anything at all: that reads on, for a step it ends. */
+    readonly repeats?: (n: number) => string;
     /** How far from their ship the player sees, m: 0 for nothing at all, and everything where not given. The battle itself knows nothing of it. */
     readonly sight?: number;
     /** Ships it is about, by the simulation's index, to keep in view beside the player's and point out. */
     readonly shows?: (seen: Snapshot) => readonly number[];
-    /** The kinds the player may build with; without it they cannot redesign their ship. */
-    readonly unlocked?: readonly ShipModuleKind[];
     readonly arrives?: readonly Arrival[];
     /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */
     readonly job?: true;
@@ -51,12 +63,24 @@ export interface SceneStep {
     readonly goal: Goal;
 }
 
+/** Said whatever step is being played, each time `when` comes true: the battle is held for it as for a step's own words. */
+export interface Call {
+    readonly when: (player: ShipView, seen: Snapshot) => boolean;
+    readonly says: readonly string[];
+}
+
+/** Said `after` seconds of the step while `when` holds, the battle going on: it should nudge or warn, and never give the answer. */
+export interface Hint {
+    readonly after: number;
+    readonly when: (player: ShipView, seen: Snapshot) => boolean;
+    readonly says: string;
+}
+
 /**
  * What ends a step: something true of the battle while the player's ship is
- * in it, the player reading on (the `readOn` command), or the player's ship
- * losing control.
+ * in it, `spent` seconds after the step began, or the player reading on (the `readOn` command).
  */
-export type Goal = ((player: ShipView, seen: Snapshot) => boolean) | "readOn" | "lost";
+export type Goal = ((player: ShipView, seen: Snapshot, spent: number) => boolean) | "readOn";
 
 export type Orders = (player: ShipView, seen: Snapshot) => readonly Command[];
 
@@ -82,11 +106,24 @@ export interface ScenePlay extends Battle {
     ran: number;
     /** Whether the player has read on since the step began. */
     readOn: boolean;
-    /** What the player lost first, for good: a core at nothing may yet be patched, but not to fly again. Not in a step there to be lost. */
+    /** What the player lost first, for good: a core at nothing may yet be patched, but not to fly again. */
     lost: Loss | null;
     /** Steps in a row the player's ship has been out of control with an enemy able to fight still about. */
     down: number;
+    /** Whether a scene playing itself has sent the player's ship for a companion off it. */
+    recovering: boolean;
+    /** Do what the step being played does as it begins: called as it is reached, and for one a save did not have. */
+    begin(): void;
 }
+
+/** How long the step being played has gone on, s: of the battle, so not while it is held. */
+export const spentOn = ({ ran, finished, dt }: ScenePlay): number => (ran - (finished.at(-1) ?? 0)) * dt;
+
+/** The hints now due, `spent` seconds into `step`: the step's own before the scene's. */
+export const hintsDue = (scene: Scene, step: SceneStep | undefined, player: ShipView, seen: Snapshot, spent: number): readonly string[] =>
+    [...(step?.hints ?? []), ...(scene.hints ?? [])]
+        .filter(({ after, when }) => spent > after && when(player, seen))
+        .map(({ says }) => says);
 
 /** Steps of the battle between looks at it for a goal: a snapshot costs about as much as a step. */
 const LOOK_EVERY = 6;
@@ -104,14 +141,15 @@ export const shipIn = (seen: Snapshot, ship: number): ShipView | undefined => {
     return undefined;
 };
 
-export type Loss = "core" | "companion" | "ship";
+/** What was lost: `behind` is an FTL probe leaving without the player's ship. */
+export type Loss = "core" | "companion" | "ship" | "behind";
 
 /** Whether the player's ship is out of control with an enemy able to fight about. */
 function isDown(player: ShipView | undefined, seen: Snapshot): boolean {
     if (player === undefined || player.hasControl) return false;
     for (let i = 0; i < seen.shipCount; i++) {
-        const { team, hasControl, disarmed } = seen.ships[i]!;
-        if (team !== player.team && team !== NEUTRAL_TEAM && hasControl && disarmed !== true) return true;
+        const other = seen.ships[i]!;
+        if (other.team !== player.team && other.team !== NEUTRAL_TEAM && canFight(other, player)) return true;
     }
     return false;
 }
@@ -128,20 +166,22 @@ export function lossOf(player: ShipView | undefined): Loss | null {
 export function playScene(scene: Scene, seed: number, script: Script = {}): ScenePlay {
     // Filled before every reading, so copies of the battle can share it.
     const seen = new Snapshot();
-    const look = ({ world, ships, projectiles, beams, wells }: Battle): ShipView | undefined => {
-        capture(seen, world, ships, projectiles, beams, wells);
+    const look = ({ world, ships, projectiles, beams, wells, probe }: Battle): ShipView | undefined => {
+        capture(seen, world, ships, projectiles, beams, wells, undefined, probe);
         return shipIn(seen, scene.player);
     };
     const met = (goal: Goal, play: ScenePlay): boolean => {
         if (goal === "readOn") return play.readOn && look(play) !== undefined;
         if (play.ran % LOOK_EVERY !== 0) return false;
         const player = look(play);
-        if (goal === "lost") return player?.hasControl !== true;
-        return player !== undefined && goal(player, seen);
+        return player !== undefined && goal(player, seen, spentOn(play));
     };
+    const isScripted = Object.keys(script).length > 0;
     const begin = (play: ScenePlay): void => {
         const step = scene.steps[play.playing];
         play.readOn = false;
+        // Its orders may take the place of the one to fetch the companion, which is then given again.
+        play.recovering = false;
         give(play, {
             kind: "job",
             ships: [scene.player],
@@ -160,6 +200,22 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         }
     };
 
+    /** Playing itself, it goes for a companion thrown off its ship, then back to what it was told as the step began. */
+    const fetchBack = (play: ScenePlay): void => {
+        const player = isScripted ? look(play) : undefined;
+        if (player === undefined) return;
+        const at = player.leap?.at;
+        if (at === "adrift" || at === "stranded") {
+            if (play.recovering) return;
+            play.recovering = true;
+            const order = { kind: "recover", target: NO_TARGET } as const;
+            give(play, { kind: "order", ships: [scene.player], order, append: false });
+        } else if (play.recovering && player.leap === undefined) {
+            play.recovering = false;
+            for (const command of script[scene.steps[play.playing]!.name]?.(player, seen) ?? []) give(play, command);
+        }
+    };
+
     const battle = scene.start(seed);
     const advance = battle.step;
     const play: ScenePlay = Object.assign(battle, {
@@ -169,22 +225,28 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         readOn: false,
         lost: null,
         down: 0,
+        recovering: false,
+        begin(this: ScenePlay): void {
+            begin(this);
+        },
         // Through `this`, so a copy of the battle plays its own (`clone.ts`).
         step(this: ScenePlay): void {
             advance.call(this);
             this.ran++;
             const step = scene.steps[this.playing];
-            if (step !== undefined && step.goal !== "lost" && this.lost === null && this.ran % LOOK_EVERY === 0) {
+            if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) {
                 const player = look(this);
                 this.down = isDown(player, seen) ? this.down + LOOK_EVERY : 0;
-                this.lost = lossOf(player) ?? (this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
+                const isBehind = this.probe.state === ProbeState.Gone && !this.probe.along;
+                this.lost = lossOf(player) ?? (isBehind ? "behind" : this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
             }
+            if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) fetchBack(this);
             if (step === undefined || !met(step.goal, this)) return;
             this.finished.push(this.ran);
             this.playing++;
-            begin(this);
+            this.begin();
         },
     });
-    begin(play);
+    play.begin();
     return play;
 }

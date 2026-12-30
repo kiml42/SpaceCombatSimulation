@@ -24,9 +24,10 @@ import {
     type Blueprint,
 } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
-import { walk, walkTime } from "../sim/robots.js";
-import { robotOn } from "../sim/shipRobots.js";
+import { robotOn, walk, walkTime } from "../sim/robots.js";
+import { CompanionTask } from "../sim/companionBody.js";
 import { fillsFrom, PATCH_SPEED } from "../sim/fuel.js";
+import { mining } from "../scenarios/mining.js";
 import { mending } from "../scenarios/mending.js";
 
 /** Robots crawling a hull from their bay to mend it (ROADMAP.md §8, repair stage 3). */
@@ -106,11 +107,81 @@ describe("robots", () => {
         const views: number[] = [];
         run.ships.robotViews(run.a, views);
         expect(views.length).toBe(line.modules[BAY]!.stats.robots * ROBOT_VIEW_STRIDE);
+        // Setting out, it faces ahead still, as it stood in its berth.
+        expect(Math.cos(views[2]!)).toBeGreaterThan(0.9);
+        for (let s = 0; s < 60; s++) run.step();
+        views.length = 0;
+        run.ships.robotViews(run.a, views);
         // Crawling forward, towards the core, from its berth to where the bay meets the hull ahead, full of both.
         const heading = views[2]!;
         expect(Math.cos(heading)).toBeLessThan(-0.5);
         expect(views[3]).toBeCloseTo(1, 6);
         expect(views[4]).toBeCloseTo(1, 6);
+    });
+
+    it("swing round to turn, never snapping, and say what their tools are at", () => {
+        const run = scene((absorb) => absorb(CORE, 0.3));
+        const last = new Map<number, number>();
+        const views: number[] = [];
+        let welding = 0;
+        let turned = 0;
+        for (let s = 0; s < 40 * 60; s++) {
+            run.step();
+            views.length = 0;
+            run.ships.robotViews(run.a, views);
+            const seen = new Set<number>();
+            for (let r = 0; r < views.length; r += ROBOT_VIEW_STRIDE) {
+                const tag = views[r + 7]!;
+                seen.add(tag);
+                const heading = views[r + 2]!;
+                const was = last.get(tag);
+                const by = was === undefined ? 0 : Math.abs(Math.atan2(Math.sin(heading - was), Math.cos(heading - was)));
+                expect(by).toBeLessThan(0.6);
+                turned = Math.max(turned, by);
+                last.set(tag, heading);
+                if (views[r + 6] === CompanionTask.Weld) welding++;
+            }
+            for (const tag of last.keys()) if (!seen.has(tag)) last.delete(tag);
+        }
+        expect(turned).toBeGreaterThan(0.02);
+        expect(welding).toBeGreaterThan(60);
+    });
+
+    it("step between a claw and the rock it holds without turning", () => {
+        const run = mining();
+        const last = new Map<string, [number, number, number]>();
+        const views: number[] = [];
+        let out = 0;
+        for (let s = 0; s < 45 * 60; s++) {
+            run.step();
+            for (const i of [0, 1]) {
+                views.length = 0;
+                run.ships.robotViews(i, views);
+                out = Math.max(out, views.length / ROBOT_VIEW_STRIDE);
+                for (let r = 0; r < views.length; r += ROBOT_VIEW_STRIDE) {
+                    const [x, y, heading] = [views[r]!, views[r + 1]!, views[r + 2]!];
+                    const key = `${i} ${views[r + 7]!}`;
+                    const was = last.get(key);
+                    // One that has not moved has not turned far either.
+                    if (was !== undefined && Math.hypot(x - was[0], y - was[1]) < 0.05)
+                        expect(Math.abs(Math.atan2(Math.sin(heading - was[2]), Math.cos(heading - was[2])))).toBeLessThan(0.6);
+                    last.set(key, [x, y, heading]);
+                }
+            }
+        }
+        expect(out).toBeGreaterThan(0);
+    });
+
+    it("go about their work the same whether or not anyone is looking", () => {
+        const [seen, unseen] = [0, 1].map(() => scene((absorb) => absorb(CORE, 0.3))) as [Run, Run];
+        const robots = (run: Run) => (run.ships as unknown as { robots: { on(b: number): object[] } }).robots.on(body(run));
+        for (let s = 0; s < 20 * 60; s++) {
+            seen.step();
+            unseen.step();
+            seen.ships.robotViews(seen.a, []);
+            if (s % 60 === 0) expect(robots(seen)).toEqual(robots(unseen));
+        }
+        expect(absorbed(seen, CORE)).toBe(absorbed(unseen, CORE));
     });
 
     it("are drawn moving steadily from spot to spot, never jumping, and work spread over the module they are on", () => {

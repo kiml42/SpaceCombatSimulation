@@ -137,25 +137,46 @@ export function budgetUsed(skirmish: Skirmish): { readonly metal: number; readon
     return { metal: share("metal"), fuel: share("fuel"), build: share("build") };
 }
 
-type Show = (n: number) => string;
+/** A figure in a row's unit; to `places` decimals where given, rounded up if `up`. */
+type Show = (n: number, places?: number, up?: boolean) => string;
 
 /** Figures in `size`s of `unit`: whole ones, or to a tenth, or two places below one so a small figure is not shown as 0. */
 function inUnit(size: number, unit: string, whole = size === 1): Show {
-    return (n) => {
+    return (n, places, up = false) => {
         const v = n / size;
+        if (places !== undefined) {
+            const scale = [1, 10, 100, 1000][places]!;
+            const at = (up ? Math.ceil(v * scale - 1e-9) : math.round(v * scale)) / scale;
+            return `${at.toLocaleString("en-GB", { minimumFractionDigits: places, maximumFractionDigits: places })} ${unit}`;
+        }
         if (whole) return `${math.round(v)} ${unit}`;
         return `${v.toLocaleString("en-GB", { maximumFractionDigits: v !== 0 && math.abs(v) < 1 ? 2 : 1 })} ${unit}`;
     };
 }
 
+/**
+ * `used` as `show` puts it; where it is over `limit` but would read the same,
+ * to as many decimals as tell them apart, up to three, rounded up at the last.
+ */
+export function shownAgainst(show: Show, used: number, limit: number): string {
+    const plain = show(used);
+    if (!(used > limit + 1e-9) || plain !== show(limit)) return plain;
+    for (const places of [1, 2]) {
+        const shown = show(used, places);
+        if (shown !== show(limit, places)) return shown;
+    }
+    return show(used, 3, true);
+}
+
 /** One unit for a row, picked by its largest figure, so the two sides and their limits read alike. */
-const mass = (largest: number): Show => (largest >= 1000 ? inUnit(1000, "t") : inUnit(1, "kg"));
-const time = (largest: number): Show => (largest < 90 ? inUnit(1, "s") : largest < 5400 ? inUnit(60, "min", true) : inUnit(3600, "h"));
+export const massUnit = (largest: number): Show => (largest >= 1000 ? inUnit(1000, "t") : inUnit(1, "kg"));
+export const timeUnit = (largest: number): Show =>
+    largest < 90 ? inUnit(1, "s") : largest < 5400 ? inUnit(60, "min", true) : inUnit(3600, "h");
 
 const ROWS = [
-    { key: "metal", unit: mass },
-    { key: "fuel", unit: mass },
-    { key: "build", unit: time },
+    { key: "metal", unit: massUnit },
+    { key: "fuel", unit: massUnit },
+    { key: "build", unit: timeUnit },
     { key: "ships", unit: (): Show => (n) => String(n) },
     { key: "cores", unit: (): Show => (n) => String(n) },
     { key: "spread", unit: (): Show => inUnit(1, "m") },
@@ -248,7 +269,7 @@ export function BudgetTable({ skirmish, id, enemy = true, names, cards }: Budget
                                             <span>{show(limitOf(limits, key))}</span>
                                         ) : (
                                             <>
-                                                <span>{used === null ? "—" : show(usedOf(used)!)}</span>{" "}
+                                                <span>{used === null ? "—" : shownAgainst(show, usedOf(used)!, limitOf(limits, key))}</span>{" "}
                                                 <small>{`/ ${show(limitOf(limits, key))}`}</small>
                                             </>
                                         )}

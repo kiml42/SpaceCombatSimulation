@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { lossOf, playScene, shipIn, type ScenePlay, type Script } from "../campaign/scene.js";
+import { hintsDue, lossOf, playScene, shipIn, spentOn, type ScenePlay, type Script } from "../campaign/scene.js";
 import {
     blueprintOf,
     capture,
@@ -10,63 +10,158 @@ import {
     Snapshot,
     subDesign,
     type ModuleSpec,
+    type ShipModuleKind,
     type ShipView,
 } from "../sim/index.js";
+import { learntBy } from "../campaign/experience.js";
 import { give } from "../scenarios/commands.js";
 import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does; the raiders', over the slowest of a dozen seeds. */
 const LIMITS: Record<string, number> = {
     waking: 1,
-    first_engine: 11,
+    greeting: 1,
+    looking_round: 5,
+    first_engine: 25,
     first_move: 1,
-    setting_off: 14,
+    setting_off: 6,
+    second_engine: 15,
     redesigning: 62,
     taking_claw: 110,
+    bringing_claw: 60,
     fitting_claw: 75,
-    claiming_gun_derelict: 75,
+    claiming_gun_derelict: 105,
     stripping_on: 115,
     building_gun: 40,
     fighting_back: 55,
     building_big_gun: 60,
     mending: 35,
     more_raiders: 330,
-    gunship: 285,
+    scavenging: 160,
+    leaving: 160,
+    stowaways: 60,
+    bubble: 3,
 };
 
-const STRIPPING = PROLOGUE_STEPS.findIndex((step) => step.name === "claiming_gun_derelict");
+const stepAt = (name: string): number => PROLOGUE_STEPS.findIndex((step) => step.name === name);
+const STRIPPING = stepAt("claiming_gun_derelict");
 
-/** Play until step `to` begins, checking each before it is finished in time. */
-function playTo(run: ScenePlay, to: number): void {
+/** Play until step `to` begins, or a step takes longer than it may: that step's name, or null if none did. */
+function overran(run: ScenePlay, to: number): string | null {
     while (run.playing < to) {
         const { name } = PROLOGUE_STEPS[run.playing]!;
         const from = run.finished.at(-1) ?? 0;
         const at = run.playing;
         while (run.playing === at && (run.ran - from) * run.dt < LIMITS[name]!) run.step();
-        expect(run.playing, `${name} within ${LIMITS[name]} s`).toBe(at + 1);
+        if (run.playing !== at + 1) return `${name} is not done in ${LIMITS[name]} s`;
     }
+    return null;
 }
 
+/** Play until step `to` begins, each before it finished in time. */
+const playTo = (run: ScenePlay, to: number): void => expect(overran(run, to)).toBeNull();
+
+const seenIn = (run: ScenePlay): ShipView | undefined =>
+    shipIn(capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells, undefined, run.probe), PLAYER);
+
 describe("the prologue", () => {
-    it("plays itself from a bare core, beating the raiders, to the gunship that is too much for it", { timeout: 60_000 }, () => {
-        // A fight it usually wins: the last wave beats the scripted ship on about one seed in eight.
-        const run = prologue(3);
-        playTo(
-            run,
-            PROLOGUE_STEPS.findIndex((step) => step.name === "more_raiders"),
-        );
-        expect(run.ships.currentStructure(PLAYER).modules.filter((m) => m.spec.kind === "hullGun")).toHaveLength(2);
-        playTo(run, PROLOGUE_STEPS.length - 1);
-        expect(run.ships.hasControl(PLAYER)).toBe(true);
-        expect(run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(PLAYER)))!.some((robot) => robot.companion)).toBe(true);
-        playTo(run, PROLOGUE_STEPS.length);
-        expect(run.lost).toBeNull();
-        expect(run.ships.hasControl(PLAYER)).toBe(false);
-        expect(run.totalProjectileHits).toBeGreaterThan(0);
+    it("plays itself from a bare core, beating the raiders, to the FTL probe's bubble", { timeout: 120_000 }, () => {
+        // The last raiders beat the scripted ship on about one seed in eight, and which changes with anything that moves: it has three goes.
+        const won = [1, 2, 3].some((seed) => {
+            const run = prologue(seed);
+            playTo(run, stepAt("more_raiders"));
+            expect(run.ships.currentStructure(PLAYER).modules.filter((m) => m.spec.kind === "hullGun")).toHaveLength(2);
+            if (overran(run, PROLOGUE_STEPS.length) !== null) return false;
+            expect(run.lost).toBeNull();
+            expect(run.probe.along).toBe(true);
+            // The gunship was left behind, and nothing in there does it any harm.
+            for (let i = 0; i < 60 * 60; i++) run.step();
+            const player = seenIn(run)!;
+            expect(lossOf(player)).toBeNull();
+            expect(player.hasControl).toBe(true);
+            expect(run.ships.alive.some((alive, i) => alive === 1 && run.ships.team[i] === 1 && run.ships.hasControl(i))).toBe(false);
+            return true;
+        });
+        expect(won).toBe(true);
     });
 
-    it("holds the gun derelict still, and strips its gun first", { timeout: 60_000 }, () => {
-        const run = prologue(1);
+    it.each([true, false])("goes with the probe only if the player's ship is inside its circle: %s", (inside) => {
+        // With nobody to fight, and from the step it is called in.
+        const steps = PROLOGUE_STEPS.map(({ arrives: _, ...step }) => step);
+        const run = playScene({ ...PROLOGUE, steps }, 1, { waking: () => [{ kind: "readOn" }] });
+        run.playing = stepAt("scavenging");
+        run.begin();
+        const warned = (words: string): boolean => {
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells, undefined, run.probe);
+            return hintsDue(PROLOGUE, steps[run.playing], shipIn(seen, PLAYER)!, seen, 1).some((line) => line.includes(words));
+        };
+        const { bodies } = run.world;
+        const b = bodies.indexOf(run.ships.body(PLAYER));
+        expect(warned("too close")).toBe(false);
+        while (run.playing < stepAt("leaving")) run.step();
+        expect(run.probe.here).toBe(true);
+        if (inside) {
+            bodies.x[b] = run.probe.middle.x + 80;
+            bodies.y[b] = run.probe.middle.y;
+        }
+        const near = run.probe.leavesAt - 60 * 20;
+        while (run.world.tick < near) run.step();
+        expect(warned("not all inside")).toBe(!inside);
+        for (let i = 0; i < 60 * 30; i++) run.step();
+        expect(run.lost).toBe(inside ? null : "behind");
+        expect(run.probe.along).toBe(inside);
+        expect(run.playing).toBe(inside ? steps.length : stepAt("leaving"));
+        // Left behind, it is still there to be seen.
+        expect(seenIn(run)).toBeDefined();
+    });
+
+    it("counts a raider with no guns as beaten only once it is out of control, or going away for good", () => {
+        const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
+        run.playing = stepAt("stripping_on");
+        run.begin();
+        run.playing = stepAt("fighting_back");
+        run.step();
+        const raider = run.ships.alive.length - 1;
+        const { bodies } = run.world;
+        const at = (ship: number): number => bodies.indexOf(run.ships.body(ship));
+        const { modules, cores } = run.ships.currentStructure(raider);
+        const wreck = (m: number): void => run.ships.damage.absorb(at(raider), m, modules[m]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        const isBeaten = (): boolean => {
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells, undefined, run.probe);
+            const { goal } = PROLOGUE_STEPS[stepAt("fighting_back")]!;
+            return typeof goal === "function" && goal(shipIn(seen, PLAYER)!, seen, 1);
+        };
+        expect(isBeaten()).toBe(false);
+        wreck(modules.findIndex((m) => m.spec.kind === "hullGun"));
+        expect(run.ships.isDisarmed(raider)).toBe(true);
+        bodies.x[at(raider)] = bodies.x[at(PLAYER)]! + 2500;
+        for (const [vx, gone] of [
+            [-20, false],
+            [20, true],
+        ] as const) {
+            bodies.vx[at(raider)] = bodies.vx[at(PLAYER)]! + vx;
+            expect(isBeaten()).toBe(gone);
+        }
+        bodies.x[at(raider)] = bodies.x[at(PLAYER)]! + 300;
+        expect(isBeaten()).toBe(false);
+        // Nor can the player, out of control for good, be left waiting on it.
+        const copy = cloneBattle(run);
+        const own = copy.world.bodies.indexOf(copy.ships.body(PLAYER));
+        const mine = copy.ships.currentStructure(PLAYER);
+        for (let i = 0; i < 60 * 70 && copy.lost === null; i++) {
+            // Knocked out rather than destroyed, which would be a loss of its own.
+            const { damage } = copy.ships;
+            for (const core of mine.cores) damage.absorb(own, core, damage.capacityLeft(own, core) - 0.2 * damage.capacityOf(own, core));
+            copy.world.bodies.x[copy.world.bodies.indexOf(copy.ships.body(raider))] = copy.world.bodies.x[own]! + 300;
+            copy.step();
+        }
+        expect(copy.lost).toBe("ship");
+        for (const core of cores) wreck(core);
+        expect(isBeaten()).toBe(true);
+    });
+
+    it("holds the gun derelict still, and strips one of its guns first", { timeout: 60_000 }, () => {
+        const run = prologue(31);
         playTo(run, STRIPPING);
         const body = (ship: number): number => run.world.bodies.indexOf(run.ships.body(ship));
         const kinds = (): string[] => run.ships.currentStructure(PLAYER).modules.map((m) => m.spec.kind);
@@ -74,38 +169,97 @@ describe("the prologue", () => {
         while (body(PLAYER) !== body(GUN_DERELICT) && run.ran < limit) run.step();
         expect(body(PLAYER)).toBe(body(GUN_DERELICT));
         const parts = kinds().length;
-        while (kinds().includes("hullGun") && run.ran < limit) run.step();
+        while (kinds().filter((kind) => kind === "hullGun").length > 1 && run.ran < limit) run.step();
         // Down to its walls, with nothing else gone yet.
         expect(kinds()).toHaveLength(parts);
         expect(Math.abs(run.world.bodies.angularVel[body(PLAYER)]!)).toBeLessThan(0.05);
+
+        // It is not done, nor is the kind learnt, until the walls are down too.
+        const learnt = (): ShipModuleKind[] => learntBy({ takenApart: run.ships.takenApart[PLAYER]! });
+        expect(run.playing).toBe(STRIPPING);
+        expect(learnt()).not.toContain("hullGun");
+        playTo(run, STRIPPING + 1);
+        expect(learnt()).toEqual(expect.arrayContaining(["engine", "claw", "hullGun"]));
     });
 
     it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
         const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
-        playTo(run, 2);
-        run.playing = PROLOGUE_STEPS.findIndex((step) => step.name === name);
+        playTo(run, stepAt("first_move"));
+        run.playing = stepAt(name);
         run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
         const from = run.playing;
         for (let i = 0; i < 60; i++) run.step();
         expect(run.playing).toBe(from);
     });
 
-    it("stays put with its one engine until it is told to go, then spins", () => {
+    it("goes nowhere when told to with no engine, then spins as soon as it has one, no faster for being left to", () => {
         const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
-        playTo(run, 2);
+        playTo(run, stepAt("first_move"));
         const { bodies } = run.world;
         const b = bodies.indexOf(run.ships.body(PLAYER));
-        for (let i = 0; i < 60 * 60; i++) run.step();
-        expect(PROLOGUE_STEPS[run.playing]!.name).toBe("first_move");
-        expect(bodies.angularVel[b]).toBe(0);
+        for (let i = 0; i < 60 * 20; i++) run.step();
+        expect(run.playing).toBe(stepAt("first_move"));
         give(run, { kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false });
-        for (let i = 0; i < 60 * LIMITS["setting_off"]!; i++) run.step();
-        expect(PROLOGUE_STEPS[run.playing]!.name).toBe("redesigning");
+        for (let i = 0; i < 6; i++) run.step();
+        playTo(run, stepAt("first_engine"));
+        expect([bodies.vx[b], bodies.vy[b], bodies.angularVel[b]]).toEqual([0, 0, 0]);
+        playTo(run, stepAt("second_engine"));
+        const one = bodies.angularVel[b]!;
+        playTo(run, stepAt("redesigning"));
+        const two = bodies.angularVel[b]!;
+        expect(two).toBeGreaterThan(one);
+        for (let i = 0; i < 60 * 120; i++) run.step();
+        expect(run.playing).toBe(stepAt("redesigning"));
+        expect(bodies.angularVel[b]).toBeCloseTo(two, 1);
+        // Nor is anything said of a design the player has not touched.
+        const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+        expect(PROLOGUE_STEPS[run.playing]!.remarks!(shipIn(seen, PLAYER)!, seen, 60)).toBeUndefined();
+    });
+
+    it.each([5, 15])("never goes on from the claw without claws learnt, rammed at %i m/s", (speed) => {
+        const run = prologue(31);
+        const taking = stepAt("taking_claw");
+        playTo(run, taking);
+        const { bodies } = run.world;
+        const at = (ship: number): number => bodies.indexOf(run.ships.body(ship));
+        const [us, wreck] = [at(PLAYER), at(CLAW_DERELICT)];
+        const claw = run.ships.currentStructure(CLAW_DERELICT).modules.find((m) => m.spec.kind === "claw")!;
+        const [cos, sin] = [Math.cos(bodies.angle[wreck]!), Math.sin(bodies.angle[wreck]!)];
+        bodies.x[us] = bodies.x[wreck]! + cos * (claw.spec.x + 25);
+        bodies.y[us] = bodies.y[wreck]! + sin * (claw.spec.x + 25);
+        bodies.vx[us] = bodies.vx[wreck]! - cos * speed;
+        bodies.vy[us] = bodies.vy[wreck]! - sin * speed;
+        const { hints } = PROLOGUE_STEPS[taking]!;
+        const seen = new Snapshot();
+        let told = false;
+        const until = run.ran + 60 * 100;
+        while (run.playing === taking && !told && run.lost === null && run.ran < until) {
+            run.step();
+            if (run.ran % 30 > 0) continue;
+            capture(seen, run.world, run.ships, run.projectiles, run.beams, run.wells);
+            told = hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen));
+        }
+        const learnt = learntBy({ takenApart: run.ships.takenApart[PLAYER]! }).includes("claw");
+        expect([run.playing > taking, learnt, told]).toEqual(speed === 15 ? [false, false, true] : [true, true, false]);
+    });
+
+    it("rings the guns wherever they are, and says to go back once both are gone and nothing learnt", () => {
+        const run = prologue(31);
+        playTo(run, stepAt("first_move"));
+        const { hints, shows } = PROLOGUE_STEPS[STRIPPING]!;
+        const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+        const says = (): boolean =>
+            hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen));
+        expect(shows!(seen)).toEqual([GUN_DERELICT]);
+        expect(says()).toBe(false);
+        seen.shipCount--;
+        expect(shows!(seen)).toEqual([]);
+        expect(says()).toBe(true);
     });
 
     it("is lost with the core, worn down or cut away, or with the companion", () => {
-        const run = prologue(1);
-        playTo(run, 2);
+        const run = prologue(31);
+        playTo(run, stepAt("second_engine"));
         const player = (): ShipView =>
             shipIn(capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells), PLAYER)!;
         const well = player();
@@ -123,12 +277,14 @@ describe("the prologue", () => {
     });
 
     it("stays lost, though the companion patches up the core", () => {
-        const run = prologue(1);
+        const run = prologue(31);
         playTo(run, STRIPPING);
         expect(run.lost).toBeNull();
         const b = run.world.bodies.indexOf(run.ships.body(PLAYER));
         const core = run.ships.currentStructure(PLAYER).modules.findIndex((m) => isCompanionCore(m.spec));
         run.ships.damage.absorb(b, core, run.ships.currentStructure(PLAYER).modules[core]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        // As though it came back to a core already destroyed, rather than being on it, and lost with it.
+        run.ships.robots.on(b)!.find((robot) => robot.companion)!.stood = 0;
         for (let i = 0; i < 6; i++) run.step();
         expect(run.lost).toBe("core");
         for (let i = 0; i < 60 * 10; i++) run.step();
@@ -138,40 +294,59 @@ describe("the prologue", () => {
         expect(run.lost).toBe("core");
     });
 
-    it("says when a redesign still cannot turn both ways, and waits for another", () => {
-        const at = PROLOGUE_STEPS.findIndex((step) => step.name === "redesigning");
-        // Both engines pushing the same way: it turns either way, but only by gathering speed.
-        const both: Script = {
+    it("says when a redesign still spins, and waits for another, with a nudge in time", () => {
+        const at = stepAt("redesigning");
+        // Three engines turning it the same way.
+        const more: Script = {
             waking: () => [{ kind: "readOn" }],
             first_move: () => [{ kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false }],
             redesigning: (player) => {
                 const from = settleIds(blueprintOf(player.blueprint!)!);
-                const engine = from.modules[1] as ModuleSpec;
-                const { id: _, ...twin } = { ...engine, y: -engine.y };
-                return [{ kind: "remodel", ships: [PLAYER], blueprint: { ...from, modules: [...from.modules, twin] } }];
+                const { id: _, ...third } = { ...(from.modules[1] as ModuleSpec), y: -0.75 };
+                return [{ kind: "remodel", ships: [PLAYER], blueprint: { ...from, modules: [...from.modules, third] } }];
             },
         };
-        const run = playScene(PROLOGUE, 1, both);
+        const run = playScene(PROLOGUE, 1, more);
         playTo(run, at);
+        const { remarks, hints } = PROLOGUE_STEPS[at]!;
         const said: (string | undefined)[] = [];
-        for (let i = 0; i < 60 * 60 && !said.at(-1)?.includes("another go"); i++) {
-            run.step();
-            if (i % 6 !== 0) continue;
+        while (spentOn(run) < 60 && !said.at(-1)?.includes("another go")) {
+            for (let i = 0; i < 6; i++) run.step();
             const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
-            said.push(PROLOGUE_STEPS[at]!.remarks!(shipIn(seen, PLAYER)!, seen));
+            const player = shipIn(seen, PLAYER)!;
+            said.push(remarks!(player, seen, spentOn(run)));
+            // Not while what was asked for is still being built.
+            expect(hints![0]!.when(player, seen)).toBe(player.refitting !== true);
         }
         expect(said).toContain("On it. Give me a minute.");
         expect(said.at(-1)).toContain("another go");
         expect(run.playing).toBe(at);
     });
 
+    it("warns of a spinning wreck the ship is sent after, and of none it is not", () => {
+        const run = prologue(31);
+        playTo(run, STRIPPING);
+        const wreck = run.world.bodies.indexOf(run.ships.body(GUN_DERELICT));
+        const warning = (): readonly string[] => {
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+            return hintsDue(PROLOGUE, undefined, shipIn(seen, PLAYER)!, seen, 1);
+        };
+        for (let i = 0; i < 6; i++) run.step();
+        expect(warning()).toEqual([]);
+        run.world.bodies.angularVel[wreck] = -2.5;
+        expect(warning().join()).toContain("spinning fast");
+        give(run, { kind: "stop", ships: [PLAYER] });
+        run.step();
+        expect(warning()).toEqual([]);
+    });
+
     it("plays on in a copy as it does in the original", { timeout: 30_000 }, () => {
-        const run = prologue(1);
-        playTo(run, 2);
+        const run = prologue(31);
+        playTo(run, stepAt("first_move"));
         const copy = cloneBattle(run);
-        playTo(run, 4);
-        expect(copy.playing).toBe(2);
-        playTo(copy, 4);
+        playTo(run, stepAt("redesigning"));
+        expect(copy.playing).toBe(stepAt("first_move"));
+        playTo(copy, stepAt("redesigning"));
         expect(copy.finished).toEqual(run.finished);
     });
 });

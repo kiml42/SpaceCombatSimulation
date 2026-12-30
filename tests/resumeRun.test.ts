@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CORVETTE, DINKY } from "../scenarios/blueprints.js";
+import { BLUEPRINT_FORMAT_VERSION, type Fleet } from "../sim/index.js";
 import { Run, runEvolution, type RunRecord } from "../evolution/run.js";
 import { Coevolution, runCoevolution } from "../evolution/coevolution.js";
 import { decodeExact, encodeExact } from "../evolution/exactJson.js";
@@ -44,6 +45,24 @@ describe("a resumed run", { timeout: 120_000 }, () => {
         const resumed = Run.resume(onDisk).finish();
         expect(resumed.generations.map((g) => g.index)).toEqual([0, 1, 2]);
         expect(written(resumed)).toEqual(written(whole));
+    });
+
+    it("reads the claws of one written before they had arms", () => {
+        const record = throughFile(runEvolution([DINKY], { ...settings, generations: 1 }));
+        const resume = record.resume as { format?: number; individuals: { entrant: Fleet }[] };
+        expect(resume.format).toBe(BLUEPRINT_FORMAT_VERSION);
+        const old = { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2, id: 900 } as const;
+        const designOf = (entrant: unknown): { modules: { id?: number }[] } =>
+            Object.values((entrant as Fleet).designs)[0] as unknown as { modules: { id?: number }[] };
+        const claw = (): unknown => {
+            const run = Run.resume(throughFile(record), 2);
+            return designOf(run.living.individuals[0]!.entrant).modules.find((m) => m.id === 900);
+        };
+        designOf(resume.individuals[0]!.entrant).modules.push({ ...old });
+        // One that says it is current is left as it is.
+        expect(claw()).toMatchObject(old);
+        delete resume.format;
+        expect(claw()).toMatchObject({ length: 1, reach: 1 });
     });
 
     it("refuses a run with nothing to carry on from", () => {

@@ -36,9 +36,9 @@ inside any one file is not contiguous.
   it — the target disarmed, stranded, both, or simply gone — so a plan can be
   given in advance and worked through as targets are put out of the fight. A WebGL
   viewer draws snapshots of all of it — ships, turret bearings, tracers and the wells
-  bending them — with pause, single-step, a scrub bar to wind it back and on, marked in each side's colour with what decided the battle — the first shot, a core out, a capital out of the fight, a warhead cooking off, a ram, a side with nothing left to fight with (`scenarios/battleEvents.ts`) — each mark naming, while pointed at, what happened there (several together where they fell together), a click on one winding back to just before it and picking out its ship, a speed from a quarter to sixteen times or Auto, which runs fast while the sides close and slows so the first shot is a couple of real seconds off, then holds 1x while anything is in reach or has fired in the last 5 s — counting only what is in shot, and a ship under a third the size of the largest in shot slowing it less in proportion, so a dogfight among fighters beside capitals is a detail at 3x — and goes back to 1x once the battle has settled: no armed ship with an enemy left, or 20 s since the fighting with nobody firing, in reach or closing; it never moves the camera (`host/autoSpeed.ts`; the skirmish and evolution pages start on it), and zoom and pan over an
+  bending them — with pause, single-step, a scrub bar to wind it back and on, marked in each side's colour with what decided the battle — the first shot, a core out, a capital out of the fight, a warhead cooking off, a ram, a side with nothing left to fight with, an FTL probe coming or leaving (`scenarios/battleEvents.ts`) — each mark naming, while pointed at, what happened there (several together where they fell together), a click on one winding back to just before it and picking out its ship, a speed from a quarter to sixteen times or Auto, which runs fast while the sides close and slows so the first shot is a couple of real seconds off, then holds 1x while anything is in reach or has fired in the last 5 s — counting only what is in shot, and a ship under a third the size of the largest in shot slowing it less in proportion, so a dogfight among fighters beside capitals is a detail at 3x — and goes back to 1x once the battle has settled: no armed ship with an enemy left, or 20 s since the fighting with nobody firing, in reach or closing; it never moves the camera (`host/autoSpeed.ts`; the skirmish and evolution pages start on it), and zoom and pan over an
   auto-framing camera, by mouse or by touch (pinch to zoom). A ship clicked or tapped is picked out — the larger of two under the click while the smaller is drawn too small to see, so a click on a carrier does not pick out a fighter on its deck — ringed, a line to what it is fighting with how far off it is written upright on the line just past its ring — or, while it is shown in a window, just outside the window on the side facing its target, clear of the target's — so the figure stays with the ship and in frame while it is, every arc and
-  where its guns will fire drawn for it alone, whatever A is set to — until Escape or a tap on empty space; on the evolution page's battles too. Picking it moves the camera only while it is still fitted, never once it has been moved by hand: then Fit (F) does, framing it with what it is fighting and escorting, the asteroid or hulk it is scavenging, and what it is keeping clear of most. Where it or its target is off screen, or under 16 px across and a close-up would show it at least half as big again (`CLOSE_UP_GAIN`), it is shown close up in a window of its own over the view, sized by its ship at one zoom for every window — so the two are drawn to scale, a Gunship's about 150 px and a Corvette's under half that — between 64 and 240 px, all of them shrunk together so none takes more than 35% of the view's shorter side, and then all scaled by the close-up size in the page's menu, 50% to 150%, remembered with A and C: over the ship if it is on screen, against the edge it is beyond if not, with a pointer towards it, the picked ship's window framed solid and its target's dashed, with how far the target is from it. With several ships picked, one that drops out of the fight or loses its core stays picked, and framed, while its blacked-out tile stays in the strips, and is let go when that goes, and they are all drawn alike, none leading: each is ringed with the way to its target and its orders drawn, with no bands, arrows, arcs of its own or range, and none gets a window, and their target gets one only if they all share it. Clicking a window picks its ship and frames it. Each side's ships are shown live down the view's edges, a tile each by a camera of its own, turned with its ship so the ship always faces in from its edge, right on the left and left on the right — the even sides on the left, the odd on the right, and past five tiles an edge (`MOST_TILES`) a side's commonest design, fighter or not, sharing a tile that shows the least damaged of them, by the mass of what is left of each, and how many there are, then the next commonest, until five are left or every tile is a design of its own; smaller tiles and then a count of the rest when a side has more than fit — and a click on a tile picks and frames its ship, or every ship a shared tile stands for, and Shift and a click adds them to what is picked, or lets them go if they all are; a tile whose ships' robots are bringing in metal from rock or wreckage says how much a minute, over the last 20 s of battle (`render/income.ts`); each tile has a bar along its foot of how much of its ships is left, lit just inside its frame for a moment when they are hit, and a ship out of the fight keeps its tile, blacked out with when it went, after those still in it; T hides and shows them, remembered with A and C, and the view frames between them. Ships well out of a view are not drawn, so a window costs little. Rounds and beams are drawn as light, or with C in the colours of the side that
+  where its guns will fire drawn for it alone, whatever A is set to — until Escape or a tap on empty space; on the evolution page's battles too. Picking it moves the camera only while it is still fitted, never once it has been moved by hand: then Fit (F) does, framing it with what it is fighting and escorting, the asteroid or hulk it is scavenging, and what it is keeping clear of most. Where it or its target is off screen, or under 16 px across and a close-up would show it at least half as big again (`CLOSE_UP_GAIN`), it is shown close up in a window of its own over the view, sized by its ship at one zoom for every window — so the two are drawn to scale, a Gunship's about 150 px and a Corvette's under half that — between 64 and 240 px, all of them shrunk together so none takes more than 35% of the view's shorter side, and then all scaled by the close-up size in the page's menu, 50% to 150%, remembered with A and C: over the ship if it is on screen, and against the edge if not, where the line between the two leaves the view or, with no line in view, as near the ship as it fits, with a pointer towards it, the picked ship's window framed solid and its target's dashed, with how far the target is from it. With several ships picked, one that drops out of the fight or loses its core stays picked, and framed, while its blacked-out tile stays in the strips, and is let go when that goes, and they are all drawn alike, none leading: each is ringed with the way to its target and its orders drawn, with no bands, arrows, arcs of its own or range, and none gets a window, and their target gets one only if they all share it. Clicking a window picks its ship and frames it. Each side's ships are shown live down the view's edges, a tile each by a camera of its own, turned with its ship so the ship always faces in from its edge, right on the left and left on the right — the even sides on the left, the odd on the right, and past five tiles an edge (`MOST_TILES`) a side's commonest design, fighter or not, sharing a tile that shows the least damaged of them, by the mass of what is left of each, and how many there are, then the next commonest, until five are left or every tile is a design of its own; smaller tiles and then a count of the rest when a side has more than fit — and a click on a tile picks and frames its ship, or every ship a shared tile stands for, and Shift and a click adds them to what is picked, or lets them go if they all are; a tile whose ships' robots are bringing in metal from rock or wreckage says how much a minute, over the last 20 s of battle (`render/income.ts`); each tile has a bar along its foot of how much of its ships is left, lit just inside its frame for a moment when they are hit, and a ship out of the fight keeps its tile, blacked out with when it went, after those still in it; T hides and shows them, remembered with A and C, and the view frames between them. Ships well out of a view are not drawn, so a window costs little. Rounds and beams are drawn as light, or with C in the colours of the side that
   fired them, which the evolution page starts with. A, C and the speed are remembered by each page between visits. Every page has a ◀ Menu button. Where a page has something to pause or offer, it and Escape (once there is nothing picked to let go) open a menu, which pauses a battle while open and holds the way back to the main menu, asking first over unsaved work, its keys and mouse table (`?` opens it there), and on a battle the arcs, shot colours and fleet strips; on the Evolution and Library pages and the skirmish's setup screen it goes straight back to the main menu. The Simulator, the skirmish, the campaign and both editors have a full screen button beside it, where the browser allows one (`features/fullScreen/`); full screen lasts from one screen to the next, but the main menu always leaves it. Behind the main menu a battle plays, dimmed and deaf to the keyboard, a stock scene a minute in turn (`DEMO_SCENES`), unless the browser asks for reduced motion. The landing page is the main menu, and there is no bar across the top. **A core's name is painted on
   it when it is built, and never changes**: its builder's side and which of that side's ships the builder is,
   as "Red 5", numbered by which core of the builder's design it is where that design has more than one
@@ -169,7 +169,8 @@ inside any one file is not contiguous.
   differs from what it was when opened, it tints green what a ship built to it as opened would have built
   if refitted to it, draws dashed where they stood what it would take down, and says how many of each, and
   whether it could be refitted at all, or never finished for want of a robot bay (`refitPlan`, matched as
-  `Ships.refit` matches). A panel in the
+  `Ships.refit` matches). Redesigning a ship in a battle, it goes from the ship as it is: a part ordered but not
+  yet built, or shot off, is one it would build. A panel in the
   view's bottom left says what the view draws over the ship: the refit, shown or hidden — hidden to begin
   with — and which firing
   arcs, cycled as A cycles them.
@@ -250,8 +251,8 @@ inside any one file is not contiguous.
   **Hulls come apart, and it takes a blow to do it.** A ship is held together by welds derived from where
   its modules touch, each rated by its section. Damage decides how much of a weld is left; what spends it
   is the impulse that has to cross it, so a hit on an outlying module takes it off and the same hit
-  amidships takes nothing. A round also cuts the welds it passes through, which is a gun shearing a wing
-  off at the root rather than knocking it off. A beam carries no momentum, so nothing it does can _tear_
+  amidships takes nothing. A round also cuts the welds it passes through, no more of them than its
+  energy could, which is a gun shearing a wing off at the root rather than knocking it off. A beam carries no momentum, so nothing it does can _tear_
   anything: what it does instead is boil along every seam its tunnel crosses until one of them is gone,
   and whatever that seam was holding is then simply no longer attached. What comes away is a body of its own with its share of the momentum, the spin
   and the scars — a piece of ship with no core controlling it, which collides and takes damage like any other hull.
@@ -1125,12 +1126,16 @@ inside any one file is not contiguous.
   and a ship's fuel, endurance flat out and Δv. Every stock ship has one or more modules made tanks. Fuel can
   be pumped between two pieces of one hull (`Fuel.transfer`): drawn from the source as an engine draws it,
   and put into the receiver's lowest drain priority first, the hull's mass unchanged and its inertia following
-  the fuel. **A claw** (`claw`) is a box with jaws on its bow face and a pump behind them, pumping
-  `CLAW_PUMP_PER_METRE` for every metre of its width. It closes on whatever its bow meets within 45° — a
-  wreck's or an enemy's module, sound or torn, never a friend still under control — once it is pushed
-  back, stabbing in (§4 Collision), with `CLAW_BITE_FORCE` per metre of its width, so a heavier ship
-  bites coming in slower; by chance: certain on a spent module, `CLAW_GRIP_CHANCE` on a sound one
-  (`clawChance`). One going in too fast to stop short of its full depth glances off. A miss waits
+  the fuel. **A claw** (`claw`) is a block with a pump in it, pumping
+  `CLAW_PUMP_PER_METRE` for every metre of its width, and arms reaching out of its bow face, `reach` metres
+  or half its width (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
+  it that is solid: what stops shots, takes damage and is welded to. Shots pass between the arms, which go
+  when the claw is destroyed. Their movement is only drawn (`render/clawPose.ts`): each spreads as something
+  comes in ahead and draws in as it sinks among them, its point kept on the surface. It closes on whatever its arms meet within 45° — a
+  wreck's or an enemy's module, sound or torn, never a friend still under control — once they have sunk
+  `CLAW_GRIP_DEPTH` of their reach in (§4 Collision), or have stopped short of it, so a slow or light ship takes
+  hold too; by chance: certain on a spent module, `CLAW_GRIP_CHANCE` on a sound one
+  (`clawChance`). One going in too fast for its arms to stop hits with its block. A miss waits
   `CLAW_RETRY`. Closing takes `CLAW_BITE` of the module's capacity, and the two become one body joined by a
   seam across the claw's whole jaw that holds `DOCK_HOLD` times a hook's. While the claw works it pumps
   what the other piece holds into its own (`Ships.pump`), and once its piece is full or the other dry it lets
@@ -1169,7 +1174,15 @@ inside any one file is not contiguous.
   it has just left, say — it first circles outside that ship's radius, as a fighter does a carrier for a pad,
   until the line is clear; not one so near the source that circling it would reach the source, nor a rival
   after the same source.
-  Holding, it idles. An order outranks it, and a fighter closing on a source
+  Holding, it idles, but for an enemy it has chosen within reach of a main gun that bears past what it holds: it turns
+  that gun on it and fires, coasting where it was. **What it was told to scavenge it takes along.** Told next to attack,
+  defend, go somewhere, keep in or out of an FTL probe's circle or fetch its companion, it keeps hold, whatever danger is near and
+  however heavy the wreck, and keeps the order to scavenge last in its queue: it flies and fights as the one body the two are, its
+  robots still taking the wreck apart, and carries on with that order after the rest. A gun the wreck is in front of does
+  not fire, and the ship turns to one that bears. **It lets go for Stop, or for an order that holding on makes no sense
+  with**: to flee, ram, dock, deliver or scavenge another wreck, an enemy near or not, once the companion is back across. After Stop, what
+  it does is its doctrine's, which may go for the same wreck again. It lets go too, as any claw does, full or with
+  nothing left to take. One it took by doctrine alone, never told to, it also drops for danger, as below. Only a blow parts them early: no push or turn of its own loads the grip. An order outranks scavenging, and a fighter closing on a source
   commits as it does to ram. The stock **Scavenger** is built for it, its tank starting a fifth full, and `scavenge` has two of them drain
   three wrecks; evolution draws claws at a weight of one.
   **What a ship keeps for itself**: its doctrine's `fuelReserve`, `metalReserve` and `chargeReserve` (a
@@ -1264,20 +1277,18 @@ inside any one file is not contiguous.
   back; one with no berth to come home to is taken apart into its holds, metal, cargo and all. Those out on the
   rock when the ship is parted from it otherwise are stranded there, as any robot left on a rock is. It is drawn as a deck with a round pad, all
   of one size, for each berth, spread evenly over it in the berths' grid, a robot
-  home sitting on its pad as a disc once it is full and as itself while it is being filled, and the pad of
-  one being built filling round as a ring. A robot is not a body but a place on its hull: it crawls module
+  home sitting on its pad as itself, and the pad of one being built filling round as a ring. A robot is not a body but a place on its hull: it crawls module
   to module across the welds the hull was built with, and across a seam only onto wreckage, at `ROBOT_SPEED` over a
   ship's modules and faster over broader ones in proportion past `ROBOT_ROOM` across, up to `ROBOT_TOP_SPEED` over an
   asteroid's rock (`robotSpeedOver`, the narrower of the two it crosses between), and is drawn there as
-  a beetle facing the way it crawls, its two wing cases bars that empty as it spends its charge and its
-  metal, at its own spot on each module, inside its outline, from which it crawls to its spot on the next by
+  facing the way it crawls, swinging round as it turns, at its own spot on each module, on its block (`blockIn`) and never on a bell, a barrel or a claw's arms, from which it crawls to its spot on the next by
   where the two meet (`doorBetween`), so it arrives where it works, stays on the matter, and a body's robots stand spread over a module rather than in a heap. Its spot in its own bay
-  is its berth, so it walks home onto its pad; on a moored ship's claw, and on the rock the claw grips, it is
-  where the claw grips, so it steps from hull to rock without moving. Over a broad module it
+  is its berth, so it walks home onto its pad; on its way across a moored ship's claw to the rock it
+  grips, or back, it is where the claw grips, on both, so it steps from hull to rock without moving. Over a broad module it
   keeps its own pace, up to `ROBOT_PACE_SPREAD` of the speed the module allows beyond `ROBOT_SPEED` slower, so a
   crowd out on rock spreads out rather than marching in step. It is drawn over every capital hull and its mounts and under every fighter, flying or landed. It sets out with `ROBOT_LOAD` of metal and `ROBOT_CHARGE` it may spend, goes to
   the damaged module of its ship's that matters most — cores and robot bays, then engines and weapons, then the rest, the
-  one fewest robots are after, the nearest of those, and never one already with as many robots as its area
+  one fewest robots are after, the nearest of those, and never one already with as many robots as its block
   has room for (`robotsOn`, one to `ROBOT_WORK_AREA`) — and mends it at `ROBOT_REPAIR_RATE`, at a pad's costs:
   `REPAIR_ENERGY_PER_JOULE` of what it carries, and the metal the module shed and `REPAIR_WASTE` more, drawn
   from its piece of hull. It goes straight on to the next job, and home once it is short of either; its bay
@@ -1586,12 +1597,42 @@ inside any one file is not contiguous.
   a rock, while its companion is off its core's piece of hull**: whatever would have it let go, danger or an order,
   it calls the companion in first, job or no job, and lets go once it is across. So does a slipway or a friend's
   dock, and a refit leaves the claw it is moored by until then. Only being shot, torn or knocked loose leaves it behind.
+  **A repair robot looks like the companion's kin** (`render/robot.ts`, drawn alike in 2D and 3D): the same faceted head and
+  abdomen, 1.2 m long, but with its head tucked a third of the way into its abdomen, two eyes, and a flat bottom just off the hull, a little below its widest, so it sits low. Its gauges are
+  the same cells, charge on its left and metal on its right. It has legs, but they never show past its body, as there may be hundreds of robots
+  and all of them are drawn at once. At work it stays level, with a small flickering light and a few sparks at its tools (`render/robotWork.ts`),
+  drawn over the hull without lighting it; further out the light is a point, so a hull being mended twinkles, and further still nothing. Zoomed out, its panels go first, then its shape, for a dot.
+  **The companion is a construction robot that happens to look like a spider** (`render/companion.ts`, drawn alike in 2D and 3D): a small head, a bulbous
+  abdomen that is its metal store and battery, and eight long thin legs for next to no gravity, the front two shorter as they are its
+  hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to
+  its middle, its shadow falling well clear, and folds down onto its pad whenever it is home. **Its body and feet are simulated**
+  (`sim/companionBody.ts`): four feet stay planted while the other four step, in long strides, quicker the faster it goes; a planted foot
+  never slides, and each is put on the nearest hull to where it would rest, or held up where there is none in reach. **Its legs are kept from tangling:**
+  each has a wedge of ground of its own, between lines that spread out from midway between its hip and the next, and puts its foot nowhere else, so no two
+  legs cross. A foot about to leave its wedge, or whose leg is out straight, is up and stepping at once, while three others hold. Only skidding in to land do they trail across each other. It takes
+  0.8 s to rise off its pad before it goes anywhere, and as long to settle. **At work** it stands on the hull beside the job, its whole
+  body tipped nose down and its hands either side of two short points under its eyes, which weld what it builds or mends and cut
+  what it takes apart, with light and sparks (`render/companionWork.ts`), shuffling round to another side of it every few seconds, unless it is too small for it to stand on. **Any robot stands on what a part is welded to, to work on one too small to
+  stand on** (`footholdOf`, `sim/robots.ts`): its block less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. Starting a module, a repair robot stands at the edge that will join on to, spread along it with the rest, and reaches over it. As the module grows, one more of them walks onto it for each `ROBOT_WORK_AREA` it has, the rest still working from beside it until all are on or it is up; and they come back off one they are taking apart the same way (`shareOut`). A repair robot is lost with what it stands on.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
-  leaps for a wreck near its ship, takes that part off it and leaps back. It pushes off from the hull and cannot steer after, so the leap goes a
-  little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. It leaves only when
-  a miss is under 1 in 500, and until then says whether its ship has to be closer or slower; laden, it leaps slower. If it misses it is adrift, and any part of
+  leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
+  forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off, nor, while it is on its way back, correcting the last 1 m/s of its speed under it.
+  It pushes off from the hull, unevenly, which leaves it turning at about 55° a second, and cannot steer after, so the leap goes a
+  little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. In flight its legs are spread out all round it, and as it reaches for the hull none folds in under its body. It leaves only when
+  a miss is under 1 in 500, from the furthest out that way if something stands in the way from everywhere, judged by how its mark will have turned by the time it gets there, and until then says whether its ship has to be closer or slower; laden, it leaps slower. **It skids in to land**
+  (`sim/companionSkid.ts`): it meets the far hull as fast as it leapt and slides on over it, still turning, its feet dragged along behind on
+  taut legs. Each foot takes its own chances: it glances off, scrapes along and loses contact, or gets a hold, which either stops it with a
+  jerk or is torn loose, and none is picked to be the one that holds. Each tug pulls as hard on the hull as on it. Its weight is in its abdomen, behind its hips, so a pull on any leg swings its abdomen on round past what has hold, and it mostly ends up facing back the way it came, much as somebody sliding who grabs hold with their hands would. It clings harder where the hull runs out, and always
+  stops; then it hangs from its hold, eases its body over the feet that have hold, and back far enough over the hull for the rest to go down where they naturally would, and stays there another second or so, shaking itself. Those that had hold never let go until that is over, and it does nothing else before then. Its feet strike sparks, and what they scrape off its
+  speed goes into the hull as damage: far too little to matter, but each scratch shows until that part is mended (`sim/scars.ts`). It holds on to the
+  block of a module alone, never an engine's bell, a gun's barrel or a claw's arms.
+  A foot with no hull in reach as it lands is held out towards the nearest, ready to take hold. If it misses it scrabbles for a hold, then curls up and goes still, its knees out all round it, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
   its own ship passing within 2 m picks it up, which is what the order to recover it flies for. In open space a
-  round or beam through it destroys it. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
+  round or beam through it destroys it, once it is clear of the hull it left.
+  **The companion outlives what it stands on.** Destroyed under it, the part throws it clear at 1 m/s, and it is adrift. Broken off with it on, the piece carries it along, and the same
+  order brings the ship close by and still, for it to jump back; or the ship takes the piece in its claw, and it walks home. A piece carrying it round
+  faster than 1.2 m/s cannot be jumped from, so it lets go of that once its ship is beside it, and is picked up. It waits rather than step onto a part that will burn through within 3 s, whosever flame it is.
+  It is lost for good only if hit in open space, caught in a circle of space as a probe comes, or left behind as one leaves. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything
   under control keeps clear of it, but a hulk cannot, and dragging a wreck it cannot dodge. Closing on a
   source, it keeps clear of hulks and of nothing else.
@@ -1719,18 +1760,24 @@ inside any one file is not contiguous.
   their way: each takes doctrine's `claimSpacing` (four) of its own widths of the ring its middle sits on
   round it (`claimsOf`), so a small rock is one big ship's, and a small ship does not crowd a big friend
   off it. **It comes in square to the surface** (`chooseGrip`, `squareUp`): it
-  picks a point on an outside face of its source facing it, preferring one wide enough for its jaws and
-  with room out in front of it, four of its radii deep and its width across, so not the floor of a notch,
-  and among those the nearest for how rich its rock is in ore and ice, so its robots start on the vein;
-  never a hull mount's barrels or lenses, nor the face of its block they stand on, which a claw does not
-  close on (`Contacts.outlet`), so it goes round to another face; keeps it in the source's frame, so it turns with a tumbling wreck, and looks again each second while
-  still well out, or once the face's module is spent. It makes for a gate a radius out along the face's
-  normal, its jaws on the source's middle until near and then turned on to the face, and once on that
+  picks a point on an outside face of its source, preferring one wide enough for its jaws and
+  with room out in front of it, four of its radii deep and its width across, so not the floor of a notch or beside a gun,
+  and among those the shortest way round for how rich its rock is in ore and ice, so its robots start on the vein;
+  one facing away from it only if it has that room;
+  never a hull mount's barrels or lenses, nor another claw's arms, nor the face of the block they stand on, which a claw does not
+  close on (`Contacts.outlet`), so it goes round to another face; keeps it in the source's frame, so it turns with a tumbling wreck, and looks again each second until
+  near its gate, or once the face's module is spent. It makes for that gate, a radius out along the face's
+  normal, going round its source rather than across it. **Where its source is turning it plans where to meet it**
+  (`planEntry`): it comes on to the gate's circle as fast round as the source turns there and as fast in as it
+  means to touch down, so straight in at no spin and nearer the tangent the faster it turns, and picks the face
+  that will be there as it arrives. Its jaws are on the source's middle until near and then turned on to the face, and once on that
   line and square to the face closes straight in at the speed it means to touch down at, braking for it on
   the way to the gate rather than near the face, where its retros' exhaust would shove and spin what it was
-  closing on; all moving as that point of the source does, carried round with it if it spins, and held
-  against its well's pull, which it otherwise lagged by a metre a second. It
-  touches down no faster than its claw's spring could stop it in its stroke (`clawArrival`): the
+  closing on; all moving as that point of the source does, carried round with it if it spins, once it is near
+  the gate, the turning of its own way in allowed for (without which it circled the gate rather than settling there), and held against its well's pull, which it otherwise lagged by a metre a second. **One spinning too
+  fast to be carried round with** (`spinsTooFast`), which it is sent after only by an order, it does not line up
+  with: it closes straight in on the middle, and takes whichever face comes round to it, until it has slowed by a sixth more. It
+  touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): the
   middle of the claw's band for a light ship, slower for a heavy one, whose claw was otherwise driven
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
@@ -1911,11 +1958,78 @@ so decisions are never under time pressure.
 | Orders          | Every order is _(target object, allowed distance range, allowed approach-angle range)_, mostly defaulted from doctrine — so issuing one collapses to picking a target. Fixed points in space rarely make sense; orders are relative to objects. A ship holds a **queue** of them and works through it in the order given, each carrying the condition that finishes it.                                                                                                                                                                             |
 | Scale rationale | Small numbers are a design requirement, not a technical limit: you must be able to attribute a battle outcome to a design change.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-**The campaign** (§8 step 18, begun: its prologue plays as far as the gunship, where the probe's countdown will start) is story driven: the player is a core with one companion robot,
+**The campaign** (§8 step 18, begun: its prologue plays to the end, in the bubble of the FTL probe the player gets away in) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
-kind. The player loses with their own core,
-the companion, or a ship out of control for a minute with an enemy still about. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was. Its
-prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
+kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was. Each kind takes its own
+number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
+the companion, a ship out of control for a minute with an enemy still about, or an FTL probe that leaves without them, and can wind the battle back at any time, to the start of any
+step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
+and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
+few seconds, each save being the whole battle written out, so the player always carries on where they left off
+and can go back to the start of any scene they have reached.
+
+What the companion says as a step begins comes a line at a time, and the battle is held from that very step until the player has clicked, tapped or
+pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its remarks on how they are getting on hold nothing up. What it calls out for whenever it happens, whatever the step, is waited for
+too (`Scene.calls`): that it has missed its jump, been thrown off, or gone with a piece that broke off, and needs fetching. A scene wound back does not wait over words already read.
+The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it.
+
+Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
+
+A tile in the fleet strips shows its ship without the arcs, ranges, rings, arrows and order marks the main view draws over it, selected or not; being selected only brightens its frame.
+
+In the fleet strips ships of about a size share a scale, up to 2.5 times between them (`spansOf`,
+`render/fleetStrip.ts`), so they can be compared by eye. The largest ship of either side fills its tile. A smaller
+lot is drawn closer up, its largest filling a share that goes by the cube root of how it compares, never under about
+a third and never so much that a ship looks larger than one that is. It goes by ships as built, so damage changes no
+scale. One joined to something, as by its claw, is drawn far enough out to show both, which changes no other tile's
+scale, and it is compared with the others without it. A tile at another scale than the ship compared with
+(`comparedWith`) has that ship in it too, to scale and in its side's colour, friend or foe: a shape in the corner,
+running off the edge if it must, or an outline round the tile's ship where it is over twice as large; where that
+would not fit the tile, its bow comes in behind the tile's ship instead, so that an edge of it always shows
+(`hullReach`). It is the ship the player is in the campaign, else the one selected, else the largest on their side.
+Its guns' barrels are in the picture, as they point at rest, but are not counted in whether it fits. The ship
+editor's rosettes draw the ship by the same code (`drawSilhouette`).
+
+**The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
+the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
+It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.
+
+The last of the prologue's raiders beaten, an FTL probe is seen coming, 500 m from whichever of their wrecks is least trouble to reach and drifting as that does, or from the player's ship if none is near: long enough off to strip the wreck.
+As it lands three raiders set out from 5 km away and a gunship from 8 km, and only the raiders are in range before it leaves, two and a half minutes later. The scene goes on in the bubble, against any raider that came along, and ends once it is safe; the player may stay, and fly, mend and redesign there.
+
+**An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
+may drift. As it comes, every module in or across its circle is gone, with no debris left of it, and so is any debris or fuel there already. As it leaves, every module across the edge is,
+which cuts a hull there in two, and what is inside goes with it whoever it belongs to: `Battle.carried` is that part of
+the battle, which plays on by itself and is what the next scene starts from. A battle can instead go with the probe itself (`ridesProbe`), always or only if a given ship is aboard, so a viewer sees the place change round them. The artifact is a body nothing damages or
+moves, so ships are sent to it as to an asteroid. An asteroid's kernel is out of its reach, though the rock round it is not.
+
+A wave of gravity goes with each jump, strongest at the circle's edge and fading beyond it, pushing hulls, rounds and debris alike. Before it comes,
+a push outwards builds for ten seconds, enough to throw clear all but what is in the middle of the circle, then flips to a short, hard pull that takes back about half the speed it gave. A white glow spreads from the middle as the push builds, lighting what is near. Before it leaves, a gentler pull builds, then
+a kick outwards, and nothing in the circle feels either. The wave does no damage, though being thrown into something does. A pilot it is too strong for rides it out.
+
+Until it comes, pilots keep clear of its circle as they do of a rock (`avoidProbe`), and go round it to what is beyond. One inside flies out, and one sent to something
+inside waits just outside.
+In a bubble they keep off its edge from the inside (`keepInside`), starting to stop in time for it. They keep off the probe and the edge by no more than leaves room to be between them, so a big ship in a small
+bubble still settles. A ship that means to fight from further off than the bubble has room for (`roomBehind`) backs off only as far as it can and fights from there, bow to its enemy. In ordinary space nobody minds the edge unless told: being left behind, or cut in two, is the player's mistake to make.
+A ship can be told to **approach the probe**, from the start of the countdown: it waits outside until it comes, then holds in the part of the circle clear of the probe and of the edge, and goes on doing so in the
+bubble. Or it can be told to **flee the probe**: it gets out of the circle and stays out, until the probe has gone. Either way it fights what comes in reach from there. A right-click on the probe tells ships to approach it.
+
+Nothing can move, damage or join onto it: what runs into it bounces off, torn or not, damaged as by any hard collision. While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
+turns back what comes at it slower than 10 m/s either way, so wrecks and rocks roll off it instead of being cut as the probe leaves. It pushes everything alike, as gravity pulls; a pilot asks for as much more push as cancels it where the ship is, so a ship strong enough climbs over and does not shoot in past it, and one too weak needs a run at it. In a bubble the edge is a
+wall: nothing for the first 40 m, then ever steeper, turning back a hull at 50 m/s or more. A round is turned back at the edge as off a mirror unless it comes straight at it
+faster than 1000 m/s, so a gun fired in a bubble may well hit whoever fired it, and pilots know nothing of that; a fused shell mostly bursts by its target first. Beams go straight out. Whatever reaches the edge is destroyed without trace.
+
+It is drawn (`render/probe.ts`) as two square pyramids of grey bars with glowing white faces between them, one pointing straight
+up and one straight down, turning opposite ways, with a sphere between them that only the 3D view shows. From above, the lower
+one's corners stand out past the upper one's sides as they turn. From the start of the
+countdown until it leaves, a white ring marks its circle and the time left stands beside it, or beside where it will come. While that is off
+screen it has a close-up, whatever is picked: the whole circle until it comes, then the probe. Clicking it before then moves the view to the circle.
+Wherever it pushes things away it glows white, brighter the higher up the hill the push rolls things down: beside it, brightest right along its circle's edge and fading either side, and up to solid white at a bubble's. Past a bubble's edge there is only pure white: no plume, beam, firing arc or glow is drawn out there.
+As it comes and as it leaves, its whole circle turns solid white, with a glow round the edge that lights what is near, and fades over a couple of seconds.
+In a battle that went with it, everything beyond the circle is then white, and the grid in it is rings and spokes about the probe, so it is plain that
+the ships are in the probe's **bubble**, and how much room they have there, rather than in ordinary space.
+
+The campaign's prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
 
 ---
 
@@ -2461,7 +2575,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   back to it, shared by their masses so their centre of mass stays put; otherwise where they ended
   stands. Rotation over the step is not swept. Three approximations, all of
   them affordable because a collision here is a rare violent event rather than a pile of resting
-  bodies: **one contact per pair of hulls**, the deepest module against the deepest module, where a
+  bodies: **one contact per pair of hulls**, and another where a claw's arms are in one of them, the deepest module against the deepest module, where a
   manifold of two points would be needed to hold two hulls flat together; the contact acts through the
   **middle of the overlapping face** rather than a corner, so two ships meeting squarely shove rather
   than spin; and the overlap left after the impulse is corrected out over a few steps rather than
@@ -2471,9 +2585,13 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   `ROCK_SINK`, and never past half the thinner module's thickness (`ROCK_SINK_SHARE`), pushed back like a
   damper (`ROCK_DAMPING`), in proportion to how fast the two close and not at all once they stop, the overlap
   left; rock and kernels hold what rests on them against sliding and rolling, up to `ROCK_FRICTION` of the
-  push along the contact, so a wreck turns with its rock; and **a claw** met square on stabs in, pushed back by a spring
-  and damper per metre of its width (`CLAW_STIFFNESS`, `CLAW_DAMPING`), no harder than the spring at
-  `CLAW_DEPTH` of its length in, where it is met hard, and held sideways.
+  push along the contact, so a wreck turns with its rock; and **a claw's arms** never stop anything hard.
+  Met square on they stab in, pushed back evenly enough to stop `CLAW_GRIP_DEPTH` of their reach in, no harder
+  than `CLAW_STRENGTH` per metre of the claw's width, and held sideways; met any other way they drag, as rock
+  does. Which way something came is read from how the two are moving, so what crosses the arms drags however
+  little of it is past their points; what has come to rest is taken by the shorter way out. Their depth is
+  measured along them, since they go in deeper than the shallowest way out, and they never stand in for what
+  else has met, which the claw's block does.
 - **The spatial index is for queries, not collision pairing.** At a few hundred bodies, a sort along x and
   testing each body against its neighbours there is cheaper than keeping an index for it; the pairs are
   still taken in body order, so contact order does not depend on the sort. What is expensive is thousands of
@@ -2788,6 +2906,12 @@ TypeScript throughout. Four layers, one contract: **commands in, snapshots out.*
 - **Browser storage can be evicted** — by storage pressure, privacy settings, or the user clearing
   site data. Call `navigator.storage.persist()`, keep an "export database" action prominent, and
   prompt after long runs. Anything you'd be upset to lose must end up as a file on disk.
+- **A campaign save is the whole battle written out,** never a seed and the orders to replay, which any change to how
+  battles play out would break. It is kept in IndexedDB, and exports to a file. A save from an older version loads
+  with whatever is new filled in, and old saves kept as test files show when a change stops that. One from an older
+  blueprint format is refused until it is given an upgrade, since the figures its ships hold may mean something else now.
+- **A ship keeps its own copy of the design it was built to,** so editing a design never changes ships already built.
+  Renaming a design makes it a new one, and old versions are neither numbered nor listed.
 - **No server** until there's a concrete reason. A static site never rots and costs nothing to keep
   alive through dormant periods.
 
@@ -2956,4 +3080,6 @@ Recorded so they aren't reopened without new information.
 | An escort's fight and its charge weighed together as two wants  | Against an enemy moving away from its charge, the blend settles halfway and the escort trails at half the enemy's speed, staying with neither: in Beam Carrier the Dinky Beams fell further behind a crippled ship they had plenty of fuel to catch. It stays or goes by whether an enemy is in its own reach of its station (`shipDecide.guard`). |
 | Real-time PvP                                                   | Incompatible with pause-to-think.                                                                                                                                                                                                                                                                                                                  |
 | A backend server                                                | Hosting, auth and sync are ongoing work and cost for a project that goes quiet; a static site never rots.                                                                                                                                                                                                                                          |
+| Campaign saves replayed from a seed and the orders               | Tiny, but 12 s to load after 12 minutes of play, and broken by any change to how battles play out: 8 of 43 merges to the simulation in 11 days.                                                                                                                                                                                                                                                                                                    |
+| Numbered design revisions, or ids apart from names              | Numbers would forbid renaming a design in service; ids would move every lookup by name. Each ship carrying its own copy needs neither, at the cost of not being able to look up an old version.                                                                                                                                                                                                                                                    |
 | Campaign first                                                  | Needs progression and campaign-only mechanisms as well as authoring — scripted missions, pacing, narrative — the least-proven discipline. Skirmish is a complete loop and a better environment for the adaptive enemy anyway (hundreds of battles, not fifteen).                                                                                   |

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { describeRange, insetAt, insetFor, insetsFor, labelAlong, labelBeside, separate, type InsetShip } from "../render/inset.js";
+import {
+    describeRange,
+    PROBE_COMING,
+    insetAt,
+    insetFor,
+    insetsFor,
+    labelAlong,
+    labelBeside,
+    separate,
+    type InsetShip,
+} from "../render/inset.js";
 
 const W = 1000;
 const H = 600;
@@ -64,6 +74,53 @@ describe("a close-up window", () => {
     });
 });
 
+describe("a close-up window for a ship with a line to it", () => {
+    const at = (x: number, y: number): { x: number; y: number } => ({ x: W / 2 + x, y: H / 2 - y });
+    const lined = (x: number, y: number, ...rest: [number, number][]): InsetShip => ({
+        ...ship(x, y, 50),
+        line: [at(x, y), ...rest.map(([a, b]) => at(a, b))],
+    });
+    const centre = (inset: { x: number; y: number; size: number }): { x: number; y: number } => ({
+        x: inset.x + inset.size / 2 - W / 2,
+        y: H / 2 - inset.y - inset.size / 2,
+    });
+
+    it("goes against the edge where the line leaves the view, not level with the ship", () => {
+        const inset = insetFor(lined(4000, 2000, [0, 0]), CAMERA, W, H, SETTINGS)!;
+        expect(inset.x + inset.size).toBeCloseTo(W - SETTINGS.margin);
+        expect(centre(inset).y).toBeCloseTo(centre(inset).x / 2);
+        expect(inset.toward).toBeCloseTo(Math.atan2(-2000, 4000));
+    });
+
+    it("goes on the stretch of a bent line nearest its ship", () => {
+        const inset = insetFor(lined(4000, 100, [0, 100], [-300, -200]), CAMERA, W, H, SETTINGS)!;
+        expect(inset.x + inset.size).toBeCloseTo(W - SETTINGS.margin);
+        expect(centre(inset).y).toBeCloseTo(100);
+    });
+
+    it("goes at its own end of a line across the view between two ships off it", () => {
+        const right = insetFor(lined(2000, 400, [-2000, -400]), CAMERA, W, H, SETTINGS)!;
+        const left = insetFor(lined(-2000, -400, [2000, 400]), CAMERA, W, H, SETTINGS)!;
+        expect(right.x + right.size).toBeCloseTo(W - SETTINGS.margin);
+        expect(left.x).toBeCloseTo(SETTINGS.margin);
+        expect(centre(right).y).toBeCloseTo(centre(right).x / 5);
+        expect(centre(left).y).toBeCloseTo(centre(left).x / 5);
+    });
+
+    it("goes as near its ship as it can when none of the line is in view", () => {
+        const far = lined(2000, 100, [2000, 4000]);
+        expect(insetFor(far, CAMERA, W, H, SETTINGS)).toEqual(insetFor(ship(2000, 100, 50), CAMERA, W, H, SETTINGS));
+    });
+
+    it("does not cover the ship at the other end, and stays on the far ship's side of it", () => {
+        const [inset, ...rest] = insetsFor([ship(440, 0, 15, 2), lined(3000, 200, [440, 0])], CAMERA, W, H, SETTINGS);
+        expect(rest).toEqual([]);
+        // Slid up the edge it is against, as the far ship is above.
+        expect(inset!.x + inset!.size).toBeCloseTo(W - SETTINGS.margin);
+        expect(inset!.y + inset!.size).toBeLessThanOrEqual(H / 2 - 15);
+    });
+});
+
 describe("two close-up windows", () => {
     it("are kept apart when their ships are close", () => {
         const [a, b] = insetsFor([ship(2000, 0, 50, 1), ship(2000, 20, 50, 2)], CAMERA, W, H, SETTINGS);
@@ -112,7 +169,22 @@ describe("reading a close-up", () => {
     });
 });
 
+describe("the close-up of where the FTL probe will come", () => {
+    it("is told apart from no close-up at all, though it has no body", () => {
+        const inset = insetFor(ship(5000, 0, 10, -1), CAMERA, W, H, SETTINGS)!;
+        expect(insetAt([inset], inset.x + 5, inset.y + 5)).toBe(PROBE_COMING);
+        expect(insetAt([inset], inset.x - 5, inset.y + 5)).toBe(-1);
+    });
+});
+
 describe("placing a range label", () => {
+    it("keeps to the part of the view nothing covers", () => {
+        const box = { x: 900, y: 440, size: 60 };
+        const at = labelBeside(box, Math.PI / 2, 200, 14, 4, W, H, [], { left: 0, top: 0, right: W, bottom: 505 });
+        expect(at.y + 7).toBeLessThanOrEqual(505);
+        expect(at.x + 100 <= box.x || at.y + 7 <= box.y).toBe(true);
+    });
+
     it("goes on the line just past the ship, not out at the middle", () => {
         const at = labelAlong(100, 100, 1, 0, 20, 1000, 40, 14, 6);
         // 20 px out, 6 more, and half the label's width.

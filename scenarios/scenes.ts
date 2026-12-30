@@ -21,9 +21,10 @@ import { mining } from "./mining.js";
 import { rivalMines } from "./rivalMines.js";
 import { broadside } from "./broadside.js";
 import { hooked } from "./hooked.js";
+import { probe, ProbeCast, probeDuel } from "./probe.js";
 import { prologue } from "./prologue.js";
 import { salvageRun } from "./salvage.js";
-import { leap } from "./leap.js";
+import { leap, LEAPS } from "./leap.js";
 import { catamaranRefits, mending, refitting } from "./mending.js";
 import { scavenge } from "./scavenge.js";
 import { factory, padRebuild } from "./carrier.js";
@@ -34,6 +35,7 @@ import { rearm } from "./rearm.js";
 import { tanker } from "./tanker.js";
 import { CRIPPLINGS, crippledLanding } from "./crippledLanding.js";
 import { ROCK_CRIPPLINGS, rockLanding } from "./rockLanding.js";
+import { APPROACHES, SPINNING_WRECKS, spinningWreck } from "./spinningWreck.js";
 import { ORBITING_VARIANTS, orbiting } from "./orbiting.js";
 
 /** The seed every scene is built from, so a scene looks the same each time it is opened. */
@@ -44,6 +46,10 @@ export interface Scene {
     /** The versions of this scene a viewer can pick between, by name; `create` takes the index of one. */
     readonly variants?: readonly string[];
     create(variant?: number): Battle;
+    /** The ships the camera follows in a variant, by index, rather than all of them. */
+    follows?(variant: number): readonly number[];
+    /** How the fleet strips show it, where not as usual: the wrecks side `salvager` could take listed too, and tiles for `most` ships a side before they share. */
+    readonly strips?: { readonly salvager: number; readonly most: number };
 }
 
 /** The battles a viewer offers, by name, in the order it lists them, each in a light of its own. */
@@ -138,7 +144,17 @@ export const SCENES: readonly Scene[] = [
     { name: "Mending", create: () => lit(mending(SCENE_SEED), LIGHTS.noon) },
     { name: "Refitting", create: () => lit(refitting(SCENE_SEED), LIGHTS.daylight) },
     { name: "Campaign 1 - Prologue", create: () => lit(prologue(SCENE_SEED), LIGHTS.nebula) },
-    { name: "Companion's Leap", create: () => lit(leap(SCENE_SEED), LIGHTS.nebula) },
+    {
+        name: "Companion's Leap",
+        variants: LEAPS,
+        create: (variant = 0) => lit(leap(SCENE_SEED, undefined, variant === 1), LIGHTS.nebula),
+    },
+    {
+        name: "FTL Probe",
+        variants: ["Left behind", "Going with it", "Fighting in the bubble"],
+        create: (variant = 0) => lit(variant === 2 ? probeDuel(SCENE_SEED) : probe(SCENE_SEED, variant === 1), LIGHTS.nebula),
+        follows: (variant) => (variant === 1 ? [ProbeCast.Traveller] : []),
+    },
     { name: "Catamaran Refits", create: () => lit(catamaranRefits(SCENE_SEED), LIGHTS.ice) },
     { name: "Scavenge", create: () => lit(scavenge(SCENE_SEED), LIGHTS.dusk) },
     { name: "Pad Rebuild", create: () => lit(padRebuild(SCENE_SEED), LIGHTS.noon) },
@@ -158,6 +174,13 @@ export const SCENES: readonly Scene[] = [
         name: "Rock Landing",
         variants: ROCK_CRIPPLINGS.map((crippling) => crippling.name),
         create: (variant = 0) => lit(rockLanding(SCENE_SEED, ROCK_CRIPPLINGS[variant]), LIGHTS.daylight),
+    },
+    {
+        name: "Spinning Wreck",
+        variants: SPINNING_WRECKS.map((trial) => trial.name),
+        create: (variant = 0) => lit(spinningWreck(SCENE_SEED, SPINNING_WRECKS[variant]), LIGHTS.gold),
+        // All of them, so that which wrecks have been caught, and so are no longer listed, can be told at a glance.
+        strips: { salvager: 0, most: APPROACHES },
     },
     {
         name: "Orbiting",

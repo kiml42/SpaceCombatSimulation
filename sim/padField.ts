@@ -3,12 +3,17 @@ import { bayInside, bayLayout, bayNoseOut, footprintOf, type BayLayout, type Shi
 import { wellPull } from "./gravity.js";
 import { abs, angleDelta, clamp, cos, length, max, min, PI, sin } from "./math.js";
 import { Claim, Resource } from "./supply.js";
-import { dockFree, modulePlace, padFree } from "./shipDocking.js";
+import { dockFree, modulePlace, newPlace, padFree } from "./shipDocking.js";
 import { bayDoor, bayWall, type ModuleSpec } from "./modules.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipFlight from "./shipFlight.js";
 import { NO_TARGET, type Ships } from "./ships.js";
 import { NONE } from "./none.js";
+
+/** Each place a module is asked for every step, kept so asking allocates nothing. */
+const PLACE_HELD = newPlace();
+const PLACE_PULL = newPlace();
+const PLACE_FIELD = newPlace();
 
 /**
  * A pad's field: magnets that take hold of a fighter over the pad it is
@@ -125,7 +130,7 @@ function over(ships: Ships, bodies: Bodies, i: number): number {
         return length(rx, ry);
     }
     if (!padFree(ships, bodies, c, pad)) return Infinity;
-    const place = modulePlace(bodies, cb, host, pad);
+    const place = modulePlace(bodies, cb, host, pad, PLACE_HELD);
     const pc = cos(place.angle);
     const ps = sin(place.angle);
     const rx = bodies.x[b]! - place.x;
@@ -148,7 +153,7 @@ function hold(ships: Ships, bodies: Bodies, i: number, dt: number): boolean {
     const spec = host.modules[pad]!.spec;
     settled = false;
     if (spec.kind === "fighterBay") return holdInBay(ships, bodies, i, b, c, cb, pad, spec, dt);
-    const place = modulePlace(bodies, cb, host, pad);
+    const place = modulePlace(bodies, cb, host, pad, PLACE_PULL);
 
     // Squared up whichever way round its whole design fits that is nearest how it lies, so it is not
     // laid across a pad it only fits that way while damage has shortened it.
@@ -287,7 +292,7 @@ const BAY: BayFrame = { x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, angle: 0, halfDe
 function bayFrame(ships: Ships, bodies: Bodies, c: number, cb: number, m: number, i: number, out: BayFrame): BayFrame {
     const host = ships.designs[c]!;
     const spec = host.modules[m]!.spec;
-    const place = modulePlace(bodies, cb, host, m);
+    const place = modulePlace(bodies, cb, host, m, PLACE_FIELD);
     const inside = bayInside(spec);
     out.ux = cos(place.angle);
     out.uy = sin(place.angle);

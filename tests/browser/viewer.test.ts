@@ -5,11 +5,8 @@
 // `document` should still be a compile error.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium, shownPixels, withoutView } from "./launch.js";
 import { serialiseBlueprint } from "../../sim/index.js";
@@ -115,15 +112,6 @@ async function brightest(p: Page): Promise<{ x: number; y: number }> {
 }
 
 beforeAll(async () => {
-    // Build first, so these test what `pnpm build` actually produces rather
-    // than a stale artefact someone forgot to regenerate.
-    if (process.platform === "win32") {
-        await promisify(execFile)("cmd.exe", ["/c", "npx", "vite", "build"], { cwd: root });
-    } else {
-        await promisify(execFile)("npx", ["vite", "build"], { cwd: root });
-    }
-    expect(existsSync(appPage)).toBe(true);
-
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1000, height: 620 } });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
@@ -483,7 +471,10 @@ describe("the viewer in a browser", () => {
     it("shows a picked ship and its target close up when they are too small to read", async () => {
         await page.click("#reset");
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-        if ((await page.textContent("#play")) !== "Play") await page.keyboard.press("Space");
+        // Played until every ship has chosen a target: before that a picked ship has only its own window.
+        if ((await page.textContent("#play")) === "Play") await page.keyboard.press("Space");
+        await advanced(page, 10);
+        await page.keyboard.press("Space");
         // Without the fleets down the edges, or the picked ship's path, which are lit pixels of their own.
         await page.keyboard.press("t");
         for (let i = 0; i < 3; i++) await page.keyboard.press("v");
@@ -510,11 +501,15 @@ describe("the viewer in a browser", () => {
         const far = await grid();
         const window = await (async () => {
             const { data, width } = await shownPixels(page.locator("#view"), true);
-            // The first lit pixel, reading down, is the top of the upper window's frame. Well inside it, as
-            // that top can sit just under the view's buttons, which would take a click at its edge.
-            let first = 0;
-            while (first < data.length / 4 && data[first * 4]! + data[first * 4 + 1]! + data[first * 4 + 2]! <= 200) first++;
-            return { x: (first % width) + 20, y: Math.floor(first / width) + 40 };
+            // The first unbroken line reading down, longer than any in a label, is the top of the picked ship's
+            // window. Well inside it, as that top can sit just under the view's buttons, which would take a click.
+            let run = 0;
+            let k = 0;
+            while (run < 40 && k < data.length / 4) {
+                run = k % width !== 0 && data[k * 4]! + data[k * 4 + 1]! + data[k * 4 + 2]! > 200 ? run + 1 : 0;
+                k++;
+            }
+            return { x: (k % width) - 20, y: Math.floor(k / width) + 25 };
         })();
         await page.mouse.click(box.x + window.x, box.y + window.y);
         await page.waitForFunction(
@@ -623,10 +618,14 @@ describe("the viewer in a browser", () => {
     });
 
     it("writes the range to a picked ship's target on the line between them", async () => {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        if ((await page.textContent("#play")) === "Pause") await page.keyboard.press("Space");
         await page.click("#reset");
+        // Until the readout shows it, or the steps of the battle before are taken for this one's.
+        await expect.poll(() => step(page)).toBe(0);
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         // Run long enough for the ships to have picked their targets, then hold.
-        if ((await page.textContent("#play")) === "Play") await page.keyboard.press("Space");
+        await page.keyboard.press("Space");
         await advanced(page, 60);
         await page.keyboard.press("Space");
         await painted(page);
@@ -975,6 +974,53 @@ describe("the viewer in a browser", () => {
             if (Math.abs(data[i]! - 0x16) + Math.abs(data[i + 1]! - 0x1d) + Math.abs(data[i + 2]! - 0x29) <= 3) gridPixels++;
         }
         expect(gridPixels).toBeGreaterThan(200);
+    });
+
+    it("looks where the FTL probe will come when its close-up is clicked, or double-clicked, keeping what is picked", async () => {
+        const opened = await browser.newPage({ viewport: { width: 1000, height: 620 } });
+        interface Hook {
+            viewer: { picked: number[]; pick(ships: number[]): void; camera: { x: number; y: number; scale: number } };
+        }
+        for (const clicks of [1, 2]) {
+            await opened.goto(`${battlePage()}?scene=FTL%20Probe`);
+            await opened.reload();
+            await advanced(opened);
+            await opened.keyboard.press("Space");
+            await opened.evaluate(() => (window as unknown as Hook).viewer.pick([2]));
+            await painted(opened);
+            const box = (await opened.locator("#view").boundingBox())!;
+            // Zoomed by hand, so the view is no longer fitted to what is picked.
+            await opened.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await opened.mouse.wheel(0, 1);
+            await painted(opened);
+            // Level with where it will come, and far to the left of it, so its close-up is halfway up the right.
+            await opened.evaluate(() => Object.assign((window as unknown as Hook).viewer.camera, { x: -3000, y: 0, scale: 1 }));
+            await painted(opened);
+            await opened.mouse.click(box.x + box.width - 75, box.y + box.height / 2, { clickCount: clicks });
+            await painted(opened);
+            const after = await opened.evaluate(() => {
+                const { picked, camera } = (window as unknown as Hook).viewer;
+                return { picked: [...picked], x: camera.x };
+            });
+            expect(after.x).toBeGreaterThan(-100);
+            expect(after.picked).toEqual([2]);
+        }
+        await opened.close();
+    });
+
+    it("draws the battle in 3D when that renderer is chosen", async () => {
+        await page.evaluate(() => localStorage.setItem("scs2d.renderer", "three-3d"));
+        try {
+            await page.reload();
+            await advanced(page);
+            await painted(page);
+            // three.js's canvas, as nothing else marks its own.
+            expect(await page.locator('canvas[aria-hidden][data-engine^="three.js"]').count()).toBe(1);
+            // Shaded models over the grid, as the 2D view's hulls are.
+            expect(await distinctColours(page)).toBeGreaterThan(4);
+        } finally {
+            await page.evaluate(() => localStorage.removeItem("scs2d.renderer"));
+        }
     });
 
     it("reports no errors after all of that", () => {

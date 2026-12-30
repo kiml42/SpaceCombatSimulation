@@ -28,6 +28,7 @@ export interface LayerView {
 /** Canvas pixels from the middle of the view (y down) to metres from the camera's point (y up), and back. */
 export interface Projection {
     toWorld(px: number, py: number): { x: number; y: number };
+    /** A point behind the eye is off the canvas, past the edge it is towards. */
     toCanvas(x: number, y: number): { px: number; py: number };
 }
 

@@ -57,17 +57,25 @@ import {
     paintedSide,
     ringBars,
     ringThickness,
+    CLAW_ARM,
+    CLAW_KNUCKLE,
     warheadLines,
     type Fill,
 } from "../moduleFills.js";
+import { armKnuckles, armLinks, clawFront } from "../clawArms.js";
+import { clawPose, hasArms, poseClawsIn } from "../clawPose.js";
 import { parseColour } from "../pixiCanvas.js";
 import { fighterColours, shipColours, teamLivery } from "../teams.js";
 import { patternColour, patternTile, patternTransform, tileKey, type Affine } from "../livery.js";
 import { WEAR_TILE, wearLevel, wearSeed, wearTile, wearTransform } from "../wear.js";
 import { boundsOf } from "../hullLayer.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "../leakHoles.js";
-import { MIN_SCAR_PX, scarShapes, scarWidth, type ScarShape } from "../scars.js";
+import { MIN_SCAR_PX, scarSeen, scarShapes, type ScarShape } from "../scars.js";
+import { BAR, jumpFlash } from "../probe.js";
+import { Companions3D } from "./companion3d.js";
 import { DynamicLights } from "./dynamicLights.js";
+import { Probe3D } from "./probe3d.js";
+import { Robots3D } from "./robots3d.js";
 import { triangulate } from "./threeCanvas.js";
 
 /**
@@ -706,6 +714,18 @@ export function build(ship: ShipView): { model: BufferGeometry; worn: Map<number
                 fills.slice(1).forEach((fill) => b.prism(fill.points, half - STACK, half + STACK, shade(rgbOf(fill.colour))));
                 return;
             }
+            if (spec.kind === "claw") {
+                const w = spec.width / 2;
+                const front = clawFront(spec);
+                const squash = clawSquash(design, i);
+                // Its block, a cylinder along its arms, with a block across it where something beside it holds it.
+                if (only <= 0) {
+                    const rgb = shade(rgbOf(fills[0]!.colour));
+                    b.lying(-spec.length / 2, front, 0, 0, w, w, squash, rgb);
+                    if (!drawnMounts(design, i).round) b.prism(fills[0]!.points, -half / 2, half / 2, rgb);
+                }
+                return;
+            }
             if (spec.kind === "fighterBay") {
                 hangarShell(b, design, i, half, only, (k) => shade(rgbOf(fills[k]!.colour)));
                 return;
@@ -1076,6 +1096,33 @@ export function moduleTop(ship: ShipView, i: number): number {
     return moduleLift(ship, i) + moduleDepth(ship.currentStructure, i) / 2;
 }
 
+/** How high the top of the hull at world point (`x`, `y`) is, or null where no capital hull is there. */
+export function surfaceAt(snapshot: Snapshot, x: number, y: number): number | null {
+    let top: number | null = null;
+    for (let s = 0; s < snapshot.shipCount; s++) {
+        const ship = snapshot.ships[s]!;
+        const design = ship.currentStructure;
+        const dx = x - ship.x;
+        const dy = y - ship.y;
+        if (design.fighter || dx * dx + dy * dy > design.radius * design.radius) continue;
+        const c = Math.cos(ship.angle);
+        const n = Math.sin(ship.angle);
+        const hx = dx * c + dy * n;
+        const hy = dy * c - dx * n;
+        for (let i = 0; i < design.modules.length; i++) {
+            if (ship.drawn?.[i] === false || isFighterModule(design, i)) continue;
+            const m = design.modules[i]!;
+            const mc = Math.cos(m.angle);
+            const ms = Math.sin(m.angle);
+            const mx = hx - m.x;
+            const my = hy - m.y;
+            if (Math.abs(mx * mc + my * ms) > m.spec.length / 2 || Math.abs(my * mc - mx * ms) > m.spec.width / 2) continue;
+            top = Math.max(top ?? -Infinity, moduleTop(ship, i));
+        }
+    }
+    return top;
+}
+
 /**
  * How high a gun on module `i` fires from, in its ship's frame: in the layer
  * its rounds fly in; a fighter's, and a turret's, the weapons layer's.
@@ -1158,7 +1205,7 @@ function marks(ship: ShipView, band: number): BufferGeometry | null {
         const i = scars[k]!;
         if (!marked(i) || ship.drawn?.[i] === false) continue;
         const spec = design.modules[i]!.spec;
-        if (scarWidth(scars, k, spec) < least) continue;
+        if (scarSeen(scars, k, spec) < least) continue;
         // One landed off what it is held to, on a bell, would be squashed against its edge.
         const box = boundsOf(spec);
         const cx = (scars[k + 3]! + scars[k + 5]!) / 2;
@@ -1209,14 +1256,104 @@ function marks(ship: ShipView, band: number): BufferGeometry | null {
     return geometry;
 }
 
+/** How deep claw `i`'s block and arms are for how wide they are. */
+function clawSquash(design: ShipDesign, i: number): number {
+    return Math.min(1, moduleDepth(design, i) / design.modules[i]!.spec.width);
+}
+
+/** A claw's arms, spaced evenly round the rim of its block: how far out and up each is, the two seen from above first. */
+const CLAW_ARMS = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+] as const;
+/** Corners round an arm's links and knuckles. */
+const ARM_ROUND = 8;
+/** How thick a link's far end is for its near one, near enough to all but the talon's point to be one shape. */
+const LINK_TAPER = 0.76;
+
+/** Round rods of one shape and material, however many are wanted, placed afresh each frame. */
+class Rods {
+    private mesh: InstancedMesh;
+    private room = 256;
+    private used = 0;
+    private readonly matrix = new Matrix4();
+    private readonly quaternion = new Quaternion();
+    private readonly up = new Vector3(0, 1, 0);
+    private readonly along = new Vector3();
+    private readonly at = new Vector3();
+    private readonly size = new Vector3();
+
+    /** `taper` is how thick a rod is at its far end, as a share of its near one. */
+    constructor(
+        private readonly scene: Scene,
+        private readonly material: MeshLambertMaterial,
+        taper: number,
+        private readonly shape = new CylinderGeometry(taper, 1, 1, ARM_ROUND, 1),
+    ) {
+        this.mesh = this.make();
+    }
+
+    private make(): InstancedMesh {
+        const mesh = new InstancedMesh(this.shape, this.material, this.room);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        this.scene.add(mesh);
+        return mesh;
+    }
+
+    begin(): void {
+        this.used = 0;
+    }
+
+    /** One from the first point to the second, `radius` thick either side of its middle at the first. */
+    add(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, radius: number): void {
+        this.along.set(x1 - x0, y1 - y0, z1 - z0);
+        const long = this.along.length();
+        if (!(long > 0)) return;
+        if (this.used >= this.room) {
+            const old = this.mesh;
+            this.room *= 2;
+            this.mesh = this.make();
+            this.mesh.instanceMatrix.array.set(old.instanceMatrix.array);
+            this.scene.remove(old);
+            old.dispose();
+        }
+        this.quaternion.setFromUnitVectors(this.up, this.along.divideScalar(long));
+        this.at.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        this.mesh.setMatrixAt(this.used++, this.matrix.compose(this.at, this.quaternion, this.size.set(radius, long, radius)));
+    }
+
+    end(): void {
+        this.mesh.count = this.used;
+        this.mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    dispose(): void {
+        this.scene.remove(this.mesh);
+        this.mesh.dispose();
+        this.shape.dispose();
+        this.material.dispose();
+    }
+}
+
+/** What is added to a body to tell the next ship drawn on it from the first: more than any body. */
+const NEXT_ON_BODY = 2 ** 40;
+
 export class Ships3D {
     readonly scene = new Scene();
     private readonly dynamic = new DynamicLights();
     private readonly material = this.dynamic.light(new MeshLambertMaterial({ vertexColors: true }));
+    /** Each ship's model, by its body, and `NEXT_ON_BODY` more for each ship on the same one. */
     private readonly kept = new Map<number, Kept>();
     private readonly sun = new DirectionalLight(0xffffff, 1);
     private readonly ambient = new AmbientLight(0xffffff, 1);
     private readonly ships = new Group();
+    private readonly companionMaterial = this.dynamic.light(new MeshLambertMaterial({ color: 0xffffff }));
+    private readonly companions = new Companions3D(this.material, this.companionMaterial, DECK_TOP);
+    private readonly robots = new Robots3D(this.material);
     private barrels: InstancedMesh;
     private readonly markMaterial = this.dynamic.light(
         new MeshLambertMaterial({
@@ -1229,6 +1366,8 @@ export class Ships3D {
         }),
     );
     private readonly barrelMaterial = this.dynamic.light(new MeshLambertMaterial({ color: BARREL }));
+    private readonly probeMaterial = this.dynamic.light(new MeshLambertMaterial({ color: BAR }));
+    private readonly probe = new Probe3D(this.probeMaterial);
     private readonly unitBarrel = new CylinderGeometry(0.5, 0.5, 1, 8, 1);
     /** Hangars' door leaves, posed each frame as their doors swing, each a box in its hull's colour. */
     private leaves: InstancedMesh;
@@ -1245,14 +1384,23 @@ export class Ships3D {
     private readonly at = new Vector3();
     private readonly size = new Vector3();
 
+    /** Claws' arms, posed each frame: their links, their talons' points and their knuckles. */
+    private readonly links: Rods;
+    private readonly points: Rods;
+    private readonly knuckles: Rods;
+
     constructor(renderer: WebGLRenderer) {
+        const steel = (): MeshLambertMaterial => this.dynamic.light(new MeshLambertMaterial({ color: CLAW_ARM }));
+        this.links = new Rods(this.scene, steel(), LINK_TAPER);
+        this.points = new Rods(this.scene, steel(), 0);
+        this.knuckles = new Rods(this.scene, this.dynamic.light(new MeshLambertMaterial({ color: CLAW_KNUCKLE })), 1);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = PCFShadowMap;
         this.sun.castShadow = true;
         this.sun.shadow.mapSize.set(2048, 2048);
         this.sun.shadow.bias = -0.0005;
         this.sun.shadow.normalBias = 0.02;
-        this.scene.add(this.sun, this.sun.target, this.ambient, this.ships);
+        this.scene.add(this.sun, this.sun.target, this.ambient, this.ships, this.companions.group, this.robots.group, this.probe.group);
         this.barrels = this.makeBarrels(256);
         this.leaves = this.makeLeaves(64);
     }
@@ -1310,6 +1458,51 @@ export class Ships3D {
         return leaves;
     }
 
+    /** Ship `ship`'s claws' arms as they are held this frame (`clawPose`), its middle `dx`, `dy` from the camera and `z` up. */
+    private poseArms(ship: ShipView, dx: number, dy: number, z: number, scale: number): void {
+        const design = ship.currentStructure;
+        for (let i = 0; i < design.modules.length; i++) {
+            const m = design.modules[i]!;
+            const spec = m.spec;
+            if (spec.kind !== "claw" || ship.drawn?.[i] === false || !hasArms(ship, i, scale)) continue;
+            const pose = clawPose(ship, i);
+            const c = Math.cos(ship.angle);
+            const s = Math.sin(ship.angle);
+            const ux = Math.cos(ship.angle + m.angle);
+            const uy = Math.sin(ship.angle + m.angle);
+            const front = clawFront(spec);
+            const x = dx + m.x * c - m.y * s + front * ux;
+            const y = dy + m.x * s + m.y * c + front * uy;
+            const mid = z + moduleMiddle(design, i);
+            const squash = clawSquash(design, i);
+            for (const [side, rise] of CLAW_ARMS) {
+                const arm = side > 0 ? pose.plus : side < 0 ? pose.minus : pose.upright;
+                const up = rise * squash;
+                armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) =>
+                    (thick1 > 0 ? this.links : this.points).add(
+                        x + x0 * ux - side * r0 * uy,
+                        y + x0 * uy + side * r0 * ux,
+                        mid + r0 * up,
+                        x + x1 * ux - side * r1 * uy,
+                        y + x1 * uy + side * r1 * ux,
+                        mid + r1 * up,
+                        thick0,
+                    ),
+                );
+                // Each a hinge pin across the plane its arm moves in.
+                armKnuckles(spec, arm, (x0, r, radius) => {
+                    const kx = x + x0 * ux - side * r * uy;
+                    const ky = y + x0 * uy + side * r * ux;
+                    const kz = mid + r * up;
+                    const px = -uy * rise * radius;
+                    const py = ux * rise * radius;
+                    const pz = side * radius;
+                    this.knuckles.add(kx - px, ky - py, kz - pz, kx + px, ky + py, kz + pz, radius);
+                });
+            }
+        }
+    }
+
     /** How many barrels the instanced mesh has room for, whatever it is drawing this frame. */
     private barrelRoom = 0;
 
@@ -1326,21 +1519,33 @@ export class Ships3D {
     /** Place every ship over the deck `seen`, its barrels, and the lights. */
     update(snapshot: Snapshot, camera: Camera, seen: DeckBox, light: Light = DEFAULT_LIGHT): void {
         this.light(light, seen);
+        poseClawsIn(snapshot);
+        for (const rods of [this.links, this.points, this.knuckles]) rods.begin();
         const shown = new Set<number>();
         let barrels = 0;
         let leaves = 0;
         const ends: number[] = [];
+        this.probe.group.visible = false;
         for (let s = 0; s < snapshot.shipCount; s++) {
             const ship = snapshot.ships[s]!;
             const design = ship.currentStructure;
+            if (ship.probe === true) {
+                // White all over as it flashes, or its bars would show dark through that.
+                this.probeMaterial.emissive.setScalar(snapshot.jump === null ? 0 : jumpFlash(snapshot.jump));
+                this.probe.place(ship.x - camera.x, ship.y - camera.y, snapshot.time, camera.scale);
+                continue;
+            }
             if (tooSmall(design.radius, camera.scale)) continue;
             const dx = ship.x - camera.x;
             const dy = ship.y - camera.y;
             const reach = design.radius * 1.5 + 10;
             if (dx + reach < seen.minX || dx - reach > seen.maxX || dy + reach < seen.minY || dy - reach > seen.maxY) continue;
-            shown.add(ship.body);
+            // Ships joined together share a body, and each is a model of its own.
+            let slot = ship.body;
+            while (shown.has(slot)) slot += NEXT_ON_BODY;
+            shown.add(slot);
             const key = keyOf(ship);
-            let kept = this.kept.get(ship.body);
+            let kept = this.kept.get(slot);
             if (kept === undefined || kept.key !== key) {
                 if (kept === undefined) {
                     const model = new Mesh(undefined, this.material);
@@ -1350,7 +1555,7 @@ export class Ships3D {
                     group.add(model);
                     this.ships.add(group);
                     kept = { key, group, model, worn: [], marks: null, marksKey: "", lift: liftOf(ship), liftAt: snapshot.time };
-                    this.kept.set(ship.body, kept);
+                    this.kept.set(slot, kept);
                 }
                 this.fill(kept, ship);
                 kept.key = key;
@@ -1368,6 +1573,7 @@ export class Ships3D {
             const z = kept.lift;
             kept.group.position.set(dx, dy, z);
             leaves = this.poseLeaves(ship, dx, dy, z, leaves);
+            this.poseArms(ship, dx, dy, z, camera.scale);
             kept.group.rotation.set(0, 0, ship.angle);
             kept.group.visible = true;
             const band = Math.round(Math.log2(camera.scale));
@@ -1413,20 +1619,24 @@ export class Ships3D {
                 }
             }
         }
+        this.companions.update(snapshot, camera, light, (x, y) => surfaceAt(snapshot, x, y));
+        this.robots.update(snapshot, camera, light, (x, y) => surfaceAt(snapshot, x, y), moduleTop);
+        for (const rods of [this.links, this.points, this.knuckles]) rods.end();
         this.barrels.count = barrels;
         this.barrels.instanceMatrix.needsUpdate = true;
         this.leaves.count = leaves;
         this.leaves.instanceMatrix.needsUpdate = true;
         if (this.leaves.instanceColor !== null) this.leaves.instanceColor.needsUpdate = true;
-        for (const [body, kept] of this.kept) {
-            if (shown.has(body)) continue;
+        for (const [slot, kept] of this.kept) {
+            if (shown.has(slot)) continue;
+            const body = slot % NEXT_ON_BODY;
             // Out of view: hidden, and let go once its ship is gone.
             kept.group.visible = false;
             if (!snapshot.ships.slice(0, snapshot.shipCount).some((ship) => ship.body === body)) {
                 this.empty(kept);
                 this.unmark(kept);
                 this.ships.remove(kept.group);
-                this.kept.delete(body);
+                this.kept.delete(slot);
             }
         }
     }
@@ -1567,12 +1777,18 @@ export class Ships3D {
         }
         this.markMaterial.dispose();
         this.kept.clear();
+        for (const rods of [this.links, this.points, this.knuckles]) rods.dispose();
         this.barrels.dispose();
         this.leaves.dispose();
         this.leafMaterial.dispose();
         this.unitLeaf.dispose();
         this.material.dispose();
+        this.companions.dispose();
+        this.robots.dispose();
+        this.companionMaterial.dispose();
         this.unitBarrel.dispose();
+        this.probe.dispose();
+        this.probeMaterial.dispose();
         this.dynamic.dispose();
         this.barrelMaterial.dispose();
         for (const material of [...this.patternMaterials.values(), ...this.wearMaterials.values()]) {

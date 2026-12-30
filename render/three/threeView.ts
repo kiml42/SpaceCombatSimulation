@@ -1,6 +1,7 @@
 import {
     BufferAttribute,
     BufferGeometry,
+    CircleGeometry,
     ColorManagement,
     Group,
     HalfFloatType,
@@ -9,11 +10,13 @@ import {
     LineSegments,
     Matrix4,
     Mesh,
+    MeshBasicMaterial,
     NearestFilter,
     type Object3D,
     OrthographicCamera,
     PerspectiveCamera,
     PlaneGeometry,
+    RingGeometry,
     Scene,
     ShaderMaterial,
     Vector3,
@@ -22,18 +25,24 @@ import {
     type Camera as ThreeCamera,
 } from "three";
 import type { Snapshot } from "../../sim/index.js";
-import { BACKGROUND, GRID, gridColour, gridSegments, Segments, WELL, wellSegments } from "../backdrop.js";
+import { BACKGROUND, BEYOND, bubbleOf, bubbleSegments, GRID, gridColour, gridSegments, Segments, WELL, wellSegments } from "../backdrop.js";
 import type { Camera } from "../camera.js";
 import type { Light } from "../light.js";
 import { seenLights } from "../canvas2d.js";
 import type { LayerView, Projection } from "../layerView.js";
+import { PROBE_WHITE, probeSegments } from "../probe.js";
 import { Batch, BatchMeshes, EFFECT_STRIDE, pixelsToMetres, ThreeCanvas, type Box } from "./threeCanvas.js";
 import { TONE_MAP_GLSL } from "../toneMap.js";
-import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, Ships3D, type DeckBox } from "./ships3d.js";
+import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, surfaceAt, Ships3D, type DeckBox } from "./ships3d.js";
 import type { ViewAngle } from "./viewAngle.js";
 
 // Colours as they are given, as Pixi and a Canvas2D take them: no conversion to linear and back.
 ColorManagement.enabled = false;
+
+/** Corners round the edge of a bubble. */
+const FIELD_CORNERS = 720;
+/** How far out the white beyond a bubble is painted, as a multiple of its radius: past what the eye sees to. */
+const BEYOND_REACH = 1000;
 
 /**
  * The battle drawn in 3D with three.js: the backdrop and the ships as solid
@@ -60,6 +69,8 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     /** For working out where a point on the canvas is, apart from the one drawn with. */
     const asking = new PerspectiveCamera();
     const context = new ThreeCanvas();
+    /** The battle as this frame draws it. */
+    let drawing: Snapshot | null = null;
     const ships = renderer !== null ? new Ships3D(renderer) : null;
     context.solid3d = {
         along: (x0, y0, x1, y1, height) => context.along(x0, y0, x1, y1, height),
@@ -68,6 +79,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         moduleTop,
         moduleLift,
         shipLift: liftOf,
+        surfaceTop: (x, y) => (drawing === null ? null : surfaceAt(drawing, x, y)) ?? DECK_TOP,
         barrelLift,
         layerHeight,
     };
@@ -83,7 +95,18 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     // Without float targets, straight to the screen, cut off channel by channel.
     const toneMapped = renderer?.extensions.has("EXT_color_buffer_float") === true ? new ToneMapped() : null;
     const grid = lineLayer(GRID);
+    /** The space in the circle of an FTL probe the battle left with. */
+    const field = new Mesh(
+        new CircleGeometry(1, FIELD_CORNERS),
+        new MeshBasicMaterial({ color: BACKGROUND, depthTest: false, depthWrite: false }),
+    );
+    /** All past its edge, over everything but the ships standing in front: no plume, beam or glow goes out there. */
+    const beyond = new Mesh(
+        new RingGeometry(1, BEYOND_REACH, FIELD_CORNERS),
+        new MeshBasicMaterial({ color: BEYOND, transparent: true, depthWrite: false }),
+    );
     const wells = lineLayer(WELL);
+    const circle = lineLayer(PROBE_WHITE);
     let size = { width: 0, height: 0 };
     let scale = 1;
 
@@ -111,6 +134,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         started: Promise.resolve(!failed),
         begin(snapshot: Snapshot, view: Camera, widthPx: number, heightPx: number, light?: Light) {
             if (renderer === null || ships === null) return null;
+            drawing = snapshot;
             // Others may size the canvas itself, which leaves the renderer's viewport as it was.
             if (size.width !== widthPx || size.height !== heightPx || canvas.width !== widthPx || canvas.height !== heightPx) {
                 renderer.setSize(widthPx, heightPx, false);
@@ -128,7 +152,18 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             segments.clear();
             // The grid over all of it, laid as the 2D view's would be over a view that size.
             const middle = { ...view, x: view.x + (seen.minX + seen.maxX) / 2, y: view.y + (seen.minY + seen.maxY) / 2 };
-            gridSegments(segments, middle, (seen.maxX - seen.minX) * scale, (seen.maxY - seen.minY) * scale);
+            const [acrossPx, downPx] = [(seen.maxX - seen.minX) * scale, (seen.maxY - seen.minY) * scale];
+            const bubble = bubbleOf(snapshot);
+            // The field is what is cleared to, so white goes on past the horizon.
+            renderer.setClearColor(bubble !== null ? BEYOND : BACKGROUND, 1);
+            field.visible = bubble !== null;
+            if (bubble !== null) {
+                field.position.set(bubble.x - view.x, bubble.y - view.y, 0);
+                field.scale.set(bubble.radius, bubble.radius, 1);
+                beyond.position.set(bubble.x - view.x, bubble.y - view.y, DECK_TOP);
+                beyond.scale.copy(field.scale);
+                bubbleSegments(segments, bubble, middle, Math.hypot(acrossPx, downPx));
+            } else gridSegments(segments, middle, acrossPx, downPx);
             for (let k = 0; k < segments.count * 4; k += 2) {
                 segments.data[k] = segments.data[k]! + middle.x - view.x;
                 segments.data[k + 1] = segments.data[k + 1]! + middle.y - view.y;
@@ -138,6 +173,9 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             segments.clear();
             wellSegments(segments, snapshot, view);
             wells.set(segments);
+            segments.clear();
+            if (snapshot.probe !== null) probeSegments(segments, snapshot.probe, view);
+            circle.set(segments);
             ships.update(snapshot, view, seen, light);
             context.begin();
             return context as unknown as CanvasRenderingContext2D;
@@ -174,11 +212,14 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             ships.shed(seenLights, size.width, size.height, scale);
             renderer.setRenderTarget(toneMapped?.frame(size.width, size.height) ?? null);
             renderer.clear(true, true, true);
+            if (field.visible) draw(field, eye);
             draw(grid.lines, eye);
             draw(wells.lines, eye);
             draw(deck, eye);
             renderer.render(ships.scene, eye);
+            draw(circle.lines, eye);
             draw(root, eye);
+            if (field.visible) draw(beyond, eye);
             draw(screen);
             if (toneMapped !== null) {
                 renderer.setRenderTarget(null);
@@ -191,6 +232,10 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         },
         dispose() {
             ships?.dispose();
+            field.geometry.dispose();
+            field.material.dispose();
+            beyond.geometry.dispose();
+            beyond.material.dispose();
             toneMapped?.dispose();
             renderer?.dispose();
             // dispose() keeps the WebGL context until the canvas is collected; browsers cap how many stay live.
@@ -263,7 +308,7 @@ class ToneMapped {
  * straight down, far enough off that at no tilt the deck fills the view as
  * the 2D view's does.
  */
-function look(eye: PerspectiveCamera, at: ViewAngle, halfW: number, halfH: number): PerspectiveCamera {
+export function look(eye: PerspectiveCamera, at: ViewAngle, halfW: number, halfH: number): PerspectiveCamera {
     const fov = (Math.max(5, Math.min(120, at.fov)) * Math.PI) / 180;
     const tilt = (at.tilt * Math.PI) / 180;
     const turn = (at.turn * Math.PI) / 180;
@@ -304,7 +349,14 @@ export function deckProjection(eye: PerspectiveCamera, widthPx: number, heightPx
             return { x: eye.position.x + ray.x * t, y: eye.position.y + ray.y * t };
         },
         toCanvas(x, y) {
-            point.set(x, y, DECK_TOP).project(eye);
+            point.set(x, y, DECK_TOP).applyMatrix4(eye.matrixWorldInverse);
+            if (point.z > -eye.near) {
+                // Behind the eye, where projecting it would mirror it onto the view: off the edge it is towards instead.
+                const { x: right, y: up } = point;
+                const out = 2 / Math.max((2 * Math.abs(right)) / widthPx, (2 * Math.abs(up)) / heightPx, 1e-9);
+                return { px: right * out, py: -up * out };
+            }
+            point.applyMatrix4(eye.projectionMatrix);
             return { px: (point.x * widthPx) / 2, py: (-point.y * heightPx) / 2 };
         },
     };

@@ -8,9 +8,12 @@ import { NOT_INSIDE, ROUND_SHRAPNEL, ROUND_WRECKAGE, roundFade, type Projectiles
 import { BEAM_PLASMA, type Beams } from "./beams.js";
 import { MOST_CLOUDS, type Debris } from "./debris.js";
 import type { ImpactLog } from "./damage.js";
+import { ProbeState, type FtlProbe } from "./probe.js";
 import type { Ships } from "./ships.js";
 import * as shipBay from "./shipBay.js";
 import * as shipRebuild from "./shipRebuild.js";
+import type { TakenApart } from "./shipRebuild.js";
+import type { ShipModuleKind } from "./modules.js";
 import type { Turrets } from "./turrets.js";
 import type { World } from "./world.js";
 import { cos, sin } from "./math.js";
@@ -54,7 +57,19 @@ function venting(leak: { rate: number; age: number; lastOut: number }): boolean 
 
 /** An order as drawn: what it is, and the body of what it is given against. */
 export interface OrderView {
-    kind: "attack" | "defend" | "waypoint" | "ram" | "dock" | "scavenge" | "deliver" | "flee" | "hide" | "recover";
+    kind:
+        | "attack"
+        | "defend"
+        | "waypoint"
+        | "ram"
+        | "dock"
+        | "scavenge"
+        | "deliver"
+        | "flee"
+        | "hide"
+        | "recover"
+        | "approachProbe"
+        | "fleeProbe";
     /** The body it is against or making for, or -1 for none yet. */
     target: number;
     /** How far off it was told to hold, and how fast to close, where told rather than doctrine's. */
@@ -64,10 +79,42 @@ export interface OrderView {
 
 /** A companion that crosses open space (`shipLeap.ts`): where it has got to, what it needs of its ship, and where it is, world frame. */
 export interface LeapView {
-    at: "aboard" | "flying" | "across" | "adrift";
+    /** Across, it is on a wreck it leapt to; stranded, on a piece that came away with it, or that it drifted to. */
+    at: "aboard" | "flying" | "across" | "stranded" | "adrift";
+    /** Set where it is adrift for having been thrown off, not for missing. */
+    thrown?: true;
     asks?: "closer" | "slower";
     x: number;
     y: number;
+}
+
+/** An FTL probe's stop, from when it is first seen coming until it leaves. */
+export interface ProbeView {
+    /** The middle of its circle, how that moves, and how far the circle reaches, m. */
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    radius: number;
+    /** Whether it has yet to come, and the seconds until it does, or else until it leaves. */
+    coming: boolean;
+    seconds: number;
+    /** How hard its wave pushes ahead of its coming, 0 to 1 at its most. */
+    building: number;
+    /** Its body, or -1 until it comes. */
+    body: number;
+}
+
+/** The last jump an FTL probe made, coming or leaving, which its circle flashes with. */
+export interface JumpView {
+    /** The middle of its circle, and how far that reaches, m. */
+    x: number;
+    y: number;
+    radius: number;
+    /** Seconds since. */
+    age: number;
+    /** Whether this battle left with it: its circle is then all the space there is, and nothing lies beyond. */
+    along: boolean;
 }
 
 /** One ship: which design to draw, where it is, and how its turrets are trained. */
@@ -133,6 +180,8 @@ export interface ShipView {
     /** Metal and fuel its robots have brought in from rock and wreckage, kg, all battle; absent for none. */
     gatheredMetal?: number;
     gatheredFuel?: number;
+    /** What its robots have taken apart that was not its own, by kind, all battle; absent for none. */
+    takenApart?: Partial<Record<ShipModuleKind, Readonly<TakenApart>>>;
     /** The body of what it is keeping clear of most, and how far off it wants it, centre to centre, metres; absent for nothing. */
     avoiding?: number;
     avoidRoom?: number;
@@ -269,6 +318,13 @@ export interface ShipView {
      * its metal left, and 1 for the companion. Optional, so a view built by hand can leave it out.
      */
     robots?: number[];
+    /**
+     * Each companion, home, out or off its ship, `COMPANION_VIEW_STRIDE` numbers
+     * apiece: how it holds its body and feet, in the body's frame. Optional, as `robots` is.
+     */
+    companions?: number[];
+    /** The scrapes its companions have left skidding in to land, `MARK_VIEW_STRIDE` numbers apiece, in the body's frame. Optional, as `robots` is. */
+    companionMarks?: number[];
     /** Its companion on a leap, or wanting something of it before one; absent otherwise. */
     leap?: LeapView;
     /** How many robots are home in each module, in the design's module order. Optional, as `robots` is. */
@@ -395,6 +451,8 @@ export interface ShipView {
      * able to shoot is one that can.
      */
     turretDisabled: boolean[];
+    /** An FTL probe rather than a ship, with a look of its own; absent for anything else. */
+    probe?: boolean;
     /** An asteroid's rock left, and the ore and ice in it, kg; absent for anything else. */
     rock?: { rock: number; ore: number; ice: number };
     /**
@@ -419,6 +477,12 @@ export class Snapshot {
      * that cannot show why trajectories bend is showing a bug rather than a battle.
      */
     wells: WellSpec[] = [];
+
+    /** The FTL probe coming or here, or null. */
+    probe: ProbeView | null = null;
+
+    /** The last jump one made to or from the battle, or null. */
+    jump: JumpView | null = null;
 
     ships: ShipView[] = [];
     shipCount = 0;
@@ -662,6 +726,7 @@ export function capture(
     beams: Beams,
     wells: readonly WellSpec[] = [],
     impacts?: ImpactLog,
+    probe?: FtlProbe,
 ): Snapshot {
     const bodies: Bodies = world.bodies;
     const turrets: Turrets = ships.turrets;
@@ -681,6 +746,30 @@ export function capture(
         into.vx = well.vx ?? 0;
         into.vy = well.vy ?? 0;
     }
+
+    const coming = probe?.state === ProbeState.Coming;
+    if (probe !== undefined && (coming || probe.state === ProbeState.Here)) {
+        const { x, y, vx, vy } = probe.middle;
+        out.probe ??= { x, y, vx, vy, radius: 0, coming, building: 0, seconds: 0, body: -1 };
+        out.probe.x = x;
+        out.probe.y = y;
+        out.probe.vx = vx;
+        out.probe.vy = vy;
+        out.probe.radius = probe.radius;
+        out.probe.coming = coming;
+        out.probe.building = probe.building(world);
+        out.probe.seconds = ((coming ? probe.comesAt : probe.leavesAt) - world.tick) * world.dt;
+        out.probe.body = coming ? -1 : bodies.indexOf(ships.body(probe.ship));
+    } else out.probe = null;
+    const age = probe?.sinceJump(world) ?? -1;
+    if (probe !== undefined && age >= 0) {
+        out.jump ??= { x: 0, y: 0, radius: 0, age: 0, along: false };
+        out.jump.x = probe.middle.x;
+        out.jump.y = probe.middle.y;
+        out.jump.radius = probe.radius;
+        out.jump.age = age;
+        out.jump.along = probe.along;
+    } else out.jump = null;
 
     let minX = Infinity;
     let minY = Infinity;
@@ -783,6 +872,12 @@ export function capture(
             delete view.gatheredMetal;
             delete view.gatheredFuel;
         }
+        delete view.takenApart;
+        const taken = ships.takenApart[i]!;
+        for (const kind in taken) {
+            view.takenApart ??= {};
+            view.takenApart[kind as ShipModuleKind] = { ...taken[kind as ShipModuleKind]! };
+        }
         const dodging = ships.dodgingOf(i);
         if (dodging >= 0) {
             view.avoiding = bodies.indexOf(ships.body(dodging));
@@ -800,9 +895,9 @@ export function capture(
         if (ships.routeShown[i] === 1 && shipRoute.cornerOf(ships, bodies, i, ROUTE_SPOT)) {
             view.routeX = ROUTE_SPOT.x;
             view.routeY = ROUTE_SPOT.y;
-            const around = bodies.indexOf(ships.bodyIds[ships.routeVia[i]!]!);
-            view.routeAroundX = bodies.x[around]! + ships.routeAroundDX[i]!;
-            view.routeAroundY = bodies.y[around]! + ships.routeAroundDY[i]!;
+            // Both held from the middle of what it goes round.
+            view.routeAroundX = ROUTE_SPOT.x - ships.routeDX[i]! + ships.routeAroundDX[i]!;
+            view.routeAroundY = ROUTE_SPOT.y - ships.routeDY[i]! + ships.routeAroundDY[i]!;
             view.routeAroundR = ships.routeAroundR[i]!;
         } else {
             delete view.routeX;
@@ -830,21 +925,26 @@ export function capture(
             for (const order of given) {
                 const kind =
                     order.errand ??
-                    (order.recover === true
-                        ? "recover"
-                        : order.flee === true
-                          ? order.hide === true
-                              ? "hide"
-                              : "flee"
-                          : order.waypoint === true
-                            ? "waypoint"
-                            : order.defend === true
-                              ? "defend"
-                              : order.ram
-                                ? "ram"
-                                : "attack");
+                    (order.probe !== undefined
+                        ? order.probe === "in"
+                            ? "approachProbe"
+                            : "fleeProbe"
+                        : order.recover === true
+                          ? "recover"
+                          : order.flee === true
+                            ? order.hide === true
+                                ? "hide"
+                                : "flee"
+                            : order.waypoint === true
+                              ? "waypoint"
+                              : order.defend === true
+                                ? "defend"
+                                : order.ram
+                                  ? "ram"
+                                  : "attack");
                 // Docking anywhere, where doctrine has chosen to go.
-                const target = order.errand !== undefined && order.target < 0 && order === given[0] ? ships.errandTarget(i) : order.target;
+                const by = order.probe === undefined ? order.target : (probe?.ship ?? -1);
+                const target = order.errand !== undefined && order.target < 0 && order === given[0] ? ships.errandTarget(i) : by;
                 const shown: OrderView = { kind, target: ships.isAlive(target) ? bodies.indexOf(ships.body(target)) : -1 };
                 if (order.distance !== undefined) shown.distance = order.distance;
                 if (order.speed !== undefined) shown.speed = order.speed;
@@ -879,8 +979,10 @@ export function capture(
         view.isMissionKilled = ships.isMissionKilled(i);
         view.disarmed = ships.isDisarmed(i);
         view.refitting = ships.isRefitting(i);
-        if (ships.isAsteroid(i)) ships.rockLeft(i, (view.rock ??= { rock: 0, ore: 0, ice: 0 }));
+        if (ships.isAsteroid(i) && i !== probe?.ship) ships.rockLeft(i, (view.rock ??= { rock: 0, ore: 0, ice: 0 }));
         else delete view.rock;
+        if (i === probe?.ship) view.probe = true;
+        else delete view.probe;
 
         view.turretBearings.length = design.turrets.length;
         view.turretReady.length = design.turrets.length;
@@ -933,12 +1035,24 @@ export function capture(
 
         const rays = ships.landedRays(i);
         ships.robotViews(i, (view.robots ??= []));
+        ships.companionViews(i, (view.companions ??= []));
+        ships.companionMarks(i, (view.companionMarks ??= []));
         const leaper = leaperOf(ships, i);
         const asks = ships.leapAsks[i]!;
         if (leaper === undefined && asks === LeapAsks.Nothing) delete view.leap;
         else {
-            const at = leaper === undefined ? "aboard" : leaper.on >= 0 ? "across" : leaper.adrift ? "adrift" : "flying";
+            const at =
+                leaper === undefined
+                    ? "aboard"
+                    : leaper.on >= 0
+                      ? leaper.cast === true
+                          ? "stranded"
+                          : "across"
+                      : leaper.adrift
+                        ? "adrift"
+                        : "flying";
             view.leap = { at, x: leaper?.x ?? view.x, y: leaper?.y ?? view.y };
+            if (at === "adrift" && leaper!.cast === true) view.leap.thrown = true;
             if (asks !== LeapAsks.Nothing) view.leap.asks = asks === LeapAsks.Closer ? "closer" : "slower";
         }
         ships.robotsBerthed(i, (view.berthed ??= []));

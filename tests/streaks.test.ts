@@ -63,31 +63,39 @@ describe("a streak just out of the barrel", () => {
         const x = 600 * (dt / 3);
         const open = exposureEnds(x, 0, 600, 0, 0, 0, dt);
         expect(open.x0).toBeLessThan(0);
-        const clipped = clipToStart(open, 0, 0, 600, 0);
+        const clipped = clipToStart(open, 0, 0, 600, 0, 1 / 60);
         expect(clipped.x0).toBe(0);
         expect(clipped.x1).toBe(open.x1);
     });
 
     it("is untouched once the round is a full streak clear of the muzzle", () => {
         const open = exposureEnds(100, 0, 600, 0, 0, 0, 1 / 60);
-        expect(clipToStart(open, 0, 0, 600, 0)).toBe(open);
+        expect(clipToStart(open, 0, 0, 600, 0, 1 / 60)).toBe(open);
     });
 
     it("is nothing for a round still behind the muzzle, and cut along the round, not the camera", () => {
-        const behind = clipToStart({ x0: -10, y0: 0, x1: -2, y1: 0 }, 0, 0, 600, 0);
+        const behind = clipToStart({ x0: -10, y0: 0, x1: -2, y1: 0 }, 0, 0, 600, 0, 1 / 60);
         expect(behind.x0).toBe(behind.x1);
         // A camera panning fast enough to throw the streak backwards on screen
         // does not move where the round left from.
         const panned = exposureEnds(5, 0, 600, 0, 2000, 0, 1 / 60);
-        const cut = clipToStart(panned, 0, 0, 600, 0);
+        const cut = clipToStart(panned, 0, 0, 600, 0, 1 / 60);
         expect(Math.min(cut.x0, cut.x1)).toBeGreaterThanOrEqual(0);
+    });
+
+    it("is whole for a round turned back towards its muzzle, wherever it is on the way", () => {
+        // Fired along +x from 0, turned back at 1000 m.
+        for (const x of [990, 500, 20]) {
+            const open = exposureEnds(x, 0, -600, 0, 0, 0, 1 / 60);
+            expect(clipToStart(open, 0, 0, -600, 0, 1 / 60)).toBe(open);
+        }
     });
 
     it("has no length for a fragment on the step it burst, and runs from the burst on the next", () => {
         const dt = 1 / 60;
-        const born = clipToStart(exposureEnds(0, 0, 600, 0, 0, 0, dt), 0, 0, 600, 0);
+        const born = clipToStart(exposureEnds(0, 0, 600, 0, 0, 0, dt), 0, 0, 600, 0, 1 / 60);
         expect(born.x0).toBe(born.x1);
-        const next = clipToStart(exposureEnds(600 * dt, 0, 600, 0, 0, 0, dt), 0, 0, 600, 0);
+        const next = clipToStart(exposureEnds(600 * dt, 0, 600, 0, 0, 0, dt), 0, 0, 600, 0, 1 / 60);
         expect(next.x0).toBeCloseTo(0, 12);
         expect(next.x1).toBeCloseTo(10, 12);
     });

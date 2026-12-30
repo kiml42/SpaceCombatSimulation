@@ -52,6 +52,23 @@ describe("the companion's leap", () => {
         expect(until(run, 10, flying(run))).toBe(false);
     });
 
+    it("leaps home from whichever side its ship is on, over what is left of the wreck", () => {
+        const back = cloneBattle(out);
+        expect(until(back, 20, across(back))).toBe(true);
+        expect(until(back, 60, () => !kinds(back, LEAPT_TO).includes("claw"))).toBe(true);
+        give(back, { kind: "stop", ships: [LEAPING] });
+        for (let i = 0; i < 12; i++) {
+            const run = cloneBattle(back);
+            const { bodies } = run.world;
+            const [from, to] = [body(run, LEAPING), body(run, LEAPT_TO)];
+            const bearing = (i * Math.PI) / 6;
+            for (const b of [from, to]) bodies.vx[b] = bodies.vy[b] = bodies.angularVel[b] = 0;
+            bodies.x[from] = bodies.x[to]! + 24 * Math.cos(bearing);
+            bodies.y[from] = bodies.y[to]! + 24 * Math.sin(bearing);
+            expect(until(run, 40, flying(run)), `from bearing ${i * 30}`).toBe(true);
+        }
+    });
+
     it("stays aboard with no job to do, whatever is near", () => {
         const run = leap();
         give(run, { kind: "job", ships: [LEAPING], on: true });
@@ -76,21 +93,23 @@ describe("the companion's leap", () => {
     it("pushes what it leaves back, and what it lands on along", () => {
         const run = cloneBattle(out);
         const { bodies } = run.world;
-        const { vx, x } = run.ships.leapers[0]!;
-        expect(vx * (bodies.x[body(run, LEAPT_TO)]! - x)).toBeGreaterThan(0);
-        const { kg } = run.ships.leapers[0]!;
+        const leaper = run.ships.leapers[0]!;
+        const { kg } = leaper;
         const b = body(run, LEAPT_TO);
-        const mass = bodies.mass[b]!;
-        // As of the step before it lands, since the ship's exhaust reaches the wreck too.
-        let was = 0;
-        const landed = until(run, 20, () => {
-            if (across(run)()) return true;
-            was = bodies.vx[b]!;
-            return false;
-        });
-        expect(landed).toBe(true);
-        expect(bodies.mass[b]).toBeCloseTo(mass + kg, 0);
-        expect(bodies.mass[b]! * bodies.vx[b]!).toBeCloseTo(mass * was + kg * vx, 0);
+        expect(leaper.vx * (bodies.x[b]! - leaper.x)).toBeGreaterThan(0);
+        const mass = bodies.mass[b]! + run.ships.damage.shedMass(b);
+        expect(until(run, 20, () => leaper.over >= 0)).toBe(true);
+        // Out of its ship's exhaust, which reaches the wreck too.
+        const home = body(run, LEAPING);
+        bodies.x[home] = bodies.x[home]! - 1000;
+        const momentum = (): number => bodies.mass[b]! * bodies.vx[b]! + (leaper.over >= 0 ? kg * leaper.vx : 0);
+        const was = momentum();
+        const slow = bodies.vx[b]!;
+        expect(until(run, 20, across(run))).toBe(true);
+        // Less what its feet scraped off it.
+        expect(bodies.mass[b]).toBeCloseTo(mass + kg - run.ships.damage.shedMass(b), 6);
+        expect(Math.abs(bodies.vx[b]! - slow)).toBeGreaterThan(0.01);
+        expect(momentum()).toBeCloseTo(was, 0);
     });
 
     // Thrown off its line by an angle, and its ship sent for it after a while adrift: some lie across the ship's bow,

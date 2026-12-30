@@ -19,14 +19,18 @@ import {
     closeUps,
     draw,
     drawCloseUps,
+    comparedWith,
     drawFleetStrips,
     StripCache,
+    coverBeyond,
+    drawProbeCountdown,
     drawTargetRange,
     fleetStrips,
     nextArcs,
     shipArcs,
     overlayAt,
     overlayTileAt,
+    openArea,
     STRIPS_KEY,
     stripsWidth,
     TEAM_SHOTS_KEY,
@@ -37,8 +41,8 @@ import {
     type Arcs,
     type MotionParts,
 } from "../render/canvas2d.js";
-import { StripLosses, type Strips } from "../render/fleetStrip.js";
-import type { Inset } from "../render/inset.js";
+import { StripLosses, StripZoom, type Strips } from "../render/fleetStrip.js";
+import { PROBE_COMING, type Inset } from "../render/inset.js";
 import {
     frameClear,
     jumpAnchors,
@@ -46,6 +50,7 @@ import {
     moveWithVisibleShips,
     selectionBounds,
     type Bounds,
+    withProbe,
     type Camera,
     type Covered,
     type JumpAnchor,
@@ -57,7 +62,7 @@ import { drawPaths, drawPlanning, nextPaths, PATHS_KEY, type Paths } from "../re
 import { canRecordClips, CLIP_FPS, ClipRecorder } from "./clip.js";
 import { BACKGROUND } from "../render/backdrop.js";
 import { Drama } from "../render/drama.js";
-import { Rewind } from "../scenarios/rewind.js";
+import { Rewind, type Resumed } from "../scenarios/rewind.js";
 import { BattleEvents, type BattleEvent } from "../scenarios/battleEvents.js";
 import { modalOpen } from "./modal.js";
 import { viewGestures } from "./viewGestures.js";
@@ -110,6 +115,9 @@ function viewByBody(view: Snapshot, body: number): ShipView | null {
     return null;
 }
 
+/** The longest a double-click takes, ms. */
+const DOUBLE_CLICK_MS = 500;
+
 /** What framing a selection takes in: each picked ship, and what each is fighting, escorting, scavenging, docking with or keeping clear of. */
 function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null {
     let out: Bounds | null = null;
@@ -149,9 +157,19 @@ export interface BattleView {
      * Show this battle from its start, running or held, and if `rewindable`,
      * able to be wound back and given `orders`, as a link carries them. A
      * step is `advance` where something else steps the battle, as a match
-     * scoring it does.
+     * scoring it does. Wherever `pin` says to as it is wound on, it can always
+     * be wound back to exactly there (`pinned`). It goes on `from` where it
+     * was saved, if it was.
      */
-    show(battle: Battle, running: boolean, rewindable?: boolean, orders?: readonly Logged[], advance?: () => void): void;
+    show(
+        battle: Battle,
+        running: boolean,
+        rewindable?: boolean,
+        orders?: readonly Logged[],
+        advance?: () => void,
+        pin?: (battle: Battle) => boolean,
+        from?: Resumed,
+    ): void;
     /** The battle on show, which winding back replaces. */
     readonly battle: Battle | null;
     /** Its sides' colours and names, from their liveries. */
@@ -159,6 +177,10 @@ export interface BattleView {
     /** Steps taken, and the furthest reached. */
     readonly at: number;
     readonly reached: number;
+    /** The battle as it stood at the start, if it can be wound back: only to be read. */
+    readonly start: Battle | null;
+    /** The battle as it stood at each step pinned, oldest first: only to be read. */
+    readonly pinned: readonly { readonly step: number; readonly battle: Battle }[];
     /** Go to the checkpoint nearest a step, or the furthest reached, if the battle can be wound back. */
     seek(step: number): void;
     /**
@@ -207,8 +229,16 @@ export interface BattleView {
     include(ships: readonly number[]): void;
     /** Frame these ships, by the simulation's index, while none is picked, rather than everything. */
     frameOn(ships: readonly number[]): void;
+    /** The ship the player is, or null where they are none in particular: what the fleet strips compare every other with. */
+    playAs(ship: number | null): void;
+    /** List the wrecks there are to salvage in the fleet strips, across from the ships of side `team`; null for none. */
+    listWrecksFor(team: number | null): void;
+    /** How many tiles each side has in the fleet strips before its ships share them; undefined for the usual. */
+    setStripTiles(most: number | undefined): void;
     /** Frame ships clear of what the page has laid over the view, CSS pixels in from each edge. */
     setCovered(by: Covered): void;
+    /** Keep close-ups clear of this much of the bottom of the view, CSS pixels, where the orders are laid over it. */
+    setOrdersHeight(height: number): void;
     /** Where a point of the world is on the canvas as drawn, CSS pixels from its top left, and how many of those a metre is. */
     placeOf(x: number, y: number): { left: number; top: number; scale: number };
     /**
@@ -349,6 +379,7 @@ export function battleView(
     const stripCache = new StripCache();
     /** The ships the battle has lost, whose tiles stay in the strips. */
     let losses = new StripLosses();
+    let stripZoom = new StripZoom();
     // The fleet strips, on a canvas of their own over the view: left as drawn between frames, so a tile not due
     // a redraw costs nothing. It takes no input; the view under it does.
     const stripCanvas = document.createElement("canvas");
@@ -379,10 +410,17 @@ export function battleView(
     let framePicked = false;
     /** What the page has laid over the view, CSS pixels. */
     let covered: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
+    let ordersHeight = 0;
+    let salvager: number | null = null;
+    let stripTiles: number | undefined;
+    /** When the view was last moved to where the FTL probe will come, on the wall clock: the rest of that double-click is no click on what is now there. */
+    let lookedAtProbe = -Infinity;
     /** Ships framed with the picked ones. */
     let included: readonly number[] = [];
     /** Ships framed while none is picked (`frameOn`). */
     let home: readonly number[] = [];
+    /** The ship the player is (`playAs`). */
+    let you: number | null = null;
     let framed = false;
     let running = false;
     let speed = 1;
@@ -528,7 +566,19 @@ export function battleView(
             }
             // A tile or close-up first: it is drawn over whatever is under it. Not
             // with Shift, which adds the ship under the pointer in the battle itself.
+            if (performance.now() - lookedAtProbe < DOUBLE_CLICK_MS) return;
             const shown = shift ? -1 : overlayAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy);
+            if (shown === PROBE_COMING) {
+                // Nothing there yet to pick or order: look at where it will come.
+                if (snapshot.probe !== null) {
+                    lookedAtProbe = performance.now();
+                    autoFrame = false;
+                    camera.x = snapshot.probe.x;
+                    camera.y = snapshot.probe.y;
+                    camera.scale = (0.4 * Math.min(canvas.width, canvas.height)) / snapshot.probe.radius;
+                }
+                return;
+            }
             const ship = shown >= 0 ? viewByBody(snapshot, shown) : shipViewAt(snapshot, x, y, reach);
             if (armed !== null && ship !== null) {
                 order(armed, ship, queue, armedCancel);
@@ -556,16 +606,17 @@ export function battleView(
             commanded(x, y, reach, queue) {
                 const ship = shipViewAt(snapshot, x, y, reach);
                 const side = orderSide(snapshot);
-                // A companion adrift is nobody's ship, but its own can go for it.
+                // A companion adrift, or on a piece that came away, is nobody's ship, but its own can go for it.
                 const adrift = snapshot.ships
                     .slice(0, snapshot.shipCount)
                     .find(
                         ({ ship: i, leap }) =>
-                            leap?.at === "adrift" &&
+                            (leap?.at === "adrift" || leap?.at === "stranded") &&
                             picked.includes(i!) &&
                             Math.hypot(leap.x - x, leap.y - y) <= Math.max(reach, ADRIFT_REACH),
                     );
-                if (adrift !== undefined && side !== null && ordersAllowed) {
+                // An armed verb goes to a ship there first: the companion may be on the very piece to be scavenged.
+                if (adrift !== undefined && side !== null && ordersAllowed && (armed === null || ship === null)) {
                     issue({ kind: "order", ships: [adrift.ship!], order: { kind: "recover", target: NO_TARGET }, append: false });
                     armed = null;
                     return;
@@ -580,14 +631,15 @@ export function battleView(
                 // An asteroid or a wreck, an enemy with nothing flying it among them, is mined by those with a claw, and gone to by
                 // the rest, as is anything else on no side.
                 const wreck = ship.isDerelict || (!ship.hasControl && ship.team !== side && ship.team !== NEUTRAL_TEAM);
-                if (ship.rock !== undefined || wreck) {
+                if (ship.probe === true) order("waypoint", ship, queue, armedCancel);
+                else if (ship.rock !== undefined || wreck) {
                     order("scavenge", ship, queue, armedCancel);
                     order("waypoint", ship, queue, armedCancel, (i) => !hasClaw(viewOf(snapshot, i)));
                 } else if (ship.team === NEUTRAL_TEAM) order("waypoint", ship, queue, armedCancel);
                 else order(ship.team === side ? "defend" : "attack", ship, queue, OrderCancelCondition.CompleteDisable);
             },
             doubled(x, y, reach) {
-                if (!ordersAllowed) return;
+                if (!ordersAllowed || performance.now() - lookedAtProbe < DOUBLE_CLICK_MS) return;
                 picked = sameDesign(snapshot, shipViewAt(snapshot, x, y, reach));
             },
             boxed(x0, y0, x1, y1) {
@@ -619,17 +671,19 @@ export function battleView(
         const ships = picked.filter((i) => i !== target.ship && only(i) && (verb !== "scavenge" || hasClaw(viewOf(snapshot, i))));
         if (ships.length === 0) return;
         const speed = held.speed === undefined ? {} : { speed: held.speed };
-        const given: Order =
-            verb === "attack"
-                ? { kind: "attack", target: target.ship, cancelOn, ...held }
-                : verb === "defend"
-                  ? { kind: "defend", target: target.ship, ...held }
-                  : verb === "waypoint"
-                    ? // Passed on from once reached, so waypoints queued one after another are a route.
-                      { kind: "waypoint", target: target.ship, ...held, reach: WAYPOINT_REACH }
-                    : verb === "ram"
-                      ? { kind: "ram", target: target.ship, ...speed }
-                      : { kind: verb, target: target.ship };
+        const byProbe = target.probe === true && (verb === "waypoint" || verb === "flee");
+        const given: Order = byProbe
+            ? { kind: verb === "flee" ? "fleeProbe" : "approachProbe", target: NO_TARGET }
+            : verb === "attack"
+              ? { kind: "attack", target: target.ship, cancelOn, ...held }
+              : verb === "defend"
+                ? { kind: "defend", target: target.ship, ...held }
+                : verb === "waypoint"
+                  ? // Passed on from once reached, so waypoints queued one after another are a route.
+                    { kind: "waypoint", target: target.ship, ...held, reach: WAYPOINT_REACH }
+                  : verb === "ram"
+                    ? { kind: "ram", target: target.ship, ...speed }
+                    : { kind: verb, target: target.ship };
         issue({ kind: "order", ships, order: given, append });
     };
 
@@ -863,7 +917,8 @@ export function battleView(
             // Recording, each frame is one of the clip's, however long it took to draw.
             accumulator += clip !== null ? speed / CLIP_FPS : elapsed * speed;
             let steps = 0;
-            while (accumulator >= battle.dt && steps < MAX_STEPS_PER_FRAME) {
+            // Stopping at once where a step has it paused.
+            while (running && accumulator >= battle.dt && steps < MAX_STEPS_PER_FRAME) {
                 step();
                 accumulator -= battle.dt;
                 steps++;
@@ -885,14 +940,14 @@ export function battleView(
                 )
                     drama.blast(log.energy[k]!, selectedRadius, ratio, now);
         }
-        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log);
+        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log, battle.probe);
         sound.drained();
         const simDt = !jumped && view.time > lastSimTime ? view.time - lastSimTime : 0;
         lastSimTime = view.time;
 
         const ratio = window.devicePixelRatio || 1;
         // Laid out even while hidden, so `losses` knows which ships are still listed.
-        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses);
+        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses, salvager, stripZoom, now, stripTiles);
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const edge = stripsWidth(tiles);
@@ -909,13 +964,14 @@ export function battleView(
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
             if (followed.length > 0) framePicked = true;
             if (!framed) {
-                frameClear(camera, view, canvas.width, canvas.height, clear, 1);
+                frameClear(camera, withProbe(view, view), canvas.width, canvas.height, clear, 1);
                 framed = true;
             }
+            const bounds = (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view;
             // Framed exactly across a jump, rather than eased there in real time.
             frameClear(
                 camera,
-                (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view,
+                picked.length > 0 ? bounds : withProbe(bounds, view),
                 canvas.width,
                 canvas.height,
                 clear,
@@ -1004,16 +1060,33 @@ export function battleView(
             const bodies = picked.map((i) => viewOf(view, i)?.body ?? -1);
             drawPaths(into, scene, seen, canvas.width, canvas.height, bodies, paths, ratio);
         }
-        if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
-        else stripCache.begin(stripCtx, null);
+        if (pixi !== null) coverBeyond(into, scene, seen, canvas.width, canvas.height);
+        if (tiles !== null) {
+            const compared = comparedWith(view, you, selected, ownSide ?? 0);
+            drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, teamShots, stripCache, compared);
+        } else stripCache.begin(stripCtx, null);
         stripCanvas.style.opacity = swung === null ? "" : `${1 - eased(swungShare)}`;
+        const place = (x: number, y: number): { x: number; y: number } => {
+            const { px, py } = canvasAt(canvas, seen, x, y);
+            return { x: canvas.width / 2 + px, y: canvas.height / 2 + py };
+        };
+        const probeAt = scene.probe === null ? undefined : place(scene.probe.x, scene.probe.y);
+        const over = {
+            left: covered.left * ratio,
+            top: covered.top * ratio,
+            right: covered.right * ratio,
+            bottom: Math.max(covered.bottom, ordersHeight) * ratio,
+        };
+        const open = openArea(tiles, over, canvas.width, canvas.height);
         const insets =
-            swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
+            swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, open, also, closeUpScale, place);
         if (pixi !== null) {
             if (!clean && swung === null) {
                 drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
                 drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
+            if (!clean && probeAt !== undefined)
+                drawProbeCountdown(into, scene, probeAt, seen.scale, canvas.width, canvas.height, insets, ratio, open);
             layer.end();
         }
         cleanPicture.on = false;
@@ -1058,7 +1131,7 @@ export function battleView(
     frameRequest = window.requestAnimationFrame(tick);
 
     return {
-        show(next, run, rewindable = false, orders = [], stepper) {
+        show(next, run, rewindable = false, orders = [], stepper, pin, from) {
             endClip();
             battle = next;
             sides = sidesOf(next.liveries);
@@ -1066,11 +1139,12 @@ export function battleView(
             picked = [];
             armed = null;
             losses = new StripLosses();
-            events = new BattleEvents(nameIn);
+            stripZoom = new StripZoom();
+            events = new BattleEvents(nameIn, next);
             // Cleared first, so the first checkpoint keeps none of the last battle's.
             flashes.clear();
             flashesAt = 0;
-            rewind = rewindable ? new Rewind(next, () => performance.now(), orders, keepNow) : null;
+            rewind = rewindable ? new Rewind(next, () => performance.now(), orders, keepNow, pin, from) : null;
             seeking = -1;
             framed = false;
             autoFrame = true;
@@ -1090,6 +1164,12 @@ export function battleView(
         },
         get reached() {
             return rewind?.reached ?? battle?.world.tick ?? 0;
+        },
+        get start() {
+            return rewind?.start ?? null;
+        },
+        get pinned() {
+            return rewind?.pinned ?? [];
         },
         seek(target) {
             if (rewind !== null) seeking = rewind.snap(target);
@@ -1130,11 +1210,23 @@ export function battleView(
         include(ships) {
             included = [...ships];
         },
+        playAs(ship) {
+            you = ship;
+        },
         frameOn(ships) {
             home = [...ships];
         },
         setCovered(by) {
             covered = by;
+        },
+        listWrecksFor(team) {
+            salvager = team;
+        },
+        setStripTiles(most) {
+            stripTiles = most;
+        },
+        setOrdersHeight(height) {
+            ordersHeight = height;
         },
         placeOf(x, y) {
             const ratio = window.devicePixelRatio || 1;

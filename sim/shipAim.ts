@@ -12,10 +12,12 @@ import {
 } from "./blueprint.js";
 import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
-import { lookFrom, score, visibility } from "./targeting.js";
+import { lookFrom, score, seenCandidate, visibility } from "./targeting.js";
 import { pushAcross } from "./swerve.js";
 import {
     aimOffset,
+    bodySpec,
+    clawReach,
     BOTH_LAYERS_CALIBRE,
     DEFAULT_FUSE,
     isHullMount,
@@ -35,6 +37,9 @@ import type { SpatialGrid } from "./index.js";
 import { MAX_BEAM_LENGTH } from "./beams.js";
 import { gunScatter, MOST_STRAY } from "./scatter.js";
 import { type Order, type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } from "./ships.js";
+
+/** The candidate each target is looked at through, filled in afresh for each, so choosing allocates nothing. */
+const SEEN = seenCandidate();
 
 /**
  * Turrets: what each mount picks to shoot at and which part of it, where it
@@ -203,17 +208,14 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                 ships.designs[e]!.mass,
                 !ships.isDisarmed(e),
                 !ships.hasNoEngines(e),
+                SEEN,
             );
-            const partRange = hooked || shared ? length(tx - gunX, ty - gunY) : 0;
-            const candidate =
-                hooked || shared
-                    ? {
-                          ...seen,
-                          range: partRange,
-                          closing: hooked ? 0 : seen.closing,
-                          facing: partRange > 0 ? (faceX * (tx - gunX) + faceY * (ty - gunY)) / partRange : 1,
-                      }
-                    : seen;
+            if (hooked || shared) {
+                const partRange = length(tx - gunX, ty - gunY);
+                seen.range = partRange;
+                if (hooked) seen.closing = 0;
+                seen.facing = partRange > 0 ? (faceX * (tx - gunX) + faceY * (ty - gunY)) / partRange : 1;
+            }
             // Out of reach is tracked but never preferred to anything in reach,
             // and never fired on: proximity alone would let a mount shoot at
             // something far outside what its gun is good for all battle.
@@ -230,11 +232,10 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                 refusesAnything(doctrine) ? aimFor(ships, bodies, i, mount, layers, e, gunX, gunY, hooked) : WHOLE_SHIP,
             );
             // A hooked target is alongside, with nothing between to look past.
-            const judged =
-                !hooked && doctrine.sightWeight !== 0 ? { ...candidate, sight: visibility(bodies, gunX, gunY, b, tb) } : candidate;
-            (candidate.range > against ? ships.farChoice : clear ? ships.choice : ships.maskedChoice).offer(
-                judged,
-                score(doctrine, judged, against, design.mass, targets[t]!, mount.main ? focus : ownFocus),
+            if (!hooked && doctrine.sightWeight !== 0) seen.sight = visibility(bodies, gunX, gunY, b, tb);
+            (seen.range > against ? ships.farChoice : clear ? ships.choice : ships.maskedChoice).offer(
+                seen,
+                score(doctrine, seen, against, design.mass, targets[t]!, mount.main ? focus : ownFocus),
             );
         }
         // Something it can fire at first; then what is in reach but behind its
@@ -317,7 +318,8 @@ const REACH_FLOOR = 0.25;
  */
 export function reachAt(ships: Ships, i: number, target: number): number {
     const design = ships.designs[i]!;
-    if (design.mainWeaponEngines.length > 0 || design.warheads.some((head) => head.main)) return design.reach;
+    if (design.mainWeaponEngines.length > 0) return design.reach;
+    for (let w = 0; w < design.warheads.length; w++) if (design.warheads[w]!.main) return design.reach;
     const modules = ships.designs[target]!.modules.length;
     let reach = 0;
     let mounts = 0;
@@ -689,14 +691,16 @@ const SPOT = { x: 0, y: 0 };
 
 /**
  * Where a ram meant for module `k` steers for, in the design's frame, into
- * `out`: its centre, or the face of a hull weapon's block, where the barrels
- * or lenses leave it, which is solid, unlike the gaps between them, and as
- * far out as anything solid of it.
+ * `out`: its centre, or the face of a hull weapon's or claw's block, which is
+ * solid, unlike the gaps between the barrels, lenses or arms leaving it, and
+ * as far out as anything solid of it.
  */
 export function ramSpot(design: ShipDesign, k: number, out: { x: number; y: number }): void {
     const module = design.modules[k]!;
     const spec = module.spec;
-    const back = isHullMount(spec.kind) ? aimOffset(spec) + 0.5 * mountGeometryOf(spec).blockLength : 0;
+    const block =
+        spec.kind === "claw" ? bodySpec(spec).length - clawReach(spec) : isHullMount(spec.kind) ? mountGeometryOf(spec).blockLength : 0;
+    const back = aimOffset(spec) + 0.5 * block;
     out.x = module.x + cos(module.angle) * back;
     out.y = module.y + sin(module.angle) * back;
 }
@@ -894,7 +898,14 @@ export function orderedFocus(ships: Ships, i: number): number {
 }
 
 function fights(given: Order | undefined): given is Order {
-    return given !== undefined && given.defend !== true && given.errand === undefined && given.flee !== true && given.recover !== true;
+    return (
+        given !== undefined &&
+        given.defend !== true &&
+        given.errand === undefined &&
+        given.flee !== true &&
+        given.recover !== true &&
+        given.probe === undefined
+    );
 }
 
 /** A mount's doctrine on ship `i`, with what the ship has been told over it. */
@@ -928,10 +939,7 @@ export function aimDoctrine(ships: Ships, i: number, mount: DesignTurret): Targe
 export function turretAim(ships: Ships, bodies: Bodies, i: number, t: number): number {
     const current = ships.designs[i]!.turrets[t]!.main ? ships.getCurrentOrder(i) : undefined;
     // A friend to defend, fetch from or hide behind is not a target.
-    const given =
-        current?.defend === true || current?.errand !== undefined || current?.flee === true || current?.recover === true
-            ? undefined
-            : current;
+    const given = fights(current) ? current : undefined;
     let tracksGiven = false;
     if (given !== undefined && given.target !== NO_TARGET && ships.alive[given.target] === 1) {
         const tb = bodies.indexOf(ships.bodyIds[given.target]!);

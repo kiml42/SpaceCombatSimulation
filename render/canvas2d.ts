@@ -1,4 +1,5 @@
 import {
+    CompanionTask,
     approachesOf,
     approachTurn,
     hullMountGeometry,
@@ -44,6 +45,7 @@ import {
     type Livery,
     type ShipView,
     Snapshot,
+    type JumpView,
     insetTriangle,
     fillOf,
     shapeOf,
@@ -58,14 +60,16 @@ import {
     berthsRobots,
     COMPANION_BERTH,
     COMPANION_SCALE,
+    COMPANION_VIEW_STRIDE,
     isCompanionCore,
     edgeFade,
     DUD_INTEGRITY,
+    PROBE_RADIUS,
 } from "../sim/index.js";
-import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
-import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
+import { BACKGROUND, BEYOND, bubbleOf, bubbleSegments, GRID, Segments, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
+import { barrelLines, drawBarrels, MIN_BARREL_PX } from "./barrels.js";
 import { capEdge, hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
-import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
+import { DEFAULT_LIGHT, fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
 import {
     BEVEL_DARK,
@@ -79,10 +83,17 @@ import {
     MIN_BEVEL_LIT,
     MIN_BEVEL_PX,
 } from "./bevels.js";
+import { COMPANION_MIN_PX, companionsOf, scrapesOf } from "./companionPoses.js";
+import { ROBOT_GLOW, ROBOT_WORKS_AT, robotFlicker, robotLight, robotSparks } from "./robotWork.js";
+import { scrapeSparks, SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
+import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
+import { ROBOT_LENGTH } from "./robot.js";
+import { lightLook, paintPlainRobot, paintRobot, paintRobotGauges, paintRobotShadow, robotTurn } from "./robotPaint.js";
 import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
 import { gridStep, type Camera } from "./camera.js";
 import {
+    armFills,
     fillAlpha,
     fillColour,
     isFighterModule,
@@ -94,6 +105,8 @@ import {
     PORT_COLLAR_WIDTH,
     drawnExit,
     BARREL,
+    CLAW_ARM,
+    CLAW_KNUCKLE,
     ringBars,
     ringThickness,
     type Fill,
@@ -102,17 +115,21 @@ import {
 import {
     describeRange,
     insetAt,
+    insetFor,
     insetsFor,
     labelAlong,
     labelBeside,
+    onScreen,
     type Inset,
     type InsetArea,
     type InsetShip,
     type LabelAt,
+    type ViewPoint,
 } from "./inset.js";
 import {
-    FILL as STRIP_FILL,
+    hullReach,
     stripsFor,
+    type StripZoom,
     stripTileAt,
     stripTileUnder,
     type StripColumn,
@@ -122,6 +139,8 @@ import {
     type StripTile,
 } from "./fleetStrip.js";
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
+import { armKnuckles, armLinks, clawFront } from "./clawArms.js";
+import { clawPose, hasArms, poseClawsIn, type ClawPose } from "./clawPose.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { tilePattern } from "./tilePattern.js";
 import { forgetPatternTile, patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
@@ -156,6 +175,20 @@ import { bit, bitCount, seedOf, spark, sparkColour, sparkCount, sparkFade, spray
 import type { PixiCanvas } from "./pixiCanvas.js";
 import { coastPath, frameOf, PATH_POINTS, type Paths } from "./planning.js";
 import type { Solid3D } from "./solid3d.js";
+import {
+    drawJump,
+    drawProbe,
+    drawProbeCircle,
+    drawPushes,
+    jumpFlash,
+    lightComing,
+    probeCountdown,
+    PROBE_GLOW,
+    PROBE_LIGHT,
+    PROBE_LIGHT_REACH,
+    PROBE_WHITE,
+    probeScale,
+} from "./probe.js";
 import {
     iconAlpha,
     ICON_MAX_ALPHA,
@@ -398,15 +431,12 @@ const COMPANION_PAD = 0.32;
 
 /** How many numbers a snapshot gives each robot home: its bay, its charge and metal shares, and its berth. */
 const ROBOT_DOCK_STRIDE = 4;
-/** Fuller than this a robot home is drawn as a filled pad rather than as itself. */
-const ROBOT_FULL = 0.999;
 
-/** A robot out on a hull, nose to tail in metres: drawn to scale, so it is seen when zoomed in close. */
-const ROBOT_LENGTH = 1.2;
-/** How far short of the tail each wing case stops, radians round the shell. */
-const ROBOT_WING_GAP = 0.22;
-/** Pixels long a robot is on screen before it is drawn in detail rather than as a dot. */
-const ROBOT_DETAIL_PX = 4;
+/** Pixels long a robot is on screen before it is drawn as itself rather than as a dot, and before its panels, eyes and gauges are told apart. */
+export const ROBOT_SHAPE_PX = 4;
+const ROBOT_DETAIL_PX = 14;
+/** Steps its gauges are seen to move in, so that a drawing of them is kept while they hardly do. */
+const ROBOT_GAUGE_STEPS = 24;
 /** Pixels long on screen below which a robot is not drawn: a dot any smaller is only a smear of its colour. */
 const MIN_ROBOT_PX = 0.5;
 /** How round a tank's gauge is drawn at its ends, as a share of the tank's smaller side: enough to read as a tank. */
@@ -657,139 +687,189 @@ function coreRoom(stats: ModuleStats): { fuel: number; metal: number; charge: nu
 }
 
 /**
- * A robot as a beetle `size` long, facing `heading`: a shell with its head at
- * the front, and over its back two wing cases, each a curved bar filling from
- * the waist back with what it has left — charge on its left, metal on its right.
+ * A repair robot at (`x`, `y`) facing `heading`, `on` radians round from the
+ * world as what it is drawn in is, with the shares of its charge and metal it
+ * has. Each drawing of one is kept (`keep`) for every other in the same light.
  */
 function drawRobot(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     heading: number,
+    on: number,
     charge: number,
     metal: number,
-    size: number,
-    shell: string,
-    head: string,
+    team: number,
+    metresToPx: number,
+    light: Light = DEFAULT_LIGHT,
 ): void {
-    const half = size / 2;
-    const broad = size * 0.32;
+    const colours = companionColours(team);
+    const turn = robotTurn(heading + on, light);
+    const by = lightLook(light);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(heading);
-    // The shell, its back a little behind the middle.
-    const back = -size * 0.08;
-    ctx.fillStyle = shell;
-    ctx.beginPath();
-    ctx.ellipse(back, 0, half * 0.82, broad, 0, 0, TAU);
-    ctx.fill();
-    // The head, ahead of it.
-    ctx.fillStyle = head;
-    ctx.beginPath();
-    ctx.ellipse(half * 0.68, 0, size * 0.16, broad * 0.62, 0, 0, TAU);
-    ctx.fill();
-    // The wing cases: a track round each side of the back, filled from the waist.
-    const inset = broad * 0.72;
-    const along = half * 0.62;
-    ctx.lineWidth = size * 0.11;
-    ctx.lineCap = "round";
-    const wing = (side: number, share: number, fill: string): void => {
-        const from = (side * PI) / 2;
-        // Stopping short of the tail, so the two cases part down the middle.
-        const to = side * (PI - ROBOT_WING_GAP);
-        const clockwise = side < 0;
-        ctx.strokeStyle = FUEL_TRACK;
-        ctx.beginPath();
-        ctx.ellipse(back, 0, along, inset, 0, from, to, clockwise);
-        ctx.stroke();
-        const left = max(0, min(1, share));
-        if (!(left > 0)) return;
-        ctx.strokeStyle = fill;
-        ctx.beginPath();
-        ctx.ellipse(back, 0, along, inset, 0, from, from + (to - from) * left, clockwise);
-        ctx.stroke();
-    };
-    wing(-1, charge, CHARGE);
-    wing(1, metal, METAL);
+    keep(ctx, `robot shadow ${turn} ${by}`, () => paintRobotShadow(ctx, turn, light), true);
+    if (ROBOT_LENGTH * metresToPx < ROBOT_DETAIL_PX) {
+        keep(ctx, `robot plain ${colours.shell} ${by}`, () => paintPlainRobot(ctx, colours, light), true);
+    } else {
+        keep(ctx, `robot ${colours.shell} ${turn} ${by}`, () => paintRobot(ctx, turn, colours, light), true);
+        const step = (share: number): number => Math.round(max(0, min(1, share)) * ROBOT_GAUGE_STEPS) / ROBOT_GAUGE_STEPS;
+        const [full, laden] = [step(charge), step(metal)];
+        keep(ctx, `robot gauges ${full} ${laden}`, () => paintRobotGauges(ctx, full, laden, colours), true);
+    }
     ctx.restore();
 }
 
-/** How far the companion goes for each swing of its legs, m. */
-const COMPANION_STEP = 0.5;
+/** What the companion of `team` is painted in, in either view. */
+export function companionColours(team: number): CompanionColours {
+    return { shell: shipColours(team).trim, charge: CHARGE, metal: METAL, empty: FUEL_TRACK };
+}
 
-/**
- * The companion as a spider `size` long, facing `heading`: eight legs that
- * step as it goes, a round body behind carrying its charge and metal as a
- * robot's wing cases do, and a small one ahead with a pair of eyes.
- */
-function drawCompanion(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    heading: number,
-    charge: number,
-    metal: number,
-    size: number,
-    shell: string,
-    head: string,
-): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(heading);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    // The legs, four a side, alternate ones swinging forward as it covers ground.
-    const front = size * 0.12;
-    const swing = Math.sin(((x + y) / COMPANION_STEP) * PI) * size * 0.05;
-    ctx.strokeStyle = shell;
-    ctx.lineWidth = size * 0.05;
-    ctx.beginPath();
-    for (let k = 0; k < 8; k++) {
-        const side = k < 4 ? -1 : 1;
-        const n = k % 4;
-        const along = (1.5 - n) * size * 0.07;
-        const foot = (1.5 - n) * size * 0.27 + ((n + (side > 0 ? 1 : 0)) % 2 === 0 ? swing : -swing);
-        ctx.moveTo(front + along, 0);
-        ctx.lineTo(front + along + (foot - along) * 0.45, side * size * 0.3);
-        ctx.lineTo(front + foot, side * size * 0.46);
+/** How wide a spark off its tools is, and the glare at their points, m. */
+const WORK_SPARK = 0.025;
+const WORK_GLARE = 0.05;
+
+/** The light and sparks of every companion at work, near enough to see. */
+function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
+    if (camera.scale < COMPANION_MIN_PX) return;
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        if ((ship.companions?.length ?? 0) === 0) continue;
+        companionsOf(ship, (pose) => {
+            const light = workLight(pose, snapshot.time);
+            if (light === null || !nearShown(light.x - 2, light.y - 2, light.x + 2, light.y + 2)) return;
+            // At its tools' points, which are as high as the hull it stands on.
+            const top = fx?.surfaceTop(pose.x, pose.y) ?? 0;
+            lights.standAt = fx === null ? NaN : top + WORK_GLARE;
+            lights.point(ctx.getTransform(), light.x, light.y, light.reach, light.colour, light.bright);
+            lights.standAt = NaN;
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            fx?.along(light.x, light.y, light.x, light.y, top + WORK_GLARE);
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(light.x, light.y, WORK_GLARE * light.bright, 0, TAU);
+            ctx.fill();
+            ctx.lineWidth = WORK_SPARK;
+            workSparks(pose, snapshot.time, (x, y, z, vx, vy, _vz, t) => drawSpark(ctx, x, y, top + z, vx, vy, t));
+            fx?.flat();
+            ctx.restore();
+        });
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineWidth = WORK_SPARK;
+        scrapesOf(ship, (scrape) => {
+            if (!nearShown(scrape.x1 - 1, scrape.y1 - 1, scrape.x1 + 1, scrape.y1 + 1)) return;
+            const top = fx?.surfaceTop(scrape.x1, scrape.y1) ?? 0;
+            scrapeSparks(scrape, (x, y, z, vx, vy, _vz, t) => drawSpark(ctx, x, y, top + z, vx, vy, t));
+        });
+        fx?.flat();
+        ctx.restore();
     }
-    ctx.stroke();
-    // The body behind and the one ahead.
-    const back = -size * 0.2;
-    const round = size * 0.24;
-    ctx.fillStyle = shell;
-    ctx.beginPath();
-    ctx.ellipse(back, 0, round * 1.15, round, 0, 0, TAU);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(front, 0, size * 0.15, size * 0.13, 0, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = head;
-    for (const side of [-1, 1]) {
+}
+
+/** Pixels a metre from which a robot's light at work is seen as a point, and from which as a glow with sparks. */
+const ROBOT_POINT_PX = 4;
+const ROBOT_GLOW_PX = 24;
+/** How wide that point is, px, and how wide a spark is, m. */
+const ROBOT_POINT = 2;
+/** And the glow round it: how many times as wide, and how strong. */
+const ROBOT_HALO = 2.4;
+const ROBOT_HALO_SHOWS = 0.4;
+const ROBOT_SPARK = 0.028;
+/** How many discs its glow is laid down in, each smaller than the last, and how strong each is. */
+const GLOW_DISCS = 7;
+const GLOW_SHOWS = 0.13;
+
+/** The light and sparks of every repair robot at work: over the hull, and lighting nothing on it, as there may be hundreds. */
+function drawRobotsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
+    if (camera.scale < ROBOT_POINT_PX) return;
+    const { time } = snapshot;
+    const close = camera.scale >= ROBOT_GLOW_PX;
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        const robots = ship.robots ?? [];
+        if (robots.length === 0) continue;
+        const c = cos(ship.angle);
+        const s = sin(ship.angle);
+        for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
+            const task = robots[r + 6]! as CompanionTask;
+            if (task === CompanionTask.None || robots[r + 5]! > 0) continue;
+            const hx = robots[r]! + ROBOT_WORKS_AT * cos(robots[r + 2]!);
+            const hy = robots[r + 1]! + ROBOT_WORKS_AT * sin(robots[r + 2]!);
+            const x = ship.x + hx * c - hy * s;
+            const y = ship.y + hx * s + hy * c;
+            if (!nearShown(x - 1, y - 1, x + 1, y + 1)) continue;
+            const tag = robots[r + 7]!;
+            const bright = robotFlicker(tag, task, time);
+            const top = fx?.surfaceTop(x, y) ?? 0;
+            if (bright > 0) {
+                fx?.on(top + WORK_GLARE);
+                ctx.save();
+                ctx.translate(x, y);
+                if (close) keep(ctx, `robot work ${task} ${bright}`, () => paintRobotGlow(ctx, task, bright), true);
+                else keep(ctx, `robot point ${task} ${bright}`, () => paintRobotPoint(ctx, task, bright, camera.scale), true);
+                ctx.restore();
+            }
+            if (!close) continue;
+            ctx.lineWidth = ROBOT_SPARK;
+            robotSparks(x, y, tag, task, time, (sx, sy, z, vx, vy, _vz, t) => drawSpark(ctx, sx, sy, top + z, vx, vy, t));
+        }
+    }
+    fx?.flat();
+}
+
+/** A robot's light from too far off to see more of it than a point. */
+function paintRobotPoint(ctx: CanvasRenderingContext2D, task: CompanionTask, bright: number, metresToPx: number): void {
+    const [r, g, b] = rgba(robotLight(task));
+    const wide = (ROBOT_POINT * (0.6 + 0.4 * bright)) / metresToPx;
+    const halo = ROBOT_HALO * wide;
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${ROBOT_HALO_SHOWS * bright})`;
+    ctx.fillRect(-halo / 2, -halo / 2, halo, halo);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-wide / 2, -wide / 2, wide, wide);
+}
+
+/** The glow at a robot's tools, about where they meet: brighter towards the middle, and a white point there. */
+function paintRobotGlow(ctx: CanvasRenderingContext2D, task: CompanionTask, bright: number): void {
+    const [r, g, b] = rgba(robotLight(task));
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${GLOW_SHOWS * bright})`;
+    for (let k = GLOW_DISCS; k > 0; k--) {
         ctx.beginPath();
-        ctx.arc(front + size * 0.09, side * size * 0.055, size * 0.035, 0, TAU);
+        ctx.arc(0, 0, ROBOT_GLOW * (0.6 + 0.4 * bright) * (k / GLOW_DISCS), 0, TAU);
         ctx.fill();
     }
-    // What it has left, round each side of the body behind, filled from the waist.
-    ctx.lineWidth = size * 0.08;
-    for (const [side, share, fill] of [
-        [-1, charge, CHARGE],
-        [1, metal, METAL],
-    ] as const) {
-        const from = side * 0.35;
-        const to = side * (PI - ROBOT_WING_GAP);
-        const left = max(0, min(1, share));
-        ctx.strokeStyle = FUEL_TRACK;
-        ctx.beginPath();
-        ctx.arc(back, 0, round * 0.68, from, to, side < 0);
-        ctx.stroke();
-        if (!(left > 0)) continue;
-        ctx.strokeStyle = fill;
-        ctx.beginPath();
-        ctx.arc(back, 0, round * 0.68, from, from + (to - from) * left, side < 0);
-        ctx.stroke();
-    }
-    ctx.restore();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, WORK_GLARE * (0.5 + 0.5 * bright), 0, TAU);
+    ctx.fill();
+}
+
+/** One spark, `t` of the way through its life: yellow-white as it is struck, cooling to orange. */
+function drawSpark(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, vx: number, vy: number, t: number): void {
+    const [x0, y0] = [x - vx * SPARK_TRAIL, y - vy * SPARK_TRAIL];
+    fx?.along(x0, y0, x, y, height);
+    ctx.strokeStyle = `rgba(255, ${Math.round(235 - 110 * t)}, ${Math.round(150 - 110 * t)}, ${1 - t * t})`;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+}
+
+/**
+ * The companions of `ship`, one out working and one home in its berth, over
+ * every capital hull with their shadows on whichever are under them. Where
+ * ships are solid models so are they, and only what their shadows lack is drawn.
+ */
+function drawCompanions(ctx: CanvasRenderingContext2D, snapshot: Snapshot, ship: ShipView, metresToPx: number, light?: Light): void {
+    const colours = companionColours(ship.team);
+    const raise = solid ? (on: ShipView, m: number): void => fx?.on(fx.moduleTop(on, m) + ON_TOP) : null;
+    companionsOf(ship, (pose, charge, metal) => {
+        paintCompanionShadow(ctx, pose, snapshot.ships, snapshot.shipCount, light, raise);
+        fx?.flat();
+        if (!solid) paintCompanion(ctx, pose, charge, metal, colours, metresToPx, light);
+    });
 }
 
 /**
@@ -1093,11 +1173,10 @@ function gaugeStep(share: number): number {
     return Math.round(share * GAUGE_STEPS) / GAUGE_STEPS;
 }
 
-/** What a robot bay's berth shows: an empty pad, a robot being built on it, one home being filled, or one home full. */
+/** What a robot bay's berth shows: an empty pad, a robot being built on it, or one home. */
 const BERTH_EMPTY = 0;
 const BERTH_BUILDING = 1;
-const BERTH_FILLING = 2;
-const BERTH_HOME = 3;
+const BERTH_HOME = 2;
 /** Each berth of the bay being drawn: its state, then the build's progress or the robot's charge, then its metal. */
 const berthStates: number[] = [];
 
@@ -1115,10 +1194,10 @@ function idOf(thing: object): number {
  * `draw`, kept between frames where the context can keep it (render/pixiCanvas.ts),
  * by `key`, which says everything it draws from; drawn as it is where it cannot.
  */
-function keep(ctx: CanvasRenderingContext2D, key: string, draw: () => void): void {
-    const keeper = (ctx as unknown as { keep?: (key: string, draw: () => void) => void }).keep;
+function keep(ctx: CanvasRenderingContext2D, key: string, draw: () => void, many = false): void {
+    const keeper = (ctx as unknown as { keep?: (key: string, draw: () => void, many: boolean) => void }).keep;
     if (keeper === undefined) draw();
-    else keeper.call(ctx, key, draw);
+    else keeper.call(ctx, key, draw, many);
 }
 
 /** Pixels across on screen below which a ship's hull is drawn from a picture of it rather than shape by shape. */
@@ -1209,19 +1288,34 @@ const PICTURE_MARGIN_PX = 2;
 
 function makePicture(ship: ShipView, fighters: boolean, filled: boolean, size: number): Picture | null {
     const side = size + 2 * PICTURE_MARGIN_PX;
-    const image =
-        typeof OffscreenCanvas !== "undefined"
-            ? new OffscreenCanvas(side, side)
-            : typeof document !== "undefined"
-              ? Object.assign(document.createElement("canvas"), { width: side, height: side })
-              : null;
-    const ctx = image?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
-    if (image === null || ctx === null || ctx === undefined) return null;
     const scale = size / (2 * ship.currentStructure.radius);
-    ctx.setTransform(scale, 0, 0, -scale, side / 2, side / 2);
+    const image = hullPicture(ship, fighters, filled, scale, side, side / 2, side / 2);
+    return image === null ? null : { image, scale };
+}
+
+/** A square canvas `side` pixels across, or null where there are none to be had. */
+function blankPicture(side: number): HTMLCanvasElement | OffscreenCanvas | null {
+    if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(side, side);
+    return typeof document === "undefined" ? null : Object.assign(document.createElement("canvas"), { width: side, height: side });
+}
+
+/** As much of a ship's hull, facing right, as is in a picture `side` pixels across with its centre at (`x`, `y`). */
+function hullPicture(
+    ship: ShipView,
+    fighters: boolean,
+    filled: boolean,
+    scale: number,
+    side: number,
+    x: number,
+    y: number,
+): HTMLCanvasElement | OffscreenCanvas | null {
+    const image = blankPicture(side);
+    const ctx = image?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
+    if (ctx === null || ctx === undefined) return null;
+    ctx.setTransform(scale, 0, 0, -scale, x, y);
     // Unlit: the light's shading follows the ship's angle in the world, and is lost at this size anyway.
     drawHull(ctx, { ...ship, x: 0, y: 0, angle: 0 }, scale, "none", fighters, true, filled, undefined);
-    return { image, scale };
+    return image;
 }
 
 /**
@@ -1336,6 +1430,25 @@ function drawHull(
             inLight(ctx, light);
             shadePort(ctx, spec, ship.angle + m.angle, light, rgba(fillColour(spec, colours)), fighters);
             ctx.restore();
+        }
+        if (spec.kind === "claw" && !solid) {
+            // Too small to make out, its arms are not worth posing.
+            const pose = hasArms(ship, i, metresToPx) ? clawPose(ship, i) : null;
+            if (light !== undefined) inLight(ctx, light);
+            if (pose !== null) fillArms(ctx, spec, pose, light === undefined);
+            if (light !== undefined) {
+                shadeClaw(
+                    ctx,
+                    spec,
+                    ship.angle + m.angle,
+                    light,
+                    drawnMounts(design, i).round,
+                    pose,
+                    rgba(fillColour(spec, colours)),
+                    fighters || m.weaponsLayer,
+                );
+                ctx.restore();
+            }
         }
         if (spec.kind === "pad") {
             // Its landing square is drawn with its fill (`fillModule`); its lights, lit by its field, here.
@@ -1458,7 +1571,8 @@ function drawHull(
                 const states = berthStates;
                 states.length = 0;
                 let made = 0;
-                let key = `bay ${idOf(spec)} ${idOf(colours)} ${working}`;
+                const dots = ROBOT_LENGTH * metresToPx < ROBOT_SHAPE_PX;
+                let key = `bay ${idOf(spec)} ${idOf(colours)} ${working} ${dots}`;
                 for (let k = 0; k < m.stats.robots; k++) {
                     let progress = -1;
                     if (k >= first) {
@@ -1479,7 +1593,7 @@ function drawHull(
                         const r = here[k];
                         charge = gaugeStep(r === undefined ? 1 : docked[r + 1]!);
                         metal = gaugeStep(r === undefined ? 1 : docked[r + 2]!);
-                        state = charge < ROBOT_FULL || metal < ROBOT_FULL ? BERTH_FILLING : BERTH_HOME;
+                        state = BERTH_HOME;
                     }
                     states.push(state, charge, metal);
                     key += state === BERTH_EMPTY || state === BERTH_HOME ? ` ${state}` : ` ${state},${charge},${metal}`;
@@ -1489,7 +1603,7 @@ function drawHull(
                     for (let k = 0; k < m.stats.robots; k++) {
                         const x = -halfLength + cellLength * ((k % across) + 0.5);
                         const y = -halfWidth + cellWidth * (floor(k / across) + 0.5);
-                        const [state, charge, metal] = [states[3 * k]!, states[3 * k + 1]!, states[3 * k + 2]!];
+                        const [state, charge] = [states[3 * k]!, states[3 * k + 1]!];
                         if (state === BERTH_BUILDING) {
                             // A loading ring: the pad's circle drawn round as the robot is built.
                             ctx.strokeStyle = FUEL_TRACK;
@@ -1506,13 +1620,9 @@ function drawHull(
                         ctx.beginPath();
                         ctx.arc(x, y, pad, 0, TAU);
                         ctx.stroke();
-                        if (companions) {
-                            if (state !== BERTH_EMPTY)
-                                drawCompanion(ctx, x, y, 0, charge, metal, ROBOT_LENGTH * COMPANION_SCALE, colours.trim, colours.pivot);
-                        } else if (state === BERTH_FILLING) {
-                            // Being filled: the robot itself, so its bars are seen filling.
-                            drawRobot(ctx, x, y, 0, charge, metal, min(ROBOT_LENGTH, pad * 2.2), colours.trim, colours.pivot);
-                        } else if (state === BERTH_HOME) {
+                        // The companion is drawn over the hulls, home or out (`drawCompanions`).
+                        if (companions) continue;
+                        if (state === BERTH_HOME && dots) {
                             ctx.fillStyle = colours.trim;
                             ctx.beginPath();
                             ctx.arc(x, y, pad * 0.55, 0, TAU);
@@ -1520,6 +1630,16 @@ function drawHull(
                         }
                     }
                 });
+                // Those home, parked on their pads. A solid model has them as models of their own.
+                if (!companions && !solid && !dots) {
+                    for (let k = 0; k < m.stats.robots; k++) {
+                        if (states[3 * k] !== BERTH_HOME) continue;
+                        const x = -halfLength + cellLength * ((k % across) + 0.5);
+                        const y = -halfWidth + cellWidth * (floor(k / across) + 0.5);
+                        const team = ship.sides?.[i] ?? ship.team;
+                        drawRobot(ctx, x, y, 0, ship.angle + m.angle, states[3 * k + 1]!, states[3 * k + 2]!, team, metresToPx, light);
+                    }
+                }
             }
             if (spec.kind === "generator") {
                 // The plant: a disc of charge, dark once it has stopped making any.
@@ -1635,13 +1755,16 @@ function blockClip(
 }
 
 /**
- * Whether any of a ship's robots out is near the box `halfW` by `halfH` either
+ * Whether any of a ship's robots out, or its companion at home, is near the box `halfW` by `halfH` either
  * side of `x`, `y`: one working on a rock it is moored to is well off its own
  * hull, so the hull's being out of view says nothing.
  */
 function robotsShown(ship: ShipView, x: number, y: number, halfW: number, halfH: number): boolean {
     const robots = ship.robots ?? [];
+    const companions = ship.companions ?? [];
     let reach = 0;
+    for (let r = 0; r < companions.length; r += COMPANION_VIEW_STRIDE)
+        reach = max(reach, length(companions[r + 2]!, companions[r + 3]!) + 1);
     for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
         reach = max(reach, length(robots[r]!, robots[r + 1]!));
     }
@@ -1649,15 +1772,14 @@ function robotsShown(ship: ShipView, x: number, y: number, halfW: number, halfH:
     return Math.abs(ship.x - x) - reach <= halfW && Math.abs(ship.y - y) - reach <= halfH;
 }
 
-function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
+function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number, light?: Light): void {
     const robots = ship.robots ?? [];
     if (robots.length === 0) return;
     const colours = shipColours(ship.team);
-    const m = ctx.getTransform();
-    const across = ROBOT_LENGTH * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+    const across = ROBOT_LENGTH * metresToPx;
     if (across < MIN_ROBOT_PX) return;
-    if (across < ROBOT_DETAIL_PX) {
-        // Too small for its wing cases to be told apart: a dot of its shell's colour.
+    if (across < ROBOT_SHAPE_PX) {
+        // Too small for its shape to be seen: a dot of its shell's colour.
         ctx.save();
         ctx.translate(ship.x, ship.y);
         ctx.rotate(ship.angle);
@@ -1671,22 +1793,20 @@ function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         ctx.restore();
         return;
     }
+    // A solid model has them as models of their own.
+    if (solid) return;
     ctx.save();
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
     for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
-        const companion = robots[r + 5]! > 0;
-        (companion ? drawCompanion : drawRobot)(
-            ctx,
-            robots[r]!,
-            robots[r + 1]!,
-            robots[r + 2]!,
-            robots[r + 3]!,
-            robots[r + 4]!,
-            companion ? ROBOT_LENGTH * COMPANION_SCALE : ROBOT_LENGTH,
-            colours.trim,
-            colours.pivot,
-        );
+        if (robots[r + 5]! > 0) continue;
+        const [x, y, heading, charge, metal] = [robots[r]!, robots[r + 1]!, robots[r + 2]!, robots[r + 3]!, robots[r + 4]!];
+        const c = cos(ship.angle);
+        const s = sin(ship.angle);
+        // One out of view may be on a rock whose ship is in it.
+        if (!nearShown(ship.x + x * c - y * s - 1, ship.y + x * s + y * c - 1, ship.x + x * c - y * s + 1, ship.y + x * s + y * c + 1))
+            continue;
+        drawRobot(ctx, x, y, heading, ship.angle, charge, metal, ship.team, metresToPx, light);
     }
     ctx.restore();
 }
@@ -2202,6 +2322,8 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
     );
 }
 
+const CLAW_ARM_RGB = rgba(CLAW_ARM);
+
 /** An engine's bells, chambers and pump shaded as rounded, in its module's frame, the module turned `angle` in the world. */
 function shadeEngine(
     ctx: CanvasRenderingContext2D,
@@ -2357,6 +2479,82 @@ function shadePort(
     const m = ctx.getTransform();
     rounded?.tube(m, -l, 0, spec.length - collar, w, 1, colour, 1, thick ? "thick" : "deck");
     rounded?.tube(m, l - collar, 0, collar, w * PORT_COLLAR_WIDTH, 1, colour, 1, thick ? "thick" : "deck");
+}
+
+/** The furthest along an arm's first link its shading starts, as a share of its thickness: still under its shoulder's knuckle. */
+const SHOULDER_CLEAR = 0.9;
+
+const armShapes: Fill[] = [];
+
+/** A claw's two arms seen from above, posed as `pose`, in their own colours, `knuckled` or left for `shadeClaw` to add its knuckles. */
+function fillArms(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pose: ClawPose, knuckled: boolean): void {
+    armShapes.length = 0;
+    armFills(spec, pose.plus, 1, armShapes, knuckled);
+    armFills(spec, pose.minus, -1, armShapes, knuckled);
+    for (const fill of armShapes) {
+        const points = fill.points;
+        ctx.fillStyle = fill.colour;
+        ctx.beginPath();
+        ctx.moveTo(points[0]!, points[1]!);
+        for (let v = 2; v < points.length; v += 2) ctx.lineTo(points[v]!, points[v + 1]!);
+        ctx.closePath();
+        ctx.fill();
+    }
+}
+
+/** A claw's block shaded as round across where it is, and its arms, posed as `pose`, each length of them as a tapered rod. */
+function shadeClaw(
+    ctx: CanvasRenderingContext2D,
+    spec: ModuleSpec,
+    angle: number,
+    light: Light,
+    round: boolean,
+    pose: ClawPose | null,
+    colour: readonly number[],
+    thick: boolean,
+): void {
+    const { across, up } = lightSlope(light);
+    const level = thick ? "thick" : "deck";
+    const front = clawFront(spec);
+    if (round) {
+        const image = cylinderShade(across * sin(light.from - angle), up);
+        const l = spec.length / 2;
+        if (image !== null) ctx.drawImage(image, -l, -spec.width / 2, front + l, spec.width);
+        rounded?.tube(ctx.getTransform(), -l, 0, front + l, spec.width / 2, 1, colour, 1, level);
+    }
+    if (pose === null) return;
+    for (const side of [1, -1]) {
+        const arm = side > 0 ? pose.plus : pose.minus;
+        let shoulder = true;
+        armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) => {
+            const turn = Math.atan2(side * (r1 - r0), x1 - x0);
+            const long = Math.hypot(x1 - x0, r1 - r0);
+            // The first starts far enough on that no corner of it lies over the block.
+            const from = shoulder ? thick0 * min(SHOULDER_CLEAR, Math.abs(Math.tan(turn))) : 0;
+            shoulder = false;
+            const image = cylinderShade(across * sin(light.from - angle - turn), up, thick1 / thick0);
+            ctx.save();
+            ctx.translate(front + x0, side * r0);
+            ctx.rotate(turn);
+            if (image !== null) ctx.drawImage(image, from, -thick0, long - from, 2 * thick0);
+            rounded?.tube(ctx.getTransform(), 0, 0, long, thick0, thick1 / thick0, CLAW_ARM_RGB, 1, level);
+            ctx.restore();
+        });
+        // Its knuckles, over the links' shading, and of its shoulder's only what stands out of the block.
+        shoulder = true;
+        armKnuckles(spec, arm, (x, r, radius) => {
+            const back = shoulder ? 0 : -1;
+            shoulder = false;
+            const image = sphereShade(light.from - angle, across, up, back, 1);
+            const turned = back === 0 ? PI / 2 : PI;
+            ctx.fillStyle = CLAW_KNUCKLE;
+            ctx.beginPath();
+            ctx.arc(front + x, side * r, radius, -turned, turned);
+            ctx.closePath();
+            ctx.fill();
+            if (image !== null) ctx.drawImage(image, front + x + back * radius, side * r - radius, (1 - back) * radius, 2 * radius);
+        });
+    }
 }
 
 /**
@@ -3590,6 +3788,7 @@ export function draw(
     const last = lastSeen.get(ctx);
     if (last === undefined) field.clear();
     else field.set(last.lights, last.camera, last.widthPx, last.heightPx);
+    poseClawsIn(snapshot);
     seenLights.clear();
     seenRounded.clear();
     rounded = seenRounded;
@@ -3788,6 +3987,8 @@ const shownBox = { x: 0, y: 0, halfW: Infinity, halfH: Infinity };
 /** `draw`, into the `widthPx` by `heightPx` box whose top left is at `left`, `top`. */
 /** What gives off light in the scene being drawn, its glows drawn at the scene's end. */
 const lights = new Lights();
+/** The FTL probe's own glow, drawn before it. */
+const probeGlow = new Lights();
 
 function drawScene(
     ctx: CanvasRenderingContext2D,
@@ -3812,8 +4013,9 @@ function drawScene(
     lights.clear();
     poses.record(snapshot, camera.frame);
     ctx.setTransform(1, 0, 0, 1, left, top);
+    const bubble = bubbleOf(snapshot);
     if (!underneath) {
-        ctx.fillStyle = BACKGROUND;
+        ctx.fillStyle = bubble !== null ? BEYOND : BACKGROUND;
         ctx.fillRect(0, 0, widthPx, heightPx);
     } else {
         ctx.clearRect(0, 0, widthPx, heightPx);
@@ -3829,10 +4031,20 @@ function drawScene(
     const reachW = turn === 0 ? widthPx : Math.hypot(widthPx, heightPx);
     const reachH = turn === 0 ? heightPx : reachW;
 
+    if (!underneath && bubble !== null) {
+        ctx.fillStyle = BACKGROUND;
+        ctx.beginPath();
+        ctx.arc(bubble.x, bubble.y, bubble.radius, 0, 2 * PI);
+        ctx.fill();
+    }
     if (!underneath && !cleanPicture.on && markers.grid) {
-        drawGrid(ctx, camera, reachW, reachH);
+        if (bubble !== null) drawBubbleGrid(ctx, bubble, camera, Math.hypot(reachW, reachH));
+        else drawGrid(ctx, camera, reachW, reachH);
         drawWells(ctx, snapshot, camera);
     }
+
+    if (bubble !== null) drawPushes(ctx, bubble.x, bubble.y, bubble.radius, true);
+    else if (snapshot.probe?.coming === false) drawPushes(ctx, snapshot.probe.x, snapshot.probe.y, snapshot.probe.radius, false);
 
     // A ship nowhere near the view is not drawn: a close-up draws the whole
     // battle again for one ship. One with its arcs showing is, since they reach.
@@ -3848,7 +4060,9 @@ function drawScene(
             Math.abs(ship.y - camera.y) - ship.currentStructure.radius <= halfH);
     // Nor is one too small to see, but for its icon.
     const shown = (ship: ShipView): boolean =>
-        inView(ship) && (!tooSmall(ship.currentStructure.radius, camera.scale) || arcsFor(ship.body, selected, arcs) !== "none");
+        ship.probe !== true &&
+        inView(ship) &&
+        (!tooSmall(ship.currentStructure.radius, camera.scale) || arcsFor(ship.body, selected, arcs) !== "none");
 
     // Every capital hull, then the robots crawling over them, then every
     // fighter, aboard a carrier or not: robots work on the deck, and a fighter
@@ -3879,7 +4093,9 @@ function drawScene(
     }
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
-        if (robotsShown(ship, camera.x, camera.y, halfW, halfH)) drawRobots(ctx, ship);
+        if (!robotsShown(ship, camera.x, camera.y, halfW, halfH)) continue;
+        drawRobots(ctx, ship, camera.scale, light);
+        if (camera.scale >= COMPANION_MIN_PX) drawCompanions(ctx, snapshot, ship, camera.scale, light);
     }
     // A hangar's field, over its own deck and under the ships it moves.
     for (let i = 0; i < snapshot.shipCount; i++) {
@@ -3898,6 +4114,20 @@ function drawScene(
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
         if (shown(ship)) drawHeldGlow(ctx, ship);
+    }
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        if (ship.probe !== true || !inView(ship)) continue;
+        const reach = PROBE_LIGHT_REACH * probeScale(camera.scale);
+        const { x, y } = ship;
+        // Seen under it, so its bars are not washed out, and lighting what is round it with the rest at the end.
+        probeGlow.clear();
+        probeGlow.point(ctx.getTransform(), x, y, reach, PROBE_WHITE, PROBE_GLOW);
+        ctx.save();
+        drawGlows(ctx, probeGlow, fx);
+        ctx.restore();
+        lights.line(ctx.getTransform(), x, y, x, y, reach, PROBE_WHITE, PROBE_LIGHT, false, true, false, THICK_SHADOW_M);
+        if (!solid) drawProbe(ctx, x, y, snapshot.time, camera.scale, light);
     }
     // What stands up through both layers is higher than the fighters, so a fighter is drawn under it: one in a
     // fighter bay shows only what stands out of the door. Drawn again over them, on a hull a fighter is near.
@@ -3922,13 +4152,16 @@ function drawScene(
     drawDebris(ctx, snapshot, camera, light);
     drawClouds(ctx, snapshot, camera, light);
 
+    if (snapshot.probe !== null) drawProbeCircle(ctx, snapshot.probe, camera.scale);
+
     // Icons in a pass of their own, after every hull: an icon stands for the
     // ship as a whole, so it belongs over its neighbours rather than under
     // whichever of them happens to be drawn next.
     if (!cleanPicture.on) {
         for (let i = 0; i < snapshot.shipCount; i++) {
             if (!inView(snapshot.ships[i]!)) continue;
-            if (markers.icons) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
+            // The FTL probe is never too small to see.
+            if (markers.icons && snapshot.ships[i]!.probe !== true) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
             if (markers.names) drawName(ctx, snapshot.ships[i]!, camera.scale);
         }
         for (const body of alsoSelected) if (body !== selected) drawRing(ctx, snapshot, body, camera.scale);
@@ -3942,6 +4175,8 @@ function drawScene(
     // their colour; their emitters' glows and the flashes where they land over
     // them, so those lighten them rather than being cut by them.
     beamLights(ctx, snapshot, camera, teamShots);
+    drawCompanionsWork(ctx, snapshot, camera);
+    drawRobotsWork(ctx, snapshot, camera);
     drawGlows(ctx, lights, fx);
     inScene = false;
     drawJetRings(ctx);
@@ -3949,11 +4184,49 @@ function drawScene(
     lights.clear();
     drawBeams(ctx, snapshot, camera, teamShots);
     if (flashes !== undefined) drawFlashes(ctx, snapshot, flashes, camera, light);
+    if (snapshot.probe !== null) lightComing(ctx.getTransform(), snapshot.probe, lights, THICK_SHADOW_M);
+    if (snapshot.jump !== null) {
+        drawJump(ctx, snapshot.jump, lights, THICK_SHADOW_M);
+        // They are lit over everything, so what the flash hides would show through it.
+        const m = ctx.getTransform();
+        const { x, y, radius } = snapshot.jump;
+        rounded?.cover(m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, radius * camera.scale, jumpFlash(snapshot.jump));
+    }
     drawGlows(ctx, lights, fx);
     seen?.add(lights);
     lights.clear();
+    // Over hulls drawn apart, `coverBeyond` does it, once all that goes over the battle is drawn.
+    if (bubble !== null && !underneath) drawBeyond(ctx, bubble, camera, Math.hypot(widthPx, heightPx) / 2 / camera.scale);
     shownBox.halfW = Infinity;
     shownBox.halfH = Infinity;
+}
+
+/** White over all that is past the edge of `bubble`, as far as a view reaching `reach` metres from its middle shows: no plume, beam or glow goes out there. */
+function drawBeyond(ctx: CanvasRenderingContext2D, bubble: JumpView, camera: Camera, reach: number): void {
+    const { x, y, radius } = bubble;
+    const outer = Math.hypot(camera.x - x, camera.y - y) + reach;
+    if (outer <= radius) return;
+    ctx.fillStyle = BEYOND;
+    ctx.beginPath();
+    // One outline, out and back round the hole in it, as WebGL's canvases fill no other kind.
+    ctx.arc(x, y, 1.1 * outer, 0, 2 * PI);
+    ctx.lineTo(x + radius, y);
+    ctx.arc(x, y, radius, 2 * PI, 0, true);
+    ctx.closePath();
+    ctx.fill();
+}
+
+/** White beyond a bubble's edge (`drawBeyond`) over a view already drawn, its overlays too. The 3D view does its own, seen from where its eye is. */
+export function coverBeyond(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, widthPx: number, heightPx: number): void {
+    const bubble = bubbleOf(snapshot);
+    if (bubble === null || (ctx as Partial<{ solidShips: boolean }>).solidShips === true) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, widthPx / 2, heightPx / 2);
+    ctx.scale(camera.scale, -camera.scale);
+    ctx.rotate(camera.turn ?? 0);
+    ctx.translate(-camera.x, -camera.y);
+    drawBeyond(ctx, bubble, camera, Math.hypot(widthPx, heightPx) / 2 / camera.scale);
+    ctx.restore();
 }
 
 /** Whether a segment's box reaches the box being drawn. */
@@ -3981,6 +4254,8 @@ const CLOSE_UP_SMALLEST_PX = 16;
 const CLOSE_UP_GAIN = 1.5;
 /** The sizes a close-up may be set to, as a share of the sizes above: a page's menu chooses. */
 export const CLOSE_UP_SCALES = [0.5, 0.75, 1, 1.25, 1.5] as const;
+/** A side of the FTL probe's close-up, CSS pixels. */
+const CLOSE_UP_PROBE_PX = 120;
 /** The pointer on a close-up's frame towards a ship off screen, CSS pixels. */
 const CLOSE_UP_POINTER_PX = 9;
 
@@ -3988,7 +4263,12 @@ const CLOSE_UP_POINTER_PX = 9;
  * Where the selected ship and what it is fighting get close-ups: each where
  * the view shows it off screen or too small to read. With `also` picked out
  * too, none of them gets one, and what they are fighting only if it is the
- * same for all of them. `ratio` is canvas pixels per CSS pixel, and `scale` one of `CLOSE_UP_SCALES`.
+ * same for all of them. The FTL probe, or where it will come, always gets one
+ * while it is off screen. One off screen goes where the line drawn between
+ * the two leaves the view, if that is in it. `ratio` is canvas pixels per CSS pixel, and `scale`
+ * one of `CLOSE_UP_SCALES`. They keep to `clear`, the part of the view nothing
+ * covers. `place` says where a world point is on the canvas, where that is not
+ * simply where `camera` puts it.
  */
 export function closeUps(
     snapshot: Snapshot,
@@ -3997,42 +4277,64 @@ export function closeUps(
     heightPx: number,
     selected: number,
     ratio = 1,
-    strips: Strips | null = null,
+    clear: InsetArea | null = null,
     also: readonly number[] = [],
     scale = 1,
+    place?: (x: number, y: number) => { readonly x: number; readonly y: number },
 ): Inset[] {
     const picked = [selected, ...also.filter((body) => body !== selected)]
         .map((body) => shipByBody(snapshot, body))
         .filter((s): s is ShipView => s !== null);
-    if (picked.length === 0) return [];
+    if (picked.length === 0 && snapshot.probe === null) return [];
     const targets = new Set(picked.map((s) => s.fighting ?? -1));
     const shared = targets.size === 1 ? shipByBody(snapshot, picked[0]!.fighting ?? -1) : null;
+    const onView = place ?? ((x: number, y: number): ViewPoint => onScreen(camera, widthPx, heightPx, x, y));
+    // The way `drawTarget` draws, from whichever end `s` is at.
+    const lineFrom = (s: ShipView): ViewPoint[] => {
+        const from = picked.includes(s) ? s : picked[0]!;
+        const target = targetOf(snapshot, from);
+        if (target === null || (from !== s && target !== s)) return [];
+        const line = [from, ...wayPoints(from, target)].map((p) => onView(p.x, p.y));
+        return from === s ? line : line.reverse();
+    };
     const ships: InsetShip[] = (picked.length === 1 ? [picked[0]!, shared] : [shared])
-        .filter((s): s is ShipView => s !== null)
-        .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }));
-    const area: InsetArea = { left: strips?.left.width ?? 0, top: 0, right: widthPx - (strips?.right.width ?? 0), bottom: heightPx };
+        .filter((s): s is ShipView => s !== null && s.probe !== true)
+        .map((s) => ({
+            body: s.body,
+            x: s.x,
+            y: s.y,
+            vx: s.vx,
+            vy: s.vy,
+            radius: s.currentStructure.radius,
+            at: onView(s.x, s.y),
+            line: lineFrom(s),
+        }));
+    const area = clear ?? { left: 0, top: 0, right: widthPx, bottom: heightPx };
     // Scaled together, so two close-ups stay to scale with each other: kept to the view, then sized as chosen.
     const fit = scale * Math.min(1, (CLOSE_UP_SHARE * Math.min(area.right - area.left, heightPx)) / (CLOSE_UP_MAX_PX * ratio));
-    return insetsFor(
-        ships,
-        camera,
-        widthPx,
-        heightPx,
-        {
-            zoom: CLOSE_UP_ZOOM * ratio * fit,
-            least: CLOSE_UP_MIN_PX * ratio * fit,
-            most: CLOSE_UP_MAX_PX * ratio * fit,
-            margin: CLOSE_UP_MARGIN_PX * ratio,
-            smallest: CLOSE_UP_SMALLEST_PX * ratio,
-            gain: CLOSE_UP_GAIN,
-        },
-        area,
-    );
+    const settings = {
+        zoom: CLOSE_UP_ZOOM * ratio * fit,
+        least: CLOSE_UP_MIN_PX * ratio * fit,
+        most: CLOSE_UP_MAX_PX * ratio * fit,
+        margin: CLOSE_UP_MARGIN_PX * ratio,
+        smallest: CLOSE_UP_SMALLEST_PX * ratio,
+        gain: CLOSE_UP_GAIN,
+    };
+    const placed: Inset[] = [];
+    if (snapshot.probe !== null) {
+        const { body, x, y, vx, vy, coming, radius } = snapshot.probe;
+        // Until it comes there is only its circle to see.
+        const shown = { body, x, y, vx, vy, radius: coming ? radius : PROBE_RADIUS, ...(place && { at: place(x, y) }) };
+        const size = CLOSE_UP_PROBE_PX * ratio * fit;
+        const inset = insetFor(shown, camera, widthPx, heightPx, { ...settings, least: size, most: size, smallest: 0 }, area);
+        if (inset !== null) placed.push({ ...inset, probe: true });
+    }
+    return insetsFor(ships, camera, widthPx, heightPx, settings, area, placed);
 }
 
 /**
  * The ship whose tile or close-up is under a world point the main view was
- * tapped at, or -1: picking it from there frames it, wherever it is. They are
+ * tapped at, `PROBE_COMING`, or -1 for none: picking it from there frames it, wherever it is. They are
  * drawn over the view, so a tap on one is a tap on it.
  */
 export function overlayAt(
@@ -4047,7 +4349,7 @@ export function overlayAt(
     const px = widthPx / 2 + (x - camera.x) * camera.scale;
     const py = heightPx / 2 - (y - camera.y) * camera.scale;
     const inset = insetAt(insets, px, py);
-    if (inset >= 0) return inset;
+    if (inset !== -1) return inset;
     return strips === null ? -1 : stripTileAt(strips, px, py);
 }
 
@@ -4063,7 +4365,7 @@ export function overlayTileAt(
 ): StripTile | null {
     const px = widthPx / 2 + (x - camera.x) * camera.scale;
     const py = heightPx / 2 - (y - camera.y) * camera.scale;
-    if (strips === null || insetAt(insets, px, py) >= 0) return null;
+    if (strips === null || insetAt(insets, px, py) !== -1) return null;
     return stripTileUnder(strips, px, py);
 }
 
@@ -4096,13 +4398,14 @@ export function drawCloseUps(
         drawScene(ctx, snapshot, inset.camera, inset.x, inset.y, inset.size, inset.size, flashes, arcs, teamShots, selected, also, marked);
         ctx.restore();
 
-        const ship = shipByBody(snapshot, inset.body)!;
-        const colour = markerOf(ship.hasControl && !ship.isMissionKilled ? shipColours(ship.team) : NEUTRAL).trim;
+        const ship = inset.probe === true ? null : shipByBody(snapshot, inset.body)!;
+        const colour =
+            ship === null ? PROBE_WHITE : markerOf(ship.hasControl && !ship.isMissionKilled ? shipColours(ship.team) : NEUTRAL).trim;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.strokeStyle = colour;
         ctx.lineWidth = (inset.body === selected ? 2 : 1.5) * ratio;
-        if (inset.body !== selected) ctx.setLineDash([5 * ratio, 4 * ratio]);
+        if (inset.body !== selected && ship !== null) ctx.setLineDash([5 * ratio, 4 * ratio]);
         ctx.strokeRect(inset.x, inset.y, inset.size, inset.size);
         ctx.setLineDash([]);
         if (inset.toward !== null) {
@@ -4131,6 +4434,8 @@ export function drawCloseUps(
 
 /** Size of the range to a picked ship's target, CSS pixels, and its clearances. */
 const RANGE_LABEL_PX = 12;
+/** Size of the FTL probe's countdown, CSS pixels. */
+const PROBE_LABEL_PX = 14;
 const RANGE_PAD_PX = 3;
 const RANGE_GAP_PX = 6;
 
@@ -4194,6 +4499,57 @@ export function drawTargetRange(
     ctx.restore();
 }
 
+/**
+ * The time until the FTL probe comes or leaves, upright beside where it is
+ * on the canvas, `at`, or beside its close-up where it has one, within `area`.
+ */
+export function drawProbeCountdown(
+    ctx: CanvasRenderingContext2D,
+    snapshot: Snapshot,
+    at: { readonly x: number; readonly y: number },
+    metresToPx: number,
+    widthPx: number,
+    heightPx: number,
+    insets: readonly Inset[],
+    ratio: number,
+    area: InsetArea,
+): void {
+    if (snapshot.probe === null) return;
+    const box = insets.find((inset) => inset.probe === true);
+    if (box === undefined && (at.x < 0 || at.x > widthPx || at.y < 0 || at.y > heightPx)) return;
+    const text = probeCountdown(snapshot.probe);
+    const size = PROBE_LABEL_PX * ratio;
+    const pad = RANGE_PAD_PX * ratio;
+    const gap = RANGE_GAP_PX * ratio;
+    // On the screen, over the battle, however the context lays the battle out.
+    const onScreen = (ctx as Partial<{ screenSpace(on: boolean): void }>).screenSpace?.bind(ctx);
+    onScreen?.(true);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.font = `${size}px ui-monospace, monospace`;
+    const w = ctx.measureText(text).width + 4 * pad;
+    const h = size + 2 * pad;
+    const reach = PROBE_RADIUS * probeScale(metresToPx) * metresToPx;
+    // Beside it on the right, or the left where that would run off the view.
+    const right = at.x + reach + gap + w <= area.right;
+    const others = insets.filter((inset) => inset !== box);
+    const label: LabelAt =
+        box !== undefined
+            ? labelBeside(box, PI / 2, w, h, gap, widthPx, heightPx, others, area)
+            : {
+                  x: Math.max(area.left + w / 2, right ? at.x + reach + gap + w / 2 : at.x - reach - gap - w / 2),
+                  y: Math.min(Math.max(at.y, area.top + h / 2), area.bottom - h / 2),
+              };
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(label.x - w / 2, label.y - h / 2, w, h);
+    ctx.fillStyle = PROBE_WHITE;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, label.x, label.y);
+    ctx.restore();
+    onScreen?.(false);
+}
+
 /** A tile's side as a share of the view's width, and its bounds in CSS pixels. */
 const STRIP_SHARE = 0.09;
 const STRIP_MAX_PX = 88;
@@ -4211,13 +4567,59 @@ function intactMass(ship: ShipView): number {
     return (design.mass * integrity) / n;
 }
 
+/** Whether a ship's structure takes in another hull: a wreck in its claw, say. A rock it is moored to is not. */
+function isJoined(ship: ShipView): boolean {
+    return (ship.currentStructure.seams?.length ?? 0) > 0;
+}
+
+/** A ship without what it is joined to: as built, while it is joined to anything. */
+function onItsOwn(ship: ShipView): ShipView {
+    return isJoined(ship) && ship.blueprint !== undefined ? loneView(ship.blueprint, ship.team, 0) : ship;
+}
+
+/** The ships adrift that a robot could take something off, but for one held in a claw, and none of the pieces ships have shed. */
+function wrecksIn(snapshot: Snapshot, column: 0 | 1): StripShip[] {
+    const ships = snapshot.ships.slice(0, snapshot.shipCount);
+    const flown = new Set(ships.filter((ship) => ship.hasControl).map((ship) => ship.body));
+    const designs: string[] = [];
+    return ships.flatMap((ship) => {
+        const { modules, mass, radius } = ship.currentStructure;
+        if (ship.team < 0 || ship.hasControl || ship.isDerelict || modules.length < 2 || flown.has(ship.body)) return [];
+        const { name } = ship.blueprint ?? ship.currentStructure;
+        if (!designs.includes(name)) designs.push(name);
+        const { body, team, x, y, vx, vy } = ship;
+        return {
+            ...{ body, team, x, y, vx, vy, radius, mass },
+            heading: ship.angle,
+            design: designs.indexOf(name),
+            intact: intactMass(ship),
+            id: `${team}:${ship.name ?? ship.serial}`,
+            wreckIn: column,
+        };
+    });
+}
+
 /**
  * Each side's ships as live tiles down the view's edges: every ship anyone
  * controls, a side's ships of one design sharing a tile when there are too
  * many, as they come and go in numbers. `ratio` is canvas pixels per CSS pixel.
+ * `salvager`, a side, has the wrecks with something left to take apart listed
+ * too, across from its own ships. `most` is how many tiles a side has before
+ * its ships share them.
  */
-export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: number, ratio = 1, losses?: StripLosses): Strips {
+export function fleetStrips(
+    snapshot: Snapshot,
+    widthPx: number,
+    heightPx: number,
+    ratio = 1,
+    losses?: StripLosses,
+    salvager: number | null = null,
+    zoom?: StripZoom,
+    now = 0,
+    most?: number,
+): Strips {
     const ships: StripShip[] = [];
+    const wrecks = salvager === null ? [] : wrecksIn(snapshot, salvager % 2 === 0 ? 1 : 0);
     const designs = new Map<string, number>();
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
@@ -4236,6 +4638,8 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
             vx: ship.vx,
             vy: ship.vy,
             radius: ship.currentStructure.radius,
+            builtRadius: (ship.blueprint ?? ship.currentStructure).radius,
+            ...(isJoined(ship) ? { joinedRadius: ship.currentStructure.radius } : {}),
             heading: ship.heading ?? ship.angle,
             design,
             intact: intactMass(ship),
@@ -4244,17 +4648,33 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
             mass: (ship.blueprint ?? ship.currentStructure).mass,
         });
     }
-    return stripsFor(losses === undefined ? ships : losses.with(ships, snapshot.time), widthPx, heightPx, {
+    // One that is there to be salvaged is no longer shown as lost.
+    const wrecked = new Set(wrecks.map(({ id }) => id));
+    const listed =
+        losses === undefined ? ships : losses.with(ships, snapshot.time).filter((s) => s.out === undefined || !wrecked.has(s.id));
+    const settings = {
         largest: Math.min(STRIP_MAX_PX * ratio, widthPx * STRIP_SHARE),
         smallest: STRIP_MIN_PX * ratio,
         margin: STRIP_MARGIN_PX * ratio,
         gap: STRIP_GAP_PX * ratio,
-    });
+        ...(most === undefined ? {} : { most }),
+    };
+    return stripsFor([...listed, ...wrecks], widthPx, heightPx, settings, zoom, now);
 }
 
 /** How much of the view's width the strips take from each edge, the wider of the two, canvas pixels. */
 export function stripsWidth(strips: Strips | null): number {
     return strips === null ? 0 : Math.max(strips.left.width, strips.right.width);
+}
+
+/** The part of the view neither strip covers, nor `covered` in from each edge, canvas pixels. */
+export function openArea(strips: Strips | null, covered: InsetArea, widthPx: number, heightPx: number): InsetArea {
+    return {
+        left: Math.max(strips?.left.width ?? 0, covered.left),
+        top: covered.top,
+        right: widthPx - Math.max(strips?.right.width ?? 0, covered.right),
+        bottom: heightPx - covered.bottom,
+    };
 }
 
 /** Frames between redrawing a fleet strip tile that is not the selected ship's, staggered across the tiles. */
@@ -4305,7 +4725,7 @@ export class StripCache {
 
 function layoutOf(strips: Strips): string {
     const column = (c: StripColumn): string =>
-        c.tiles.map((t) => `${t.x},${t.y},${t.size},${t.body},${t.team},${t.count}`).join(";") +
+        c.tiles.map((t) => `${t.x},${t.y},${t.size},${t.body},${t.team},${t.count},${t.isWreck}`).join(";") +
         (c.more === null ? "" : `+${c.more.x},${c.more.y},${c.hidden}`);
     return `${column(strips.left)}|${column(strips.right)}`;
 }
@@ -4366,6 +4786,9 @@ function tileHit(key: string | number, time: number, intact: number): boolean {
     return time < was.until;
 }
 
+/** What a tile is framed in: its side's colour, or grey for a wreck. */
+const tileColour = (tile: StripTile): string => markerOf(tile.isWreck === true ? NEUTRAL : shipColours(tile.team)).trim;
+
 /** How much of a tile's ships is left, as a bar along its foot in its side's colour. */
 function drawDamageBar(ctx: CanvasRenderingContext2D, tile: StripTile, share: number, ratio: number): void {
     const h = STRIP_BAR_PX * ratio;
@@ -4373,7 +4796,7 @@ function drawDamageBar(ctx: CanvasRenderingContext2D, tile: StripTile, share: nu
     ctx.globalAlpha = 0.8;
     ctx.fillStyle = BACKGROUND;
     ctx.fillRect(tile.x, y, tile.size, h);
-    ctx.fillStyle = markerOf(shipColours(tile.team)).trim;
+    ctx.fillStyle = tileColour(tile);
     ctx.fillRect(tile.x, y, tile.size * Math.max(0, Math.min(1, share)), h);
 }
 
@@ -4382,28 +4805,33 @@ const LOST_PICTURE_ALPHA = 0.35;
 /** A ship alone, as it was built, to draw a lost one's tile from. */
 const lostAlone = new Snapshot();
 
+/** A ship of `design` as built and in no battle, to draw a picture of. */
+function loneView(design: ShipDesign, team: number, angle: number): ShipView {
+    return {
+        currentStructure: design,
+        body: -1,
+        team,
+        serial: 0,
+        x: 0,
+        y: 0,
+        angle,
+        vx: 0,
+        vy: 0,
+        turretBearings: [],
+        turretReady: [],
+        throttles: design.engines.map(() => 0),
+        landed: [],
+        integrity: design.modules.map(() => 1),
+    } as unknown as ShipView;
+}
+
 /** A ship out of the fight: what it was built as, faded, with when it went. */
 function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: number, ratio: number): void {
     ctx.fillStyle = "#000000";
     ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
     if (tile.built !== undefined) {
         const design = tile.built;
-        const view = {
-            currentStructure: design,
-            body: -1,
-            team: tile.team,
-            serial: 0,
-            x: 0,
-            y: 0,
-            angle: tile.heading ?? 0,
-            vx: 0,
-            vy: 0,
-            turretBearings: [],
-            turretReady: [],
-            throttles: design.engines.map(() => 0),
-            landed: [],
-            integrity: design.modules.map(() => 1),
-        } as unknown as ShipView;
+        const view = loneView(design, tile.team, tile.heading ?? 0);
         lostAlone.ships[0] = view;
         lostAlone.shipCount = 1;
         const camera: Camera = {
@@ -4412,7 +4840,6 @@ function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: numbe
             y: 0,
             vx: 0,
             vy: 0,
-            scale: ((tile.size / 2) * STRIP_FILL) / Math.max(design.radius, 0.1),
         };
         ctx.save();
         ctx.beginPath();
@@ -4445,6 +4872,157 @@ function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: numbe
     );
 }
 
+/**
+ * The ship every other is compared with in the strips: `you`, the ship a
+ * player is, while it is there; else the one selected; else the largest of `side`.
+ */
+export function comparedWith(snapshot: Snapshot, you: number | null, selected: number, side: number): ShipView | null {
+    let picked: ShipView | null = null;
+    let largest: ShipView | null = null;
+    let most = 0;
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        if (you !== null && ship.ship === you) return ship;
+        // A wreck in its claw is on the same body.
+        if (ship.body === selected && (picked === null || (ship.hasControl && !picked.hasControl))) picked = ship;
+        if (ship.team !== side || !ship.hasControl) continue;
+        const { radius } = (isJoined(ship) ? ship.blueprint : undefined) ?? ship.currentStructure;
+        if (radius > most) [largest, most] = [ship, radius];
+    }
+    return picked ?? largest;
+}
+
+/** The most times larger than the tile's ship the one compared with may be and still be a shape in the corner, not an outline round it. */
+const COMPARED_SOLID_TIMES = 2;
+const COMPARED_MARGIN_PX = 5;
+/** The furthest in from the corner its middle goes, as a share of the tile: a big one runs off the edge rather than over the tile's ship. */
+const COMPARED_INSET_SHARE = 0.24;
+/** The least it is drawn across, CSS pixels, so it can be seen at all. */
+const COMPARED_LEAST_PX = 5;
+const COMPARED_OUTLINE_ALPHA = 0.6;
+/** How solid the bow of one too large for the tile is, inside its outline. */
+const COMPARED_BOW_FILL = 0.3;
+/** Where that bow comes to, as a share of the tile from the side it comes in at: just short of the tile's ship. */
+const COMPARED_BOW_AT = 0.3;
+
+/**
+ * The ship compared with, at the scale its tile's ship is drawn at and facing
+ * the same way: a shape in the top corner; or where it is much the larger, an
+ * outline round the tile's ship; or where that would not fit the tile, its bow,
+ * coming in behind the tile's ship, so that some edge of it always shows.
+ */
+function drawCompared(ctx: CanvasRenderingContext2D, tile: StripTile, ship: ShipView, shown: number, ratio: number): void {
+    const { radius } = ship.currentStructure;
+    const across = Math.max(COMPARED_LEAST_PX * ratio, 2 * radius * tile.camera.scale);
+    const inCorner = radius <= shown * COMPARED_SOLID_TIMES;
+    // Its barrels may run off the edge.
+    const isBow = !inCorner && 2 * hullReach(ship.currentStructure).reach * tile.camera.scale > tile.size;
+    const colour = markerOf(shipColours(ship.team)).trim;
+    const picture = silhouetteOf(ship, across, colour, inCorner ? 0 : ratio, isBow ? Math.round(tile.size) : null);
+    if (picture === null) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(tile.x, tile.y, tile.size, tile.size);
+    ctx.clip();
+    const facesRight = tile.x < ctx.canvas.width / 2;
+    const inset = Math.min(COMPARED_MARGIN_PX * ratio + across / 2, tile.size * COMPARED_INSET_SHARE);
+    if (inCorner) ctx.translate(tile.x + (facesRight ? inset : tile.size - inset), tile.y + inset);
+    else ctx.translate(tile.x + tile.size / 2, tile.y + tile.size / 2);
+    if (!facesRight) ctx.rotate(PI);
+    ctx.globalAlpha = inCorner ? 1 : COMPARED_OUTLINE_ALPHA;
+    ctx.drawImage(picture, -picture.width / 2, -picture.height / 2);
+    ctx.restore();
+}
+
+/** Times a hull is laid over itself to fill in what of it is see-through. */
+const SILHOUETTE_COATS = 5;
+
+/** A ship's silhouettes, by what they show. */
+const silhouettes = new WeakMap<ShipDesign, Map<string, HTMLCanvasElement | OffscreenCanvas | null>>();
+
+/**
+ * A ship facing right in `colour`, `across` pixels, its barrels at rest: filled
+ * in, or outlined, `outline` pixels thick. Where `bowIn` is given, only its bow, as
+ * comes into a tile of that many pixels, lightly filled too.
+ */
+function silhouetteOf(
+    ship: ShipView,
+    across: number,
+    colour: string,
+    outline: number,
+    bowIn: number | null,
+): HTMLCanvasElement | OffscreenCanvas | null {
+    const size = Math.round(across);
+    const design = ship.currentStructure;
+    let kept = silhouettes.get(design);
+    if (kept === undefined) silhouettes.set(design, (kept = new Map()));
+    // Only its shape shows, which damage leaves alone until a module goes.
+    const gone = design.modules.flatMap((_, i) => (ship.drawn?.[i] === false ? [i] : [])).join(",");
+    const key = `${size} ${outline} ${bowIn} ${colour} ${gone}`;
+    let made = kept.get(key);
+    if (made !== undefined) return made;
+    if (kept.size >= PICTURES_KEPT) kept.clear();
+    made = makeSilhouette(ship, size, colour, outline, bowIn);
+    kept.set(key, made);
+    return made;
+}
+
+function makeSilhouette(
+    ship: ShipView,
+    size: number,
+    colour: string,
+    outline: number,
+    bowIn: number | null,
+): HTMLCanvasElement | OffscreenCanvas | null {
+    const scale = size / (2 * ship.currentStructure.radius);
+    const side = bowIn ?? size + 2 * PICTURE_MARGIN_PX;
+    const { bowX, bowY } = hullReach(ship.currentStructure);
+    const [x, y] = bowIn === null ? [side / 2, side / 2] : [side * COMPARED_BOW_AT - bowX * scale, side / 2 + bowY * scale];
+    const hull = hullPicture(ship, false, false, scale, side, x, y);
+    // A fighter's hull is in a pass of its own.
+    const fighters = hullPicture(ship, true, false, scale, side, x, y);
+    const edge = blankPicture(side);
+    if (hull === null || fighters === null || edge === null) return null;
+    const ctx = hull.getContext("2d") as CanvasRenderingContext2D;
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = colour;
+    drawBarrels(ctx, ship.currentStructure, scale, (module) => ship.drawn?.[module] !== false);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(fighters, 0, 0);
+    for (let k = 0; k < SILHOUETTE_COATS; k++) ctx.drawImage(hull, 0, 0);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = colour;
+    ctx.fillRect(0, 0, side, side);
+    if (outline === 0) return hull;
+    const line = edge.getContext("2d") as CanvasRenderingContext2D;
+    for (let k = 0; k < 8; k++) line.drawImage(hull, outline * Math.cos((k * PI) / 4), outline * Math.sin((k * PI) / 4));
+    line.globalCompositeOperation = "destination-out";
+    line.drawImage(hull, 0, 0);
+    if (bowIn !== null) {
+        line.globalCompositeOperation = "source-over";
+        line.globalAlpha = COMPARED_BOW_FILL;
+        line.drawImage(hull, 0, 0);
+    }
+    return edge;
+}
+
+/** A design's silhouette in `colour`, bow to the right and `across` units of the canvas wide, about its centre of mass at (`x`, `y`). */
+export function drawSilhouette(
+    ctx: CanvasRenderingContext2D,
+    design: ShipDesign,
+    x: number,
+    y: number,
+    across: number,
+    colour: string,
+): void {
+    // As sharp as the canvas is.
+    const ratio = Math.hypot(ctx.getTransform().a, ctx.getTransform().b);
+    const picture = silhouetteOf(loneView(design, 0, 0), across * ratio, colour, 0, null);
+    if (picture === null) return;
+    const side = picture.width / ratio;
+    ctx.drawImage(picture, x - side / 2, y - side / 2, side, side);
+}
+
 /** Draw the strips: each tile its ship live, framed in its side's colours, the picked one brightest, and what it is mining as income. */
 export function drawFleetStrips(
     ctx: CanvasRenderingContext2D,
@@ -4454,10 +5032,15 @@ export function drawFleetStrips(
     also: readonly number[],
     ratio = 1,
     flashes?: Flashes,
-    arcs: Arcs = "none",
     teamShots = false,
     cache?: StripCache,
+    compared: ShipView | null = null,
 ): void {
+    const reference = compared === null ? null : onItsOwn(compared);
+    // At the same scale, the two tiles show how they compare already.
+    const sameSpan = [...strips.left.tiles, ...strips.right.tiles].find(
+        (tile) => compared !== null && tile.bodies.includes(compared.body),
+    )?.span;
     cache?.begin(ctx, strips);
     let index = 0;
     const drawColumn = (column: StripColumn): void => {
@@ -4479,12 +5062,17 @@ export function drawFleetStrips(
             ctx.beginPath();
             ctx.rect(tile.x, tile.y, tile.size, tile.size);
             ctx.clip();
-            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, arcs, teamShots, selected, also);
+            // No arcs, and as though nothing were selected: a tile is too small for what is drawn over the view.
+            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, "none", teamShots, -1);
             ctx.restore();
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
+            const inTile = shipByBody(snapshot, tile.body);
+            if (reference !== null && inTile !== null && tile.span !== sameSpan)
+                drawCompared(ctx, tile, reference, inTile.currentStructure.radius, ratio);
             const left = leftOf(snapshot, tile.bodies);
-            const hit = tileHit(tile.id ?? Math.min(...tile.bodies), snapshot.time, left.intact);
+            // Being taken apart is no hit.
+            const hit = tile.isWreck !== true && tileHit(tile.id ?? Math.min(...tile.bodies), snapshot.time, left.intact);
             drawDamageBar(ctx, tile, left.intact / left.full, ratio);
             if (hit) {
                 // Inside the frame, which says whether it is picked.
@@ -4494,7 +5082,7 @@ export function drawFleetStrips(
                 ctx.lineWidth = ratio;
                 ctx.strokeRect(tile.x + inset, tile.y + inset, tile.size - 2 * inset, tile.size - 2 * inset);
             }
-            ctx.strokeStyle = markerOf(shipColours(tile.team)).trim;
+            ctx.strokeStyle = tileColour(tile);
             ctx.globalAlpha = picked ? 1 : 0.55;
             ctx.lineWidth = (picked ? 2 : 1) * ratio;
             ctx.strokeRect(tile.x, tile.y, tile.size, tile.size);
@@ -4591,7 +5179,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     }
     const hazard = shipByBody(snapshot, ship.avoiding ?? -1);
     if (hazard !== null && ship.avoidRoom !== undefined) drawAvoiding(ctx, ship, hazard, ship.avoidRoom, metresToPx);
-    drawMotion(ctx, snapshot, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx, snapshot.time);
+    drawMotion(ctx, snapshot, ship, targetOf(snapshot, ship), colour, gap, metresToPx, snapshot.time);
     ctx.restore();
 }
 
@@ -4967,6 +5555,21 @@ const VIA_MARK_PX = 2.5;
 const CORNER_MARK_PX = 3;
 const DEST_MARK_PX = 4;
 
+/** What the line from a picked ship goes to: what it is doing something to, or else fighting. */
+function targetOf(snapshot: Snapshot, ship: ShipView): ShipView | null {
+    return shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
+}
+
+/** Each point a ship's way goes through after the ship: its corner, its first point, and its end, or else the middle of `target`. */
+function wayPoints(ship: ShipView, target: ShipView): { x: number; y: number }[] {
+    const points: { x: number; y: number }[] = [];
+    if (ship.routeX !== undefined && ship.routeY !== undefined) points.push({ x: ship.routeX, y: ship.routeY });
+    if (ship.viaX !== undefined && ship.viaY !== undefined) points.push({ x: ship.viaX, y: ship.viaY });
+    if (ship.destX !== undefined && ship.destY !== undefined) points.push({ x: ship.destX, y: ship.destY });
+    else points.push({ x: target.x, y: target.y });
+    return points;
+}
+
 /**
  * A broken line from a ship to where it is flying: by the corner it plans
  * round what is in its way, through the point it makes for first, and on to
@@ -4984,21 +5587,13 @@ function drawWay(
     const corner = ship.routeX !== undefined && ship.routeY !== undefined;
     const via = ship.viaX !== undefined && ship.viaY !== undefined;
     const dest = ship.destX !== undefined && ship.destY !== undefined;
-    const xs: number[] = [];
-    const ys: number[] = [];
-    if (corner) {
-        xs.push(ship.routeX!);
-        ys.push(ship.routeY!);
-    }
-    if (via) {
-        xs.push(ship.viaX!);
-        ys.push(ship.viaY!);
-    }
-    if (dest) {
-        xs.push(ship.destX!);
-        ys.push(ship.destY!);
-    } else {
+    const points = wayPoints(ship, target);
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    if (!dest) {
         // Short of what it is after, by its radius and the gap.
+        xs.pop();
+        ys.pop();
         const fromX = xs.length > 0 ? xs[xs.length - 1]! : ship.x;
         const fromY = ys.length > 0 ? ys[ys.length - 1]! : ship.y;
         const dx = target.x - fromX;
@@ -5121,7 +5716,7 @@ function drawTarget(
     metresToPx: number,
     band = false,
 ): void {
-    const target = shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
+    const target = targetOf(snapshot, ship);
     if (target === null) return;
     ctx.save();
     if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
@@ -5152,6 +5747,8 @@ const ORDER_COLOURS = {
     flee: "#f2e35b",
     hide: "#b8c4cf",
     recover: "#7ee07a",
+    approachProbe: "#e8eef6",
+    fleeProbe: "#f2e35b",
 } as const;
 
 /**
@@ -5175,10 +5772,13 @@ function drawOrders(
         let fromX = ship.x;
         let fromY = ship.y;
         // Places in the queue by target, so two orders against one ship read "1, 2" rather than one over the other.
-        const places = new Map<number, { ship: ShipView; text: string; colour: string }>();
+        const places = new Map<number, { x: number; y: number; text: string; colour: string }>();
         ship.orders.forEach((order, n) => {
             const target = shipByBody(snapshot, order.target);
-            if (target === null) return;
+            // A probe yet to come has no body: the middle of its circle stands for it.
+            const coming = order.kind === "approachProbe" || order.kind === "fleeProbe" ? snapshot.probe : null;
+            const at = target ?? coming;
+            if (at === null) return;
             ctx.strokeStyle = ORDER_COLOURS[order.kind];
             ctx.globalAlpha = n === 0 ? 0.9 : 0.5;
             if (!ship.hasControl) {
@@ -5187,17 +5787,18 @@ function drawOrders(
             }
             ctx.beginPath();
             ctx.moveTo(fromX, fromY);
-            ctx.lineTo(target.x, target.y);
+            ctx.lineTo(at.x, at.y);
             ctx.stroke();
             ctx.setLineDash([]);
-            const place = places.get(target.body);
-            if (place === undefined) places.set(target.body, { ship: target, text: `${n + 1}`, colour: ORDER_COLOURS[order.kind] });
+            const below = target?.currentStructure.radius ?? 0;
+            const place = places.get(at.body);
+            if (place === undefined) places.set(at.body, { x: at.x, y: at.y + below, text: `${n + 1}`, colour: ORDER_COLOURS[order.kind] });
             else place.text += `, ${n + 1}`;
-            fromX = target.x;
-            fromY = target.y;
+            fromX = at.x;
+            fromY = at.y;
         });
         for (const place of places.values()) {
-            drawScreenText(ctx, place.text, place.ship.x, place.ship.y + place.ship.currentStructure.radius, place.colour);
+            drawScreenText(ctx, place.text, place.x, place.y, place.colour);
         }
     }
     ctx.restore();
@@ -5956,7 +6557,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             if (x === sx && y === sy) continue;
             const open = exposureEnds(x, y, vx, vy, cvx, cvy, dt);
             // The editor's demonstration fills only the rounds' own figures.
-            const ends = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy);
+            const ends = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy, dt);
             const travel = length(ends.x1 - ends.x0, ends.y1 - ends.y0);
             const fade = snapshot.projectileFade[i] ?? 1;
             let width: number;
@@ -6154,6 +6755,23 @@ function drawWells(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
         ctx.lineTo(well.x, well.y + arm);
         ctx.stroke();
     }
+}
+
+const bubbleGrid = new Segments();
+
+/** The grid in the circle of the FTL probe the battle left with. */
+function drawBubbleGrid(ctx: CanvasRenderingContext2D, bubble: JumpView, camera: Camera, acrossPx: number): void {
+    bubbleGrid.clear();
+    bubbleSegments(bubbleGrid, bubble, camera, acrossPx);
+    const { data, count } = bubbleGrid;
+    ctx.strokeStyle = GRID;
+    ctx.lineWidth = 1 / camera.scale;
+    ctx.beginPath();
+    for (let k = 0; k < count * 4; k += 4) {
+        ctx.moveTo(camera.x + data[k]!, camera.y + data[k + 1]!);
+        ctx.lineTo(camera.x + data[k + 2]!, camera.y + data[k + 3]!);
+    }
+    ctx.stroke();
 }
 
 /**
