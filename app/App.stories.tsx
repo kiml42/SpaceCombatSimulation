@@ -151,6 +151,8 @@ export const LibraryTest: Story = {
         // Set against an opponent, so Fight is a fight.
         await waitFor(() => expect(canvas.getAllByRole("combobox", { name: /^Side \d+$/ })).toHaveLength(2));
         await expect(canvas.queryByText(/One side has nothing to fight/)).toBeNull();
+        // Opened from the Library, it offers the way back.
+        await expect(canvas.getByRole("button", { name: "Back to Library" })).toBeInTheDocument();
     },
 };
 

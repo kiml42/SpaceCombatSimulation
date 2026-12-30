@@ -60,9 +60,9 @@ export function soleDesign(fleet: Fleet): string | null {
     }
 }
 
-/** The ship route, opening a ship from the library by its entry's key. */
-export function openShipRoute(entry: string): string {
-    return `/ship?open=${encodeURIComponent(entry)}`;
+/** The ship route, opening a ship from the library by its entry's key; `fromLibrary` where the Library opened it, so it offers the way back. */
+export function openShipRoute(entry: string, fromLibrary = false): string {
+    return `/ship?open=${encodeURIComponent(entry)}${fromLibrary ? "&from=library" : ""}`;
 }
 
 /** The ship route, opening a design of this fleet. */
@@ -128,8 +128,8 @@ export function mothershipKey(search: URLSearchParams): string {
 }
 
 /** The fleet route, opening a fleet from the library by its entry, as `openShipRoute` does a ship. */
-export function openFleetRoute(entry: string): string {
-    return `/fleet?open=${encodeURIComponent(entry)}`;
+export function openFleetRoute(entry: string, fromLibrary = false): string {
+    return `/fleet?open=${encodeURIComponent(entry)}${fromLibrary ? "&from=library" : ""}`;
 }
 
 /** The fleet route, opening this fleet: as the skirmish's, if it is in one. */
