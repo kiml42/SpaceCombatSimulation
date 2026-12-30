@@ -4,7 +4,8 @@ A throwaway trial, not for merging. The pull request has the findings; this hold
 the trial leaves out. The page is `#/spike-3d-battle`, its simulation is in `spike3d/`.
 
 Every row is the same battles on the same seeds. "Plane, as the game" holds ships, shots' scatter and shells' fragments
-to the plane. "Plane, shots stray up and down" holds only the ships to it. "Push up as sideways" gives each ship as much
+to the plane. "Plane, shots stray up and down" holds only the ships to it: shots scatter up and down too,
+fragments fly every way, and guns choose whether to burst a shell, as in 3D. "Push up as sideways" gives each ship as much
 push up as it has sideways. Battles are given up after 480 s, so where some are unfinished the time is a least.
 
 Redo them with `pnpm exec tsx spike3d/measure.ts 16 ranges`, `... 12 scenes` and `... time`.
@@ -23,6 +24,8 @@ One side holds at the edge of its main guns' reach, the other at 0.3 of it. 16 s
 | 3D, push up as sideways | 10–6 | 0 | 67% | 60 |
 | 3D, full push up | 6–10 | 0 | 48% | 76 |
 | 3D, full, shells always burst | 13–0 | 3 | 86% | 329 |
+| Plane, as the game, no dodging | 16–0 | 0 | 93% | 49 |
+| Plane, shots stray, no dodging | 12–4 | 0 | 67% | 55 |
 
 **Corvette**
 
@@ -34,6 +37,8 @@ One side holds at the edge of its main guns' reach, the other at 0.3 of it. 16 s
 | 3D, push up as sideways | 10–5 | 1 | 69% | 111 |
 | 3D, full push up | 7–5 | 4 | 61% | 236 |
 | 3D, full, shells always burst | 7–8 | 1 | 57% | 240 |
+| Plane, as the game, no dodging | 10–6 | 0 | 65% | 89 |
+| Plane, shots stray, no dodging | 11–4 | 1 | 61% | 95 |
 
 **Rail Corvette**
 
@@ -45,6 +50,8 @@ One side holds at the edge of its main guns' reach, the other at 0.3 of it. 16 s
 | 3D, push up as sideways | 6–8 | 2 | 55% | 250 |
 | 3D, full push up | 0–8 | 8 | 36% | 336 |
 | 3D, full, shells always burst | 0–8 | 8 | 36% | 336 |
+| Plane, as the game, no dodging | 8–7 | 1 | 56% | 143 |
+| Plane, shots stray, no dodging | 7–8 | 1 | 50% | 244 |
 
 **Fractal**
 
@@ -56,6 +63,8 @@ One side holds at the edge of its main guns' reach, the other at 0.3 of it. 16 s
 | 3D, push up as sideways | 4–4 | 8 | 54% | 404 |
 | 3D, full push up | 1–4 | 11 | 49% | 423 |
 | 3D, full, shells always burst | 3–7 | 6 | 44% | 360 |
+| Plane, as the game, no dodging | 14–2 | 0 | 59% | 64 |
+| Plane, shots stray, no dodging | 11–0 | 5 | 65% | 298 |
 
 **TIE Fighter ×3**
 
@@ -67,6 +76,8 @@ One side holds at the edge of its main guns' reach, the other at 0.3 of it. 16 s
 | 3D, push up as sideways | 5–7 | 4 | 50% | 271 |
 | 3D, full push up | 6–6 | 4 | 55% | 286 |
 | 3D, full, shells always burst | 0–0 | 16 | 64% | 480 |
+| Plane, as the game, no dodging | 16–0 | 0 | 97% | 66 |
+| Plane, shots stray, no dodging | 6–4 | 6 | 63% | 396 |
 
 **Gunship far, 4 Corvettes near**
 
@@ -78,6 +89,8 @@ One side holds at the edge of its main guns' reach, the other at 0.3 of it. 16 s
 | 3D, push up as sideways | 0–16 | 0 | 15% | 121 |
 | 3D, full push up | 0–16 | 0 | 10% | 109 |
 | 3D, full, shells always burst | 0–16 | 0 | 2% | 107 |
+| Plane, as the game, no dodging | 0–16 | 0 | 38% | 65 |
+| Plane, shots stray, no dodging | 3–13 | 0 | 34% | 174 |
 
 **2 Rail Corvettes far, 5 Corvettes near**
 
@@ -89,10 +102,12 @@ One side holds at the edge of its main guns' reach, the other at 0.3 of it. 16 s
 | 3D, push up as sideways | 0–16 | 0 | 16% | 64 |
 | 3D, full push up | 0–16 | 0 | 13% | 66 |
 | 3D, full, shells always burst | 0–16 | 0 | 15% | 95 |
+| Plane, as the game, no dodging | 0–16 | 0 | 34% | 86 |
+| Plane, shots stray, no dodging | 0–16 | 0 | 21% | 65 |
 
 ## The battles on the page
 
-12 seeds. Hit rates are by the range fired from; a shell counts if it or any fragment meets the enemy first. A dash is
+12 seeds, without the two rows of the plane with no dodging. Hit rates are by the range fired from; a shell counts if it or any fragment meets the enemy first. A dash is
 under 50 shots. "Held" is shots a gun kept back because a friend was in the way.
 
 **Gunship duel**

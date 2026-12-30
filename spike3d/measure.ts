@@ -27,6 +27,8 @@ const WAYS: readonly Way[] = [
     { name: "3D, push up as sideways", over: { likeSideways: true } },
     { name: "3D, full push up", over: {} },
     { name: "3D, full, shells always burst", over: { alwaysBurst: true } },
+    { name: "Plane, as the game, no dodging", over: { plane: true, dodge: false } },
+    { name: "Plane, shots stray, no dodging", over: { plane: true, flatShots: false, dodge: false } },
 ];
 
 type Sides = readonly [readonly SideShips[], readonly SideShips[]];
