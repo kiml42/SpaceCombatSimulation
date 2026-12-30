@@ -4,7 +4,6 @@ import { SettingFields } from "~/features/settings/SettingFields";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { kg } from "~/editor/budget";
-import { buildTime } from "~/editor/stats";
 import { DEFAULT_SKIRMISH_SETTINGS, distinctNames, parseSkirmishSettings, type SkirmishSettings } from "~/scenarios/skirmish";
 import { fleetHulls, type Budget, type Fleet, type ShipModuleKind } from "~/sim/index";
 import { ALL_TECH, isTech, KIND_NAMES, STARTING_TECH, toggled } from "~/skirmish/techTree";
@@ -170,13 +169,15 @@ const Quiet = styled.button`
     cursor: pointer;
 `;
 
-/** The budget boxes in tonnes and hours, as a big fleet's bill reads. */
-const UNITS: Record<keyof Budget, number> = { metal: 1000, fuel: 1000, build: 3600 };
+/** The budget boxes in tonnes and minutes, as the Evolution setup takes them. */
+const UNITS: Record<keyof Budget, number> = { metal: 1000, fuel: 1000, build: 60 };
 const BUDGET_ROWS: readonly { key: keyof Budget; label: string; title: string }[] = [
     { key: "metal", label: "metal t", title: "Hull, fittings and the metal in its holds" },
     { key: "fuel", label: "fuel t", title: "The fuel in its tanks as it sets out" },
-    { key: "build", label: "build time h", title: "How long one robot would take to build every module" },
+    { key: "build", label: "build time min", title: "How long one robot would take to build every module" },
 ];
+/** A build time in minutes as its box would read it, however long. */
+const minutes = (seconds: number): string => `${Math.round((seconds / 60) * 100) / 100} min`;
 const shownCost = (cost: Budget | null, key: keyof Budget): string =>
     cost === null ? "" : String(Math.round((cost[key] / UNITS[key]) * 100) / 100);
 
@@ -520,7 +521,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                     Next, {two ? `${players[0]} builds a fleet` : "build your fleet"} in the fleet editor
                     {shownBudget === null
                         ? "."
-                        : ` within a budget of ${kg(shownBudget.metal)} metal, ${kg(shownBudget.fuel)} fuel and ${buildTime(shownBudget.build)} of build time.`}{" "}
+                        : ` within a budget of ${kg(shownBudget.metal)} metal, ${kg(shownBudget.fuel)} fuel and ${minutes(shownBudget.build)} of build time.`}{" "}
                     {two && bothBuild
                         ? ""
                         : `${two ? `${players[1]}'s opening fleet` : "The enemy"}, ${nameOf(enemy)}, is shown on the right.`}
@@ -566,7 +567,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                             </tr>
                             <tr>
                                 <th>build time</th>
-                                <td>{buildTime(enemyCost.build)}</td>
+                                <td>{minutes(enemyCost.build)}</td>
                             </tr>
                         </tbody>
                     )}
