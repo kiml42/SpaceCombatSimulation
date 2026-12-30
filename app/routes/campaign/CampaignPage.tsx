@@ -285,6 +285,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const orders = useOrderState(view, () => shown.current);
     const { refit, redesign } = useRefit(view, () => shown.current, at.learnt ?? [], at.learning);
 
+    useEffect(() => view?.playAs(PLAYER), [view]);
     const awake = step?.sight !== 0;
     // Nothing to order while all there is to see is the ship itself.
     const ordering = view !== null && step !== undefined && step.sight === undefined && at.ended === null;
