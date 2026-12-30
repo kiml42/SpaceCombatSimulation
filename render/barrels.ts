@@ -1,9 +1,12 @@
-import { hullMountGeometry, isHullMount, math, RAIL_SETBACK_CALIBRES, type ShipView } from "../sim/index.js";
+import { hullMountGeometry, isHullMount, math, RAIL_SETBACK_CALIBRES, type ShipDesign, type ShipView } from "../sim/index.js";
 
 const { cos, max, sin } = math;
 
 /** A barrel is never narrower than this on screen, nor its shadow. */
 export const MIN_BARREL_PX = 1;
+
+/** What of a ship its barrels are placed by. */
+type Aimed = Pick<ShipView, "currentStructure" | "x" | "y" | "angle" | "turretBearings">;
 
 /**
  * Each of a turret's barrels as a line in world metres, pointing where the
@@ -13,7 +16,7 @@ export const MIN_BARREL_PX = 1;
  * or a hull mount's outlets. A rail gun's rails run back over the top of its
  * block, so its barrels start near the block's back rather than at its face.
  */
-export function barrelLines(ship: ShipView, t: number, visit: (x0: number, y0: number, x1: number, y1: number) => void): number {
+export function barrelLines(ship: Aimed, t: number, visit: (x0: number, y0: number, x1: number, y1: number) => void): number {
     const design = ship.currentStructure;
     const turret = design.turrets[t]!;
     const spec = design.modules[turret.module]!.spec;
@@ -48,4 +51,25 @@ export function barrelLines(ship: ShipView, t: number, visit: (x0: number, y0: n
         visit(bx - dirX * back, by - dirY * back, bx + dirX * reach, by + dirY * reach);
     }
     return hull !== null ? hull.outletWidth : 2 * turret.gun.calibre;
+}
+
+/** Every gun's barrels in the design's own frame, pointing as they do at rest, in the stroke set: those on the modules `shown` says. */
+export function drawBarrels(
+    ctx: CanvasRenderingContext2D,
+    design: ShipDesign,
+    metresToPx: number,
+    shown: (module: number) => boolean,
+): void {
+    const resting = design.turrets.map(({ mount }) => mount.restBearing ?? 0);
+    const atRest: Aimed = { currentStructure: design, x: 0, y: 0, angle: 0, turretBearings: resting };
+    design.turrets.forEach(({ module }, t) => {
+        if (!shown(module)) return;
+        ctx.beginPath();
+        const width = barrelLines(atRest, t, (x0, y0, x1, y1) => {
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+        });
+        ctx.lineWidth = max(width, MIN_BARREL_PX / metresToPx);
+        ctx.stroke();
+    });
 }
