@@ -1881,12 +1881,10 @@ function drawLeaks(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light)
         tankFills.offset = k * FILL_KEPT;
         const dx = ship.leakDirX![k]!;
         const dy = ship.leakDirY![k]!;
-        // At deck height, so under the thick modules standing over it; in 3D, at its module's height,
-        // so it hides what is behind it and is hidden by what is in front.
-        batch ??= batches.call(ctx, image, false, fx === null);
-        const into = batch;
+        // At deck height, so under the thick modules standing over it; in 3D, puffs at its module's height.
+        if (fx === null) batch ??= batches.call(ctx, image, false, true);
         const module = ship.leakModule?.[k] ?? -1;
-        fx?.on(module >= 0 ? fx.moduleLift(ship, module) : fx.shipLift(ship));
+        const lift = fx === null ? 0 : module >= 0 ? fx.moduleLift(ship, module) : fx.shipLift(ship);
         eachPuff(
             hole,
             xs[k]!,
@@ -1901,12 +1899,13 @@ function drawLeaks(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light)
                 // In the world, for the light there: set out from a past pose it already is.
                 const x = tracked ? p.x : ship.x + p.x * c - p.y * s;
                 const y = tracked ? p.y : ship.y + p.x * s + p.y * c;
-                into.add(p.x, p.y, p.dirX, p.dirY, p.length, 2 * p.radius, lightUp(base, LEAK_RGB, x, y), p.alpha);
+                const lit = lightUp(base, LEAK_RGB, x, y);
+                if (fx !== null) fx.puff(p.x, p.y, p.dirX, p.dirY, p.length, p.radius, lift, lit, p.alpha);
+                else batch!.add(p.x, p.y, p.dirX, p.dirY, p.length, 2 * p.radius, lit, p.alpha);
             },
             poseAgo,
         );
     }
-    fx?.flat();
     batch?.end();
     ctx.restore();
 }
@@ -2230,7 +2229,7 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
     eachNozzle(
         ctx,
         ship,
-        (engine, force, reach, across, landed, split, module) => {
+        (engine, force, reach, across, landed, split, module, side) => {
             // One flame per nozzle, the same triangles the burn samples its rays
             // across. How hot it burns is its opacity, and it fades to nothing at its
             // tip the way its share of the power does, so the brightest part of the
@@ -2242,7 +2241,8 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
             const image = flameSprite(PLUME, PLUME_CORE);
             if (image === null) return;
             const outer = ctx.globalAlpha;
-            const brightness = layerAlpha(min(1, plumeAlpha(plumeIntensity(engine.geometry, force)) * PLUME_CORE_BOOST), split);
+            const whole = min(1, plumeAlpha(plumeIntensity(engine.geometry, force)) * PLUME_CORE_BOOST);
+            const brightness = layerAlpha(whole, split);
             // The flame blurred: from the exit, past the bell's sides and back over its
             // mouth, out to where the flame ends or lands; light, so it brightens
             // whatever it is over. Fading in with the flame, so a short one has no
@@ -2265,8 +2265,30 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
             );
             // The sprite's core is its brightest, its edge a little dimmer.
             lights.standAt = NaN;
+            if (fx !== null) {
+                // A cone, or the half of one in this layer.
+                // Its length is from its bell, through the gap to its ring, where what lands is measured from.
+                for (let k = 0; k < PLUME_RAYS; k++) {
+                    const third = k === 1 ? reach : reach / 3;
+                    flameCut[k] = landed[k]! > 0 ? (gap + (1 - landed[k]!) * third) / (gap + reach) : 2;
+                }
+                ctx.globalAlpha = outer * whole;
+                fx.flame(
+                    root + gap,
+                    across,
+                    root - reach,
+                    across,
+                    fx.moduleLift(ship, module),
+                    half,
+                    PLUME_RGB,
+                    PLUME_CORE_RGB,
+                    flameCut,
+                    side,
+                );
+                ctx.globalAlpha = outer;
+                return;
+            }
             ctx.globalAlpha = outer * brightness;
-            fx?.along(root, across, root - reach, across, fx.moduleLift(ship, module));
             // A magnetic nozzle's jet runs straight from its bell through its ring,
             // as the flame's own base does: its last column, stretched over the gap.
             if (gap > 0) ctx.drawImage(image, image.width - 1, 0, 1, image.height, root, across - half, gap, 2 * half);
@@ -2297,7 +2319,6 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
                     );
                 }
             }
-            fx?.flat();
             ctx.globalAlpha = outer;
             // The ring stands across the jet, in front of it and of its glow: drawn
             // once the glows are (`drawJetRings`), so the jet's light does not fall on it.
@@ -2321,6 +2342,13 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
         true,
     );
 }
+
+/** Scratch for how far down it each third of a flame reaches. */
+const flameCut: [number, number, number] = [0, 0, 0];
+/** `"r, g, b"` as shares of full. */
+const shares = (colour: string): [number, number, number] => colour.split(",").map((c) => Number(c) / 255) as [number, number, number];
+const PLUME_RGB = shares(PLUME);
+const PLUME_CORE_RGB = shares(PLUME_CORE);
 
 const CLAW_ARM_RGB = rgba(CLAW_ARM);
 
@@ -3022,12 +3050,21 @@ interface Engine {
  * Every burning nozzle on a ship, in its own module's frame with the exhaust
  * running along -x: what the flame and burn passes both draw from, so they
  * cannot disagree about where a flame is. A thick engine's nozzle is visited
- * once a layer, each with its share `split` of the flame.
+ * once a layer, each with its share `split` of the flame, the `side` of it in that layer: above its axis or below.
  */
 function eachNozzle(
     ctx: CanvasRenderingContext2D,
     ship: ShipView,
-    visit: (engine: Engine, force: number, reach: number, across: number, landed: readonly number[], split: number, module: number) => void,
+    visit: (
+        engine: Engine,
+        force: number,
+        reach: number,
+        across: number,
+        landed: readonly number[],
+        split: number,
+        module: number,
+        side: -1 | 0 | 1,
+    ) => void,
     /** Only the nozzles whose plume, with its glow, reaches the box being drawn. */
     onlyShown = false,
 ): void {
@@ -3072,6 +3109,7 @@ function eachNozzle(
                     landed,
                     split,
                     i,
+                    split === 1 ? 0 : layer === WEAPONS_LAYER ? 1 : -1,
                 );
             }
         }
@@ -4124,7 +4162,7 @@ function drawScene(
         probeGlow.clear();
         probeGlow.point(ctx.getTransform(), x, y, reach, PROBE_WHITE, PROBE_GLOW);
         ctx.save();
-        drawGlows(ctx, probeGlow, fx);
+        drawGlows(ctx, probeGlow, fx, camera.scale);
         ctx.restore();
         lights.line(ctx.getTransform(), x, y, x, y, reach, PROBE_WHITE, PROBE_LIGHT, false, true, false, THICK_SHADOW_M);
         if (!solid) drawProbe(ctx, x, y, snapshot.time, camera.scale, light);
@@ -4151,6 +4189,7 @@ function drawScene(
 
     drawDebris(ctx, snapshot, camera, light);
     drawClouds(ctx, snapshot, camera, light);
+    fx?.volumesHere();
 
     if (snapshot.probe !== null) drawProbeCircle(ctx, snapshot.probe, camera.scale);
 
@@ -4177,7 +4216,7 @@ function drawScene(
     beamLights(ctx, snapshot, camera, teamShots);
     drawCompanionsWork(ctx, snapshot, camera);
     drawRobotsWork(ctx, snapshot, camera);
-    drawGlows(ctx, lights, fx);
+    drawGlows(ctx, lights, fx, camera.scale);
     inScene = false;
     drawJetRings(ctx);
     seen?.add(lights);
@@ -4192,7 +4231,7 @@ function drawScene(
         const { x, y, radius } = snapshot.jump;
         rounded?.cover(m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, radius * camera.scale, jumpFlash(snapshot.jump));
     }
-    drawGlows(ctx, lights, fx);
+    drawGlows(ctx, lights, fx, camera.scale);
     seen?.add(lights);
     lights.clear();
     // Over hulls drawn apart, `coverBeyond` does it, once all that goes over the battle is drawn.
@@ -6281,8 +6320,10 @@ function drawClouds(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: C
         eachCloudPuff(cloud, puff, (p) => {
             if (tooSmall(Math.max(p.radius, p.length / 2), camera.scale)) return;
             if (!nearShown(p.x - p.radius, p.y - p.radius, p.x + p.radius, p.y + p.radius)) return;
+            const lit = lightUp(tint, LEAK_RGB, p.x, p.y);
+            if (fx !== null) return fx.puff(p.x, p.y, p.dirX, p.dirY, p.length, p.radius, 0, lit, p.alpha);
             batch ??= batches.call(ctx, image, false);
-            batch.add(p.x, p.y, p.dirX, p.dirY, p.length, 2 * p.radius, lightUp(tint, LEAK_RGB, p.x, p.y), p.alpha);
+            batch.add(p.x, p.y, p.dirX, p.dirY, p.length, 2 * p.radius, lit, p.alpha);
         });
     }
     (batch as ReturnType<PixiCanvas["particles"]> | null)?.end();
