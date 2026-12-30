@@ -3,6 +3,7 @@ import { BattleFileError, formOf, readBattle, writeBattle, type BattleForm } fro
 import { readLog, writeLog, type Logged } from "../scenarios/commands.js";
 import type { Resumed } from "../scenarios/rewind.js";
 import type { Battle } from "../scenarios/types.js";
+import { cloneBattle } from "../scenarios/clone.js";
 import type { SceneStep, ScenePlay } from "./scene.js";
 
 /**
@@ -97,8 +98,7 @@ export class SceneSaver {
         const same = saved.game === this.game;
         const now = await this.battle(saved, saved.now);
         if (now === "past") throw new BattleFileError("this game has none of the steps it was at, or any after");
-        const { play } = now;
-        if (!now.isSameStep) play.begin();
+        if (!now.isSameStep) now.play.begin();
         const kept: { step: number; battle: Battle }[] = [];
         for (const each of saved.begun) {
             // What came after is no longer what would, without the orders. What came before is kept even once
@@ -110,16 +110,20 @@ export class SceneSaver {
             kept.push({ step: each.at, battle: begun.play });
         }
         if (kept[0]?.step !== 0) throw new BattleFileError("the scene's start is missing");
+        const last = kept.filter(({ step }) => step <= saved.now.at).at(-1)!;
+        const { play, at } = now.isReplaced
+            ? { play: cloneBattle(last.battle) as ScenePlay, at: last.step }
+            : { play: now.play, at: saved.now.at };
         const { orders, designs } = saved.orders as { orders: unknown; designs?: unknown };
         // Another game may play a battle out differently, and orders given to one may not fit the other.
-        return { play, from: { at: saved.now.at, kept }, orders: same ? readLog(orders, designs) : [] };
+        return { play, from: { at, kept }, orders: same ? readLog(orders, designs) : [] };
     }
 
-    /** `battle`, at the step it was or if that has gone the next there is; "past" where there is none. */
+    /** `battle`, at the step it was or if that has gone the next there is, and whether that took its place; "past" where there is none. */
     private async battle(
         { steps }: SavedCampaign,
         { battle }: SavedBattle,
-    ): Promise<{ readonly play: ScenePlay; readonly isSameStep: boolean } | "past"> {
+    ): Promise<{ readonly play: ScenePlay; readonly isSameStep: boolean; readonly isReplaced: boolean } | "past"> {
         const play = (await readBattle(battle, this.form)) as ScenePlay;
         const names = this.scene.steps.map(({ name }) => name);
         const stepOf = (name: string): number => this.scene.steps.findIndex((step) => step.name === name || step.was === name);
@@ -131,6 +135,7 @@ export class SceneSaver {
         let before = 0;
         const finished = names.slice(0, playing).map((name) => (before = play.finished[steps.indexOf(name)] ?? before));
         const isSameStep = isOver || names[playing] === steps[play.playing];
-        return { play: Object.assign(play, { playing, finished }), isSameStep };
+        const isReplaced = !isOver && this.scene.steps[playing]!.was === steps[min(play.playing, steps.length - 1)];
+        return { play: Object.assign(play, { playing, finished }), isSameStep, isReplaced };
     }
 }

@@ -35,7 +35,10 @@ export interface Scene {
 
 export interface SceneStep {
     readonly name: string;
-    /** The step it took the place of, by name, which one saved there goes on from this. */
+    /**
+     * The step it took the place of, by name. What that one left may be past winning, so a scene saved there goes on
+     * from the start of the last step before it.
+     */
     readonly was?: string;
     /** What the companion says as it begins, a line at a time: a player reads each before the battle goes on. */
     readonly says?: readonly string[];

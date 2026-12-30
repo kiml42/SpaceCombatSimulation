@@ -102,7 +102,7 @@ describe("a saved campaign", () => {
         expect((await shorter.read(await save(left))).play.playing).toBe(steps.length);
     });
 
-    it.each(["at", "past"])("goes on into what took a step's place, saved %s that step", async (where) => {
+    it.each(["at", "past"])("goes back to the last step there still is, saved %s one replaced since", async (where) => {
         const left = played("redesigning");
         const steps = PROLOGUE.steps.slice(
             0,
@@ -117,10 +117,15 @@ describe("a saved campaign", () => {
         const longer = PROLOGUE.steps.map((step) => (step.name === "redesigning" ? { ...step, was: "the_end" } : step));
         const now: Saveable = { ...SCENE, steps: longer, start: () => playScene({ ...PROLOGUE, steps: longer }, 1) };
         const back = await new SceneSaver(now, "the next").read(await save(left, older));
-        expect(longer[back.play.playing]!.name).toBe("redesigning");
-        // It does as that step begins, which the older game never did.
-        expect(back.play.ships.orders[0]).toEqual([]);
-        expect(back.play.finished).toHaveLength(back.play.playing);
+        // That step's start, before what the older game made of the one after it.
+        const last = left.pinned.at(-2)!;
+        expect(longer[back.play.playing]!.name).toBe(steps.at(-1)!.name);
+        expect(back.from.at).toBe(last.step);
+        expect(checksumWorld(back.play.world)).toBe(checksumWorld(last.battle.world));
+        expect(back.play.finished.at(-1)).toBe(back.play.ran);
+        expect(back.from.kept.at(-1)!.step).toBe(last.step);
+        // Its own battle, so that playing on leaves what is wound back to alone.
+        expect(back.play).not.toBe(back.from.kept.at(-1)!.battle);
     });
 
     it("cannot be loaded for a scene there is not", async () => {
