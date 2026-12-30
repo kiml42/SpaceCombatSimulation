@@ -101,6 +101,20 @@ describe("the 3D spike", () => {
         expect(store.state.ship.parts.find((part) => part.id === gun.id)!.pos[0]).toBe(10.5);
     });
 
+    it("turns a part and its reflection together, still standing on the hull, as one undo", () => {
+        const store = new Store(gunship());
+        const turret = store.state.ship.parts.find((part) => part.name === "Broadside turret")!;
+        store.select([`${turret.id}:0`]);
+        const before = store.state.ship;
+        for (let k = 0; k < 6; k++) store.turn(new Vector3(0, 1, 0), Math.PI / 12, "ring");
+        const [port, starboard] = instancesOf(store.state.ship.parts.find((part) => part.id === turret.id)!);
+        expect(Math.abs(port!.axes[0].z)).toBeCloseTo(1);
+        expect(starboard!.axes[0].z).toBeCloseTo(port!.axes[0].z);
+        expect(port!.pos.y).toBeCloseTo(5.25);
+        store.undo();
+        expect(store.state.ship).toBe(before);
+    });
+
     it("draws the push quickly enough to follow an edit", () => {
         const from = performance.now();
         expect(pushSurface(gunship()).most).toBeGreaterThan(0);

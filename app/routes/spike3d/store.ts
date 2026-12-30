@@ -226,7 +226,7 @@ export class Store {
     }
 
     /** Turn what is picked about the middle of it, keeping it against whatever it was flat on. */
-    turn(axis: Vector3, radians: number): void {
+    turn(axis: Vector3, radians: number, gesture: string | null = null): void {
         const chosen = this.selected();
         if (chosen.length === 0) return;
         const middle = chosen.reduce((sum, i) => sum.add(i.pos), new Vector3()).multiplyScalar(1 / chosen.length);
@@ -243,7 +243,7 @@ export class Store {
                 const after = reachAlong(instancesOf({ ...turned, mirrorY: false, mirrorZ: false })[0]!.axes, half, kept);
                 return { ...turned, pos: triple(pos.addScaledVector(kept, after - before)) };
             },
-            null,
+            gesture,
         );
     }
 

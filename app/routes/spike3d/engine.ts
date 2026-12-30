@@ -52,11 +52,13 @@ const SNAP_PX = 14;
 const LEAST = 0.1;
 
 interface Handle {
-    readonly kind: "size" | "move";
+    readonly kind: "size" | "move" | "turn";
     readonly axis: number;
     readonly side: number;
     readonly at: Vector3;
     readonly to: Vector3;
+    /** The near side of a ring to turn it by. */
+    readonly ring?: readonly Vector3[];
 }
 
 interface Drag {
@@ -363,18 +365,45 @@ export class Engine {
             const from = middle.clone().addScaledVector(WORLD[axis]!, max.getComponent(axis) - middle.getComponent(axis) + 16 * px);
             out.push({ kind: "move", axis, side: 1, at: from, to: from.clone().addScaledVector(WORLD[axis]!, 46 * px) });
         }
+        // Clear of the arrows' tips, so the two are never grabbed for one another.
+        const size = max.clone().sub(min);
+        const radius = Math.max(max.distanceTo(min) / 2 + 12 * px, Math.max(size.x, size.y, size.z) / 2 + 80 * px);
+        for (let axis = 0; axis < 3; axis++) {
+            // Edge on, there is no telling how far round it the pointer has gone.
+            if (Math.abs(WORLD[axis]!.dot(eye)) < 0.12) continue;
+            const u = WORLD[(axis + 1) % 3]!;
+            const v = WORLD[(axis + 2) % 3]!;
+            const from = Math.atan2(v.dot(eye), u.dot(eye)) - Math.PI / 2;
+            const ring = Array.from({ length: 33 }, (_, k) => {
+                const angle = from + (k * Math.PI) / 32;
+                return middle
+                    .clone()
+                    .addScaledVector(u, Math.cos(angle) * radius)
+                    .addScaledVector(v, Math.sin(angle) * radius);
+            });
+            out.push({ kind: "turn", axis, side: 1, at: middle, to: middle, ring });
+        }
         return out;
     }
 
     private handleAt(x: number, y: number): Handle | null {
         let best: Handle | null = null;
         let nearest = GRAB_PX;
-        for (const handle of this.handles()) {
-            const a = this.place(handle.at);
-            const b = this.place(handle.to);
+        const apartFrom = (from: Vector3, to: Vector3): number => {
+            const a = this.place(from);
+            const b = this.place(to);
             const length = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
             const t = length < 1 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / length));
-            const apart = Math.hypot(x - a.x - t * (b.x - a.x), y - a.y - t * (b.y - a.y));
+            return Math.hypot(x - a.x - t * (b.x - a.x), y - a.y - t * (b.y - a.y));
+        };
+        for (const handle of this.handles()) {
+            // The rings go round the rest, so they give way to them.
+            if (handle.ring !== undefined && best !== null && best.kind !== "turn") break;
+            const { ring } = handle;
+            const apart =
+                ring === undefined
+                    ? apartFrom(handle.at, handle.to)
+                    : Math.min(...ring.slice(1).map((point, k) => apartFrom(ring[k]!, point))) + 3;
             if (apart < nearest) {
                 nearest = apart;
                 best = handle;
@@ -504,7 +533,8 @@ export class Engine {
         const gesture = `drag${this.gestures++}`;
         const { handle, x, y } = pressed;
         if (handle !== null) {
-            this.drag = handle.kind === "size" ? this.sizing(gesture, handle, x, y) : this.pushing(gesture, handle, x, y);
+            const begin = { size: this.sizing, move: this.pushing, turn: this.turning }[handle.kind];
+            this.drag = begin.call(this, gesture, handle, x, y);
             return;
         }
         if (this.store.state.looking.view === "explode") {
@@ -626,6 +656,39 @@ export class Engine {
                 this.shift(gesture, chosen, snapMove(chosen, by, [direction], near, reach, this.store.state.step));
             },
         };
+    }
+
+    /** Turned by a ring, 15° at a time, or freely with Alt. */
+    private turning(gesture: string, handle: Handle, x: number, y: number): Drag {
+        const axis = WORLD[handle.axis]!;
+        const u = WORLD[(handle.axis + 1) % 3]!;
+        const v = WORLD[(handle.axis + 2) % 3]!;
+        const angleAt = (px: number, py: number): number | null => {
+            const at = this.onPlane(px, py, handle.at, axis)?.sub(handle.at);
+            return at === undefined ? null : Math.atan2(at.dot(v), at.dot(u));
+        };
+        let last = angleAt(x, y) ?? 0;
+        let wanted = 0;
+        let turned = 0;
+        return {
+            gesture,
+            move: (px, py, { altKey }) => {
+                const now = angleAt(px, py);
+                if (now === null) return;
+                // The short way round from the last place, so it can go past half a turn.
+                wanted += Math.atan2(Math.sin(now - last), Math.cos(now - last));
+                last = now;
+                const to = altKey ? wanted : snapTo(wanted, Math.PI / 12);
+                if (to !== turned) this.store.turn(axis, to - turned, gesture);
+                turned = to;
+                this.store.set({ said: `turned ${Math.round((to * 180) / Math.PI)}°` });
+            },
+        };
+    }
+
+    /** Turn what is picked a quarter turn, as seen on the screen. */
+    quarter(way: "right" | "up" | "eye", by: number): void {
+        this.store.turn(this.toward(way), (by * Math.PI) / 2);
     }
 
     /** Moved in a plane: the slice's, or the ship's own that faces the camera most. */
@@ -1025,12 +1088,18 @@ export class Engine {
             const a = this.place(handle.at);
             const b = this.place(handle.to);
             if (!a.ahead || !b.ahead) continue;
+            const { ring } = handle;
             const lit =
                 this.handleUnder?.kind === handle.kind && this.handleUnder.axis === handle.axis && this.handleUnder.side === handle.side;
-            const colour = handle.kind === "move" ? AXIS_COLOURS[handle.axis]! : "#ffd866";
+            const colour = handle.kind !== "size" ? AXIS_COLOURS[handle.axis]! : "#ffd866";
             ink.fillStyle = lit ? "#ffffff" : colour;
             ink.strokeStyle = lit ? "#ffffff" : colour;
-            if (handle.kind === "size") {
+            if (ring !== undefined) {
+                ink.lineWidth = lit ? 4 : 2;
+                ink.beginPath();
+                ring.map((point) => this.place(point)).forEach((p, k) => (k === 0 ? ink.moveTo(p.x, p.y) : ink.lineTo(p.x, p.y)));
+                ink.stroke();
+            } else if (handle.kind === "size") {
                 ink.fillRect(a.x - 4.5, a.y - 4.5, 9, 9);
                 ink.strokeStyle = "#0b0f16";
                 ink.lineWidth = 1;
@@ -1089,7 +1158,7 @@ export class Engine {
     handlesOnScreen(): { kind: string; axis: number; side: number; x: number; y: number }[] {
         const box = this.host.getBoundingClientRect();
         return this.handles().map((h) => {
-            const p = this.place(h.kind === "move" ? h.at.clone().lerp(h.to, 0.6) : h.at);
+            const p = this.place(h.ring !== undefined ? h.ring[6]! : h.kind === "move" ? h.at.clone().lerp(h.to, 0.6) : h.at);
             return { kind: h.kind, axis: h.axis, side: h.side, x: p.x + box.left, y: p.y + box.top };
         });
     }

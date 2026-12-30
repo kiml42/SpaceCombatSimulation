@@ -201,6 +201,18 @@ const Numbers = styled.div`
     }
 `;
 
+const Turns = styled.div`
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    margin-top: 0.4rem;
+
+    span {
+        width: 3rem;
+        color: var(--colour-muted);
+    }
+`;
+
 const Figures = styled.table`
     width: 100%;
     border-spacing: 0;
@@ -255,7 +267,8 @@ const KEYS: readonly (readonly [string, string])[] = [
     ["Click, click again", "pick, then what is behind"],
     ["Right-click", "list everything there"],
     ["Shift+wheel", "work the slice, peel or spread"],
-    ["Q E, A D, W S", "turn 90° (Shift 15°)"],
+    ["Drag a ring", "turn it, 15° at a time (Alt freely)"],
+    ["Q E, A D, W S", "turn it 90° (Shift 15°)"],
     ["Arrows, PgUp/Dn", "nudge as you see it (Shift 0.1 m)"],
     ["1–6", "ways of looking"],
     ["F", "go to what is picked"],
@@ -265,6 +278,16 @@ const KEYS: readonly (readonly [string, string])[] = [
     ["Alt (dragging)", "leave the hull; size both ways"],
     ["Del, Ctrl+D, Ctrl+Z/Y", "delete, copy, undo/redo"],
 ];
+
+/** Quarter turns as seen on the screen, with the keys that do the same. */
+const TURNS = [
+    ["eye", 1, "↺ Q", "Turn it anticlockwise (Q)"],
+    ["eye", -1, "↻ E", "Turn it clockwise (E)"],
+    ["up", 1, "→ A", "Swing its near side right (A)"],
+    ["up", -1, "← D", "Swing its near side left (D)"],
+    ["right", -1, "↑ W", "Tip its near side up (W)"],
+    ["right", 1, "↓ S", "Tip its near side down (S)"],
+] as const;
 
 const say = (value: number, places = 1): string => value.toLocaleString("en-GB", { maximumFractionDigits: places });
 
@@ -409,7 +432,9 @@ export function Spike3dPage() {
                     )}
                 </View3d>
                 <Side data-right>
-                    {primary !== null && <Picked key={primary.part.id} instance={primary} store={store} count={state.selection.length} />}
+                    {primary !== null && (
+                        <Picked key={primary.part.id} instance={primary} store={store} engine={engine} count={state.selection.length} />
+                    )}
                     <PartList state={state} store={store} depth={report.depth} />
                     <Findings report={report} store={store} push={state.push} />
                 </Side>
@@ -554,7 +579,17 @@ function Palette({ engine }: { readonly engine: Engine | null }) {
     );
 }
 
-function Picked({ instance, store, count }: { readonly instance: Instance; readonly store: Store; readonly count: number }) {
+function Picked({
+    instance,
+    store,
+    count,
+    engine,
+}: {
+    readonly engine: Engine | null;
+    readonly instance: Instance;
+    readonly store: Store;
+    readonly count: number;
+}) {
     const { part, key } = instance;
     const here = reflected(part, instance.side);
     const figures = figuresOf(part);
@@ -583,7 +618,7 @@ function Picked({ instance, store, count }: { readonly instance: Instance; reado
         return (
             <>
                 <h2>{count} parts picked</h2>
-                <Tools store={store} />
+                <Tools store={store} engine={engine} />
             </>
         );
     return (
@@ -654,36 +689,46 @@ function Picked({ instance, store, count }: { readonly instance: Instance; reado
                     {figures.metal > 0 && `, ${say(figures.metal / 1000)} t of metal`}
                 </p>
             )}
-            <Tools store={store} />
+            <Tools store={store} engine={engine} />
         </section>
     );
 }
 
-function Tools({ store }: { readonly store: Store }) {
+function Tools({ store, engine }: { readonly store: Store; readonly engine: Engine | null }) {
     const [thickness, setThickness] = useState(1);
     return (
-        <p>
-            <Button onClick={() => store.duplicate()}>Copy</Button> <Button onClick={() => store.remove()}>Delete</Button>{" "}
-            <Button onClick={() => store.hide()}>Hide</Button> <Button onClick={() => store.hide(true)}>Hide the rest</Button>
-            <br />
-            <Button
-                style={{ marginTop: "0.3rem" }}
-                title="Six slabs closing a box round what is picked, but for any side with something in the way"
-                onClick={() => store.armour(thickness, 5)}
-            >
-                Armour all round
-            </Button>{" "}
-            <input
-                type="number"
-                aria-label="Armour thickness"
-                style={{ width: "4rem" }}
-                value={thickness}
-                min={0.25}
-                step={0.25}
-                onChange={(event) => setThickness(Math.max(0.25, Number(event.target.value) || 1))}
-            />{" "}
-            m thick
-        </p>
+        <>
+            <Turns role="group" aria-label="Turn it 90°">
+                <span title="Or drag one of the rings round it">turn</span>
+                {TURNS.map(([way, by, label, title]) => (
+                    <Button key={title} variant="icon" title={title} aria-label={title} onClick={() => engine?.quarter(way, by)}>
+                        {label}
+                    </Button>
+                ))}
+            </Turns>
+            <p>
+                <Button onClick={() => store.duplicate()}>Copy</Button> <Button onClick={() => store.remove()}>Delete</Button>{" "}
+                <Button onClick={() => store.hide()}>Hide</Button> <Button onClick={() => store.hide(true)}>Hide the rest</Button>
+                <br />
+                <Button
+                    style={{ marginTop: "0.3rem" }}
+                    title="Six slabs closing a box round what is picked, but for any side with something in the way"
+                    onClick={() => store.armour(thickness, 5)}
+                >
+                    Armour all round
+                </Button>{" "}
+                <input
+                    type="number"
+                    aria-label="Armour thickness"
+                    style={{ width: "4rem" }}
+                    value={thickness}
+                    min={0.25}
+                    step={0.25}
+                    onChange={(event) => setThickness(Math.max(0.25, Number(event.target.value) || 1))}
+                />{" "}
+                m thick
+            </p>
+        </>
     );
 }
 
