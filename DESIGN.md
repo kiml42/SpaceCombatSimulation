@@ -2192,19 +2192,45 @@ Rules:
 
 ### Why not 3D
 
-- Player-facing modular ship design is a hard, unsolved UI problem in 3D and a pleasant, solved one
-  in a plane. The current project dodges this entirely because ships are _grown from a genome_ and
-  never authored by a human. Making design a player verb inherits the problem.
-- RTS control in 3D space remains unsolved 25 years after Homeworld's move-disc.
-- Legibility: occlusion and depth ambiguity hide exactly the information needed to judge a design —
-  range bands, arcs, who is shooting whom.
-- Engine allocation is 3 constraint equations instead of 6, with a scalar moment of inertia
-  instead of a tensor. See §4.
-- **Accepted loss:** strike craft have one lateral evasion axis instead of two, and the
-  three-dimensional shell of fighters around a capital is gone. Mitigated by nested range bands,
-  per-squadron approach angles and orbit directions, and by fast-pass attack profiles (approach,
-  fire at closest approach, retreat) which suit a plane well — built as attacking on the move (§3). A fully 3D sequel is a possible
-  long-term outcome, not a near-term option.
+What keeps this planar is ship design, then what it would cost to change:
+
+- **What matters most in a ship is buried in it.** Cores, tanks and magazines are put deep inside on purpose, and
+  the player has to see them, pick them and set them there. In a plane everything is in view. In 3D it is behind the
+  hull, and a cutaway or a slice to reach it is a deck plan again. KSP's drag-a-part-onto-the-hull carries over to 3D
+  well, and the part list here already works that way, but KSP's ships are mostly stacks with parts on the outside, and
+  picking something inside a big one still means pushing the camera through its skin. Ships here are far denser.
+- **A ship needs more to work.** Fixed engines need at least four for full control in a plane and seven in 3D, so a
+  small ship is harder to design and easier to cripple, and evolution has a larger search with fewer random designs
+  that fly.
+- **Depth is hard to judge.** Whether a ship is near or far decides range bands, arcs and who is shooting whom. The 3D
+  view does not answer this: everything it draws is at much the same height.
+- **It would be redone rather than ported.** Flight, collision, docking, claws, bays and robots walking the hull are
+  behaviour tuned in a plane, as are the stock ships, the doctrine and nearly every golden battle.
+
+What is not a reason, though it was once given as one:
+
+- **Ordering ships about.** Orders are relative to objects (§2), waypoints included, so there is no point in space to
+  pick and no need for Homeworld's move-disc. Only placing a fleet before a battle would need one.
+- **Drawing it.** The three.js view draws battles in 3D already.
+- **The engine mathematics.** Six constraints rather than three is more work, not a different problem, and the editor's
+  envelope is of the push a layout has while holding a heading, which in 3D is a surface that can be drawn.
+
+What the plane costs:
+
+- **Dodging is weaker.** A ship has one direction to dodge in across a line of fire, not two. That favours firing the
+  strongest shot from the furthest away, which tends to win a skirmish and makes for long-range fights that are hard to
+  follow. How much a second direction would bring ranges in is not measured; most stock hulls push sideways too weakly
+  to dodge much at all (`notes/evasion.md`).
+- **The shell of fighters round a capital is gone.** Nested range bands, per-squadron approach angles, orbit directions
+  and attacking on the move stand in for it.
+- **Ships get in each other's way more**: shots blocked and hulls bumped by accident. Ramming on purpose would be much
+  the same in 3D, since a ram steers itself to its target.
+- **Height is told by two layers, which a player cannot see.** Whether to drop them for one flat plane is
+  [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329). The other way out, also open, is to make height
+  real while ships still move, mostly, in a plane: guns that aim up and down, shots that climb or fall past the plane,
+  and fighters that leave it. That would keep turrets on decks, landing pads and strafing, and show why a shot hit or missed.
+
+A fully 3D sequel is a possible long-term outcome, not a near-term option.
 
 ---
 
@@ -2641,7 +2667,8 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   a matrix multiply; recompute only when modules are lost. This is what makes 100 strike craft cheap.
     - **The achievable (Fx, Fy, τ) set is a 3D polytope that can be drawn for the player.** For a game
       whose depth is ship design, showing what an engine layout actually bought is a headline feature.
-      In 3D the envelope is 6-dimensional and undisplayable.
+      In 3D the whole set is 6-dimensional, though the slice the editor draws, the push available with no turn,
+      would be a surface.
     - **A pilot only asks for torque from engines whose lever arms make it worth having.** An arm is
       torque bought per newton of unwanted force, so an engine nearly in line with the centre of mass is
       a dreadful way to turn: a sliver of twist, and a whole engine's thrust for the rest of the layout to
@@ -3062,7 +3089,7 @@ Recorded so they aren't reopened without new information.
 | Rejected                                                        | Why                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Modernise the Unity project                                     | Nothing ports; the RTS is ~100% new work regardless; the 2022.3 → 6.3 upgrade is an unrewarding slog paid for a codebase being replaced.                                                                                                                                                                                                           |
-| Stay 3D                                                         | Player-facing 3D modular ship design is unsolved; 3D RTS control is unsolved; occlusion hides the information needed to judge designs; 6-DOF engine allocation and an undisplayable envelope.                                                                                                                                                      |
+| Stay 3D                                                         | What matters in a ship is buried inside it, where a 3D editor hides it; a controllable ship needs seven fixed engines rather than four; depth is hard to judge in a battle; and most of what flies, docks and collides would be redone. Not because of orders, drawing or the engine mathematics (§3, "Why not 3D").                               |
 | Strict single plane, perimeter weapons only                     | Weapon frontage grows as r while internal area grows as r², so big ships end up worse-armed per tonne — directly attacking the "another capital is a big deal" fantasy.                                                                                                                                                                            |
 | Two genuinely separate physics planes                           | Collapses to one sim plus an internals structure with identical expressive power and a fraction of the machinery.                                                                                                                                                                                                                                  |
 | The largest piece of a severed hull keeps being the ship        | Size says nothing about which piece is still a ship; a core does. The piece holding the lowest-numbered working core is the ship, and every other piece with one becomes a ship too.                                                                                                                                                               |
