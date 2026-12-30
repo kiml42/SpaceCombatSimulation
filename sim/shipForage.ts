@@ -830,8 +830,18 @@ export function shakeLoose(ships: Ships, world: World, k: number): boolean {
     return true;
 }
 
-/** What an asteroid's rock still holds, kg: all of it, and the ore and ice in it less what mining wastes. */
-export function rockHeld(ships: Ships, b: number, design: ShipDesign): { rock: number; ore: number; ice: number } {
+/** What `rockHeld` gives, filled in afresh each call. */
+const HELD = { rock: 0, ore: 0, ice: 0 };
+
+/**
+ * What an asteroid's rock still holds, kg: all of it, and the ore and ice in it less what mining wastes. The same
+ * object every call, so read it before calling again.
+ */
+export function rockHeld(
+    ships: Ships,
+    b: number,
+    design: ShipDesign,
+): { readonly rock: number; readonly ore: number; readonly ice: number } {
     let rock = 0;
     let ore = 0;
     let ice = 0;
@@ -843,7 +853,10 @@ export function rockHeld(ships: Ships, b: number, design: ShipDesign): { rock: n
         ore += left * (spec.ore ?? 0) * (1 - DISASSEMBLY_WASTE);
         ice += left * (spec.ice ?? 0) * (1 - DISASSEMBLY_WASTE);
     }
-    return { rock, ore, ice };
+    HELD.rock = rock;
+    HELD.ore = ore;
+    HELD.ice = ice;
+    return HELD;
 }
 
 /**
