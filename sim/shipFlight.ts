@@ -345,10 +345,13 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 const standOff = ships.now - ships.touchedSource[i]! < CLAW_RETRY / dt;
                 let radial: number;
                 // Lining up square takes turning both ways: one that cannot stop a turn closes on the middle.
-                // So does one whose source spins too fast to line up with, taking whichever face comes round to it.
+                // So does one whose source spins too fast to line up with, taking whichever face comes round to it,
+                // and one with nothing to push sideways with, once it has turned to burn off its way across.
                 const layout = ships.layoutOf(i);
                 const arm = ships.doctrines[i]!.approach.usefulArm;
+                const sidelong = shipClaw.pushesSideways(ships, i, claw);
                 if (
+                    sidelong &&
                     layout.maxTorque(1, arm) > 0 &&
                     layout.maxTorque(-1, arm) > 0 &&
                     !shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) &&
@@ -359,7 +362,11 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 } else {
                     wantAngle = atan2(bodies.y[tb]! - bodies.y[b]!, bodies.x[tb]! - bodies.x[b]!) - jaws;
                     radial = shipClaw.grapple(ships, bodies, i, b, tb, claw, wantAngle, standOff);
-                    ships.gripClosing[i] = shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) ? shipClaw.GOING_STRAIGHT_IN : 0;
+                    const across = sidelong || ships.isAsteroid(target) ? NaN : shipClaw.burnAcross(ships, bodies, i, b, tb);
+                    if (across === across) {
+                        wantAngle = across;
+                        ships.gripClosing[i] = shipClaw.BURNING_ACROSS;
+                    } else ships.gripClosing[i] = shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) ? shipClaw.GOING_STRAIGHT_IN : 0;
                 }
                 // An asteroid comes on in its orbit: match its motion on the mains first, then turn the jaws to it.
                 if (ships.isAsteroid(target)) wantAngle = shipClaw.matchOrbit(ships, bodies, i, b, tb, wantAngle, radial);
@@ -2417,6 +2424,12 @@ export function avoid(
         if (ob === b || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
         // Wreckage lodged on the rock it closes on is part of that rock, for its robots to clear.
         if (hulksOnly && !neighbour && ob === flyingBody) continue;
+        // Nor is a hulk the far side of the wreck it closes on, which it meets first, in its way.
+        if (hulksOnly && !neighbour && flyingBody >= 0 && !ships.isAsteroid(flying)) {
+            const nearX = bodies.x[b]! - bodies.x[flyingBody]!;
+            const nearY = bodies.y[b]! - bodies.y[flyingBody]!;
+            if (nearX * (bodies.x[ob]! - bodies.x[flyingBody]!) + nearY * (bodies.y[ob]! - bodies.y[flyingBody]!) < 0) continue;
+        }
         // Coming in to grip, it is among rocks on purpose, and keeps clear of them as of anything.
         const rock = ships.rockFlag[t] === 1 && !hulksOnly;
         // Landing, nothing riding the hull it lands on: a copy on its carrier's slipway is that hull.

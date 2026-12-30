@@ -5,7 +5,7 @@ import { cos, max, min, sin } from "./math.js";
 import type { World } from "./world.js";
 import { type Contacts, CLAW_ALIGN, CLAW_GRIP_DEPTH, CLAW_STILL, OUTLET_A, OUTLET_B, Stab } from "./collision.js";
 import { clawReach } from "./modules.js";
-import { CLAW_SPEED_MAX } from "./shipClaw.js";
+import { CLAW_SPEED_MAX, workingClaw } from "./shipClaw.js";
 import * as shipRebuild from "./shipRebuild.js";
 import { type Ships, REST_SPEED, REST_TIME, CLAW_RETRY } from "./ships.js";
 import * as shipSupply from "./shipSupply.js";
@@ -154,6 +154,8 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         if (claw === null && !port && !rubble && !salvage && !lodged) {
             if (closing > WELD_SPEED) continue;
             if (!ships.damage.ragged(a, ma) && !ships.damage.ragged(b, mb)) continue;
+            // One bringing its claw to the other shakes free to come again, rather than be held by whatever caught.
+            if (clawsAt(ships, i, a, j) || clawsAt(ships, j, b, i)) continue;
         }
         // A claw on an asteroid moors to it, keeping its own body, rather than becoming one with it.
         if (claw !== null) {
@@ -294,6 +296,11 @@ export function mates(ships: Ships, world: World, a: number, ma: number, b: numb
         ships.dockPort[s] === theirs &&
         !shipSupply.threatened(ships, bodies, s, s === i ? b : a, true);
     return wants(i, j, ma, mb) || wants(j, i, mb, ma);
+}
+
+/** Whether ship `s`, on body `b`, is bringing a claw that can still close to ship `t`. */
+function clawsAt(ships: Ships, s: number, b: number, t: number): boolean {
+    return ships.salvaging[s] === t && workingClaw(ships, s, b) >= 0;
 }
 
 /**

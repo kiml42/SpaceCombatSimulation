@@ -110,8 +110,8 @@ describe("a claw ship closing on a source", () => {
         expect(run.ships.hasControl(run.s)).toBe(true);
     });
 
-    /** The Spinning Wreck scene's `name`, run for 90 s: how many of its ships took hold, and the share of all their and their wrecks' dry mass still on them. */
-    function caughtOf(name: string): { caught: number; kept: number } {
+    /** The Spinning Wreck scene's `name`, run for 90 s: how many of its ships took hold with their claws, how many were welded on some other way, and the share of all their and their wrecks' dry mass still on them. */
+    function caughtOf(name: string): { caught: number; welded: number; kept: number } {
         const run = spinningWreck(
             7,
             SPINNING_WRECKS.find((trial) => trial.name === name),
@@ -122,16 +122,19 @@ describe("a claw ship closing on a source", () => {
         let out = 0;
         for (const ship of [...run.catchers, ...run.wrecks]) out += dry(bodyOf(ship));
         const held = new Map<number, number>();
+        let welded = 0;
         for (let t = 0; t < 90 * 60; t++) {
             run.step();
             run.catchers.forEach((ship, k) => {
                 const b = bodyOf(ship);
-                if (!held.has(k) && b >= 0 && b === bodyOf(run.wrecks[k]!)) held.set(k, dry(b));
+                if (held.has(k) || b < 0 || b !== bodyOf(run.wrecks[k]!)) return;
+                held.set(k, dry(b));
+                if (!run.ships.hullDesign[b]!.seams!.some((seam) => seam.dock === "claw")) welded++;
             });
         }
         let kept = 0;
         run.catchers.forEach((ship, k) => (kept += held.get(k) ?? dry(bodyOf(ship)) + dry(bodyOf(run.wrecks[k]!))));
-        return { caught: held.size, kept: kept / out };
+        return { caught: held.size - welded, welded, kept: kept / out };
     }
 
     it("goes round to a face with a clear way in, rather than flying its hull into a gun beside a nearer one", () => {
@@ -140,6 +143,29 @@ describe("a claw ship closing on a source", () => {
 
     it("settles at its gate and goes in on a turning wreck, rather than circling the gate", () => {
         expect(caughtOf("Scavenger, Corvette at 0.3 rad/s").caught).toBeGreaterThanOrEqual(7);
+    });
+
+    it("takes a wreck only by its claw, however torn the edges it knocks against", () => {
+        expect(caughtOf("Prologue ship, gun wreck at 1 rad/s").welded).toBe(0);
+    });
+
+    it("with nothing to push sideways with, turns to burn off its way across and goes straight in", () => {
+        expect(caughtOf("No sideways engines, gun wreck still").caught).toBeGreaterThanOrEqual(6);
+    });
+
+    it("shows where it will meet a turning wreck's face, not where that is now", () => {
+        const run = spinningWreck(
+            7,
+            SPINNING_WRECKS.find((trial) => trial.name === "Prologue ship, Corvette at 0.1 rad/s"),
+        );
+        const ship = run.catchers[0]!;
+        while (run.world.tick < 18 * 60) run.step();
+        const module = run.ships.gripModule[ship];
+        const [x, y] = [run.ships.destX[ship]!, run.ships.destY[ship]!];
+        // The face itself goes some 8 m round in this time.
+        while (run.world.tick < 24 * 60) run.step();
+        expect(run.ships.gripModule[ship]).toBe(module);
+        expect(Math.hypot(run.ships.destX[ship]! - x, run.ships.destY[ship]! - y)).toBeLessThan(2);
     });
 
     it("brings a heavy ship in slower than a light one, so its claw is not driven home and torn off", () => {
