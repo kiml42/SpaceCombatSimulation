@@ -31,6 +31,12 @@ export function goalsOf(step: TourStep): readonly TourGoal[] {
     return step.goals ?? (step.goal === undefined ? [] : [step.goal]);
 }
 
+/** Where to carry on a tour from: its first step with a goal not yet met, or its last where all are. */
+export function firstUndone(steps: readonly TourStep[]): number {
+    const at = steps.findIndex((step) => goalsOf(step).some((goal) => !goal.done));
+    return at >= 0 ? at : Math.max(steps.length - 1, 0);
+}
+
 export interface TourProps {
     /** The callout's id; its title, goal, buttons and outline are this with `Title`, `Goal`, `Back`, `Next`, `End` and `Ring` on the end. */
     readonly id: string;
