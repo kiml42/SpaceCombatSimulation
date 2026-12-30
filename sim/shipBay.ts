@@ -39,11 +39,15 @@ import * as shipFlight from "./shipFlight.js";
 import * as shipRebuild from "./shipRebuild.js";
 import * as shipRoute from "./shipRoute.js";
 import * as shipSupply from "./shipSupply.js";
-import { modulePlace } from "./shipDocking.js";
+import { modulePlace, newPlace } from "./shipDocking.js";
 import { URGE_REFERENCE, stoppingSpeed } from "./shipFlight.js";
 import { NO_TARGET, STEER, movable, type Ships, type Spot } from "./ships.js";
 import { WELD_SETTLE } from "./shipWeld.js";
 import { NONE } from "./none.js";
+
+/** Each place a module is asked for every step, kept so asking allocates nothing. */
+const PLACE_INSIDE = newPlace();
+const PLACE_BAY = newPlace();
 
 /**
  * Fighter bays: a fighter flying in through a bay's door to be stowed, the
@@ -257,7 +261,7 @@ const INSIDE: Inside = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, halfDepth: 0, halfA
 
 /** The inside of bay `m` of body `tb`, of hull `design`, into `out`. */
 function insideOf(bodies: Bodies, tb: number, design: ShipDesign, m: number, out: Inside = INSIDE): Inside {
-    const place = modulePlace(bodies, tb, design, m);
+    const place = modulePlace(bodies, tb, design, m, PLACE_INSIDE);
     const spec = design.modules[m]!.spec;
     const inside = bayInside(spec);
     // Between the back wall and the door.
@@ -1022,7 +1026,7 @@ export function bayPulses(ships: Ships, bodies: Bodies, c: number, cb: number, o
         if (m < 0 || hull.modules[m]?.spec.kind !== "fighterBay") continue;
         const b = bodies.indexOf(ships.bodyIds[f]!);
         if (b < 0 || b === cb) continue;
-        const place = modulePlace(bodies, cb, hull, m);
+        const place = modulePlace(bodies, cb, hull, m, PLACE_BAY);
         const ux = cos(place.angle);
         const uy = sin(place.angle);
         const box = footprintOf(ships.hullDesign[b]!);
