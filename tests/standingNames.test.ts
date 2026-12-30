@@ -52,6 +52,7 @@ describe("the ships a report names", () => {
         name,
         design: "Gunship",
         unarmed,
+        armedAtLaunch: true,
         immobile: Unarmed.None,
         rounds: 0,
         quietFor,
@@ -66,5 +67,33 @@ describe("the ships a report names", () => {
     it("put those still able to fight first among those that fired as long ago", () => {
         const stood = [ship("out", 10, Unarmed.NoAmmunition), ship("able", 10)];
         expect(mostRelevant(stood).map((s) => s.name)).toEqual(["able", "out"]);
+    });
+});
+
+describe("a ship left with nothing to shoot", () => {
+    const stoodUnfitted = (turrets: number): boolean => {
+        const fake = {
+            highWater: 1,
+            teamOf: () => 1,
+            isDerelict: () => false,
+            isAlive: () => true,
+            nameOf: () => "2",
+            coreNames: (_: number, out: (string | null)[]) => {
+                out.length = 0;
+            },
+            designs: [{ name: "Ship 2" }],
+            blueprint: () => ({ turrets: new Array(turrets), weaponEngines: [] }),
+            whyUnarmed: () => Unarmed.Unfitted,
+            whyImmobile: () => 0,
+            roundsAboard: () => 0,
+            lastFired: () => -1,
+            nearestEnemy: () => 100,
+        };
+        return standings({ ships: fake as never, world: { tick: 0, dt: 1 } }, 2)[0]!.armedAtLaunch;
+    };
+
+    it("lost its guns if the design it set out as had any", () => {
+        expect(stoodUnfitted(1)).toBe(true);
+        expect(stoodUnfitted(0)).toBe(false);
     });
 });
