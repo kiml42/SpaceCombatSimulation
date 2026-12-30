@@ -5,7 +5,7 @@ disable-model-invocation: true
 ---
 
 Archive this project's Done issues in Linear. The scheduled task that runs this starts from
-[scheduled-prompt.md](scheduled-prompt.md). Nobody is watching, so decide rather than ask.
+[scheduled-prompt.md](../scheduled-prompt.md). Nobody is watching, so decide rather than ask.
 
 The workspace is on the free plan, which limits how many unarchived issues it holds. But an archived issue is out of
 sight, so anything it left undone is lost. That is what the checks are for: merging a pull request can mark an issue
