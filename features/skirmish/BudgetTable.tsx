@@ -137,16 +137,19 @@ export function budgetUsed(skirmish: Skirmish): { readonly metal: number; readon
     return { metal: share("metal"), fuel: share("fuel"), build: share("build") };
 }
 
-/** A figure in a row's unit; to `places` decimals where given, rounded up if `up`. */
-type Show = (n: number, places?: number, up?: boolean) => string;
+/** A figure in a row's unit; to `places` decimals where given, rounded to the nearest or the way `rounding` says. */
+type Show = (n: number, places?: number, rounding?: "up" | "down") => string;
 
 /** Figures in `size`s of `unit`: whole ones, or to a tenth, or two places below one so a small figure is not shown as 0. */
 function inUnit(size: number, unit: string, whole = size === 1): Show {
-    return (n, places, up = false) => {
+    return (n, places, rounding) => {
         const v = n / size;
         if (places !== undefined) {
             const scale = [1, 10, 100, 1000][places]!;
-            const at = (up ? Math.ceil(v * scale - 1e-9) : math.round(v * scale)) / scale;
+            const scaled = v * scale;
+            const at =
+                (rounding === "up" ? Math.ceil(scaled - 1e-9) : rounding === "down" ? Math.floor(scaled + 1e-9) : math.round(scaled)) /
+                scale;
             return `${at.toLocaleString("en-GB", { minimumFractionDigits: places, maximumFractionDigits: places })} ${unit}`;
         }
         if (whole) return `${math.round(v)} ${unit}`;
@@ -155,17 +158,17 @@ function inUnit(size: number, unit: string, whole = size === 1): Show {
 }
 
 /**
- * `used` as `show` puts it; where it is over `limit` but would read the same,
- * to as many decimals as tell them apart, up to three, rounded up at the last.
+ * `used` and `limit` as `show` puts them; where `used` is over but would read the same, both to as many decimals as
+ * tell them apart, up to three, `used` rounded up and `limit` down at the last, so it always reads as over.
  */
-export function shownAgainst(show: Show, used: number, limit: number): string {
-    const plain = show(used);
-    if (!(used > limit + 1e-9) || plain !== show(limit)) return plain;
+export function shownAgainst(show: Show, used: number, limit: number): { readonly used: string; readonly limit: string } {
+    const plain = { used: show(used), limit: show(limit) };
+    if (!(used > limit + 1e-9) || plain.used !== plain.limit) return plain;
     for (const places of [1, 2]) {
-        const shown = show(used, places);
-        if (shown !== show(limit, places)) return shown;
+        const shown = { used: show(used, places), limit: show(limit, places) };
+        if (shown.used !== shown.limit) return shown;
     }
-    return show(used, 3, true);
+    return { used: show(used, 3, "up"), limit: show(limit, 3, "down") };
 }
 
 /** One unit for a row, picked by its largest figure, so the two sides and their limits read alike. */
@@ -259,6 +262,8 @@ export function BudgetTable({ skirmish, id, enemy = true, names, cards }: Budget
                             </th>
                             {sides.map(({ side, used, limits }) => {
                                 const share = BARRED.has(key) ? shareOf(usedOf(used), limitOf(limits, key)) : null;
+                                const shown =
+                                    used === null || key === "robots" ? null : shownAgainst(show, usedOf(used)!, limitOf(limits, key));
                                 return (
                                     <td
                                         key={side}
@@ -269,8 +274,8 @@ export function BudgetTable({ skirmish, id, enemy = true, names, cards }: Budget
                                             <span>{show(limitOf(limits, key))}</span>
                                         ) : (
                                             <>
-                                                <span>{used === null ? "—" : shownAgainst(show, usedOf(used)!, limitOf(limits, key))}</span>{" "}
-                                                <small>{`/ ${show(limitOf(limits, key))}`}</small>
+                                                <span>{shown === null ? "—" : shown.used}</span>{" "}
+                                                <small>{`/ ${shown === null ? show(limitOf(limits, key)) : shown.limit}`}</small>
                                             </>
                                         )}
                                     </td>
