@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { ArcsNote } from "~/features/battle/ArcsNote";
+import { SoundToggle } from "~/features/battle/SoundToggle";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
@@ -418,6 +419,7 @@ export function BattlePage() {
                 <Playback>
                     <Scrub view={view} />
                     <SpeedSelect view={view} speed={settings.speed} auto={settings.auto ?? false} onChange={keep} />
+                    <SoundToggle view={view} />
                 </Playback>
                 <Readout id="readout" aria-label="Battle time">
                     {readout}

@@ -10,6 +10,7 @@ import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
 import { Playback } from "~/features/battle/Playback";
 import { Scrub, type Marked } from "~/features/battle/Scrub";
+import { SoundToggle } from "~/features/battle/SoundToggle";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { useSampled } from "~/features/battle/useSampled";
 import { PauseMenu } from "~/features/menu/PauseMenu";
@@ -403,6 +404,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 <Playback>
                     <Scrub view={view} marksOf={marksOf} />
                     <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
+                    <SoundToggle view={view} />
                 </Playback>
                 {!campaign.saving && (
                     <NotSaving id="notSaving" role="status">
