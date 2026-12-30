@@ -241,7 +241,7 @@ config {
     generator_comes_up: Duration = 2.7.seconds
     battery_seen: Duration = 7.seconds
     look_round: Duration = 1.second
-    control_seen: Duration = 2.seconds
+    control_seen: Duration = 0.5.seconds
 
     -- No defaults: set by play-testing.
     destroyed_part_worth: Decimal    -- what stripping a destroyed part counts for, between 0 and 1

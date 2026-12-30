@@ -403,16 +403,18 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "control",
         sight: 3.6,
-        says: ["Last one. That's your controls back. You can move! In principle."],
-        goal: (_player, _seen, spent) => spent > 2,
+        says: [
+            "That green light shows that you have control, not of much at the moment, I'm afraid.",
+            "Finally, your long-range sensors, let's see what's out there.",
+        ],
+        goal: (_player, _seen, spent) => spent > 0.5,
     },
     {
         name: "first_move",
         shows: () => [CLAW_DERELICT],
         says: [
-            "And there go the long-range sensors. We're not quite alone.",
-            "There are two wrecks out there. I've ringed the nearer one. It might have something we can use.",
-            "Let's go over and see. Right-click it, or hold a finger on it.",
+            "Looks like we have some company. There are two wrecks, we might be able to scavenge something useful.",
+            "I've marked the nearer one. Right-click it to move closer, so we can get a better look at it.",
         ],
         asks: "Right-click the ringed wreck to go to it",
         goal: (player) => (player.orders?.length ?? 0) > 0,

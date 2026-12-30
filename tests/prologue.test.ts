@@ -26,7 +26,7 @@ const LIMITS: Record<string, number> = {
     fuel: 1,
     metal: 1,
     looking_round: 2,
-    control: 3,
+    control: 1,
     first_engine: 25,
     first_move: 1,
     setting_off: 6,
