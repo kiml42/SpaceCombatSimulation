@@ -431,9 +431,10 @@ describe("the skirmish in a browser", () => {
             design: GUNSHIP.name,
             skirmish: { ...newSkirmish(shipFleet(BARE_CORE), shipFleet(BARE_CORE), 3), player: shipFleet(GUNSHIP) },
         });
+        // A fresh load: only the hash would change from the test before, which keeps its ship.
+        await page.goto("about:blank");
         await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${route}`);
-        await page.waitForSelector("#backToFleet");
-        expect(await page.textContent("#problems")).toMatch(/Over budget/);
+        await page.waitForFunction(() => /Over budget/.test(document.getElementById("problems")?.textContent ?? ""));
         expect(await page.textContent("#problems")).not.toMatch(/No problems stop it launching/);
         expect(problems).toEqual([]);
     });
