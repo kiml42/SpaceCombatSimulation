@@ -1291,20 +1291,23 @@ inside any one file is not contiguous.
   is its berth, so it walks home onto its pad; on its way across a moored ship's claw to the rock it
   grips, or back, it is where the claw grips, on both, so it steps from hull to rock without moving. Over a broad module it
   keeps its own pace, up to `ROBOT_PACE_SPREAD` of the speed the module allows beyond `ROBOT_SPEED` slower, so a
-  crowd out on rock spreads out rather than marching in step. It is drawn over every capital hull and its mounts and under every fighter, flying or landed. It sets out with `ROBOT_LOAD` of metal and `ROBOT_CHARGE` it may spend, goes to
+  crowd out on rock spreads out rather than marching in step. It is drawn over every capital hull and its mounts and under every fighter, flying or landed. It carries up to `ROBOT_LOAD` in its hold and `ROBOT_CHARGE`, goes to
   the damaged module of its ship's that matters most — cores and robot bays, then engines and weapons, then the rest, the
   one fewest robots are after, the nearest of those, and never one already with as many robots as its block
   has room for (`robotsOn`, one to `ROBOT_WORK_AREA`) — and mends it at `ROBOT_REPAIR_RATE`, at a pad's costs:
-  `REPAIR_ENERGY_PER_JOULE` of what it carries, and the metal the module shed and `REPAIR_WASTE` more, drawn
-  from its piece of hull. It goes straight on to the next job, and home once it is short of either; its bay
-  refills it over `ROBOT_REFILL_TIME`, slower as the bay is damaged, charging it as fast from its piece,
-  reserves and all, and keeps it until it is full while the piece has the charge. Robots work only for the ship working their bay, on that
+  `REPAIR_ENERGY_PER_JOULE` of its charge, and the metal the module shed and `REPAIR_WASTE` more, **all of it
+  out of its own hold**. It goes straight on to the next job, and home once it is short of either. Only at home
+  does metal pass between it and the holds of its bay's piece of hull, a full load in `ROBOT_REFILL_TIME`: it
+  picks up what all the mending and building there is to do would take, and a little over (`METAL_OVER`), reserves and
+  all, if what it would do next takes metal, and otherwise puts down what it has, so an idle robot holds none and
+  the rest is there for the guns. What it holds is the hull's mass. It moves the metal itself, whatever state its bay is in; the bay
+  charges it, a full charge in the same time, slower as the bay is damaged, and keeps it until it is full while the piece has the charge. Robots work only for the ship working their bay, on that
   ship's modules, but on what they carry: a ship with no control, or a bay broken or cut off from command by
-  a spine torn ragged, stops none of them — only a bay that cannot refill them once they are spent, which is
-  how robots mend the very spine that cut their bay off. Spent, with no bay to refill them or no metal left
+  a spine torn ragged, stops none of them — only a bay that cannot charge them once they are spent, which is
+  how robots mend the very spine that cut their bay off. Spent, with no bay to charge them or no metal left
   on their piece of hull, they go home and stay there until something on the hull changes. They never set out
   to mend or build what needs more metal than their piece of hull can give that work for a trip (`affords`,
-  by its claim's allowance), and a moored ship's go mining instead, and look again when metal comes aboard
+  by its claim's allowance and what the robot already holds), and a moored ship's go mining instead, and look again when metal comes aboard
   as well as when the hull is hit. A weld or a cut
   remakes the hull and every robot that stays with it carries on where it was and about what it was about.
   One whose module, or whose bay, goes with another
@@ -1312,7 +1315,7 @@ inside any one file is not contiguous.
   home in it — though not one that goes to mend a module already destroyed. A lost robot's mass leaves the
   hull, counted as discarded. A working bay short of robots builds one at a time, over `ROBOT_BUILD_TIME`
   and slower as it is damaged, from a robot's mass of metal and `REPAIR_WASTE` more off its piece of hull,
-  waiting for the metal if it has none to spare; a new robot sets out only once its bay has filled it. The `mending` scenario has a battered Mender's four robots mend it whole in four
+  waiting for the metal if it has none to spare; a new robot sets out only once its bay has charged it. The `mending` scenario has a battered Mender's four robots mend it whole in four
   minutes; evolution's weight for a bay is a small 0.5, left to selection to keep where it pays.
   **Robots rebuild what their ship has lost**, once nothing is left to mend, back to the design it set out
   with: every module of a design remembers which module of a compiled design it is (`DesignModule.origin`),
@@ -1325,13 +1328,14 @@ inside any one file is not contiguous.
   a shell (`DesignModule.shell`), drawn and hit as structure, laid along the face it is built against and
   growing across the module in `SHELL_STEPS` steps — a strip of a box, a triangle of a triangle — each step
   a remade hull, as a severed one is. A kilogram of wall is the work of mending a kilogram's worth of
-  damage, at a robot's rate and charge, and a step is paid for when it goes up: its share of the module's
-  walls in metal and `REPAIR_WASTE` more, off the piece it is built from. A step waits while anything else
+  damage, at a robot's rate and charge. A step takes its share of the module's walls in metal and
+  `REPAIR_WASTE` more, which robots lay out of their holds as they work (`Rebuild.laid`, off the hull's mass
+  until the step goes up); a pad pays for whatever has not been laid as the step goes up. A step waits while anything else
   is in the way of it, wreckage included. **At the last step it is the module itself, whole but for its
   fittings**, which the robots then put in at the same rate and price; until they are all in, the module
   does nothing (`Damage.unbuiltAt`) and is drawn as broken as it is. A shell or a module being fitted that
   is hit is mended before any more is built, and one cut away again is lost again. Each hull of the Catamaran carries a bay, a hold and a generator enough to rebuild the
-  other, so either half of one cut in two grows back into the whole ship, in about half an hour.
+  other, so either half of one cut in two grows back into the whole ship, in about three quarters of an hour.
   **A ship can be refitted to another design** (`Ships.refit`, a command), and from then on builds to it:
   a module of its hull that is a module of the new design by key (`ShipDesign.keys`) and laid out the same
   is kept, as that module, and failing a key, one laid out the same that nothing else is kept as, so a
@@ -1379,8 +1383,8 @@ inside any one file is not contiguous.
   doctrine's `stripPriority` (0 by default), crowd first onto the parts with the highest `priority`: a wreck's
   gun before its plating. Its own hull, coming down in a refit, is not taken in that order. What comes off goes into the robot, less `DISASSEMBLY_WASTE`, up to
   `ROBOT_LOAD`; full, or short of charge, it carries it home and puts it in the holds on its bay's piece of
-  hull, as far as they have room, and a robot goes out to strip only while they have some. What it carries
-  is the hull's mass until then. The waste, and anything else a module held, are discarded. A ship with
+  hull, as far as they have room, and a robot goes out to strip only while they have some. It may build
+  with what it has taken off instead of carrying it home first. The waste, and anything else a module held, are discarded. A ship with
   nothing left of it is gone, and the body passes to one that has some. A claw closes on a wreck its robots
   could take apart, as it does on one with fuel it has room for, and holds on while its robots have the
   charge and the holds the room.
