@@ -1,4 +1,5 @@
 import {
+    blueprintOf,
     compileBlueprint,
     DAMAGE_ENERGY_PER_KG,
     DEFAULT_DOCTRINE,
@@ -98,15 +99,8 @@ const BIG_GUN: ModuleSpec = { kind: "hullGun", x: -1.15, y: 2.4, angle: math.PI,
 
 const steady = (name: string, modules: readonly ModuleSpec[]): Blueprint => ({ ...on(name, modules), doctrine: STEADY });
 const FIRST_ENGINE = on("First Engine", [LOPSIDED]);
-/** `on` the core with the second beside it, under an id no later design has. */
-const twoBeside = (first: Blueprint): Blueprint => ({
-    ...first,
-    name: "Two Engines",
-    modules: [...first.modules, { ...NO_BETTER, id: 100 }],
-});
-const SECOND_ENGINE = twoBeside(FIRST_ENGINE);
-/** The same, once spinning has been met: what every design the player makes of it starts with. */
-const LESSON_LEARNT = twoBeside(steady("First Engine", [LOPSIDED]));
+/** With the second beside it, under an id no later design has. */
+const SECOND_ENGINE: Blueprint = { ...FIRST_ENGINE, name: "Two Engines", modules: [...FIRST_ENGINE.modules, { ...NO_BETTER, id: 100 }] };
 export const REDESIGN = steady("Two Pairs", PAIRS);
 /** That, and engines to push sideways with, for a leap to be shown off by a ship that is quick to settle. */
 export const LEAPT_FROM = steady("Two Pairs and Sides", [...PAIRS, ...SIDES]);
@@ -281,14 +275,23 @@ const whole = ({ refitting, integrity }: ShipView): boolean => refitting !== tru
 const closest = (player: ShipView, seen: Snapshot): number =>
     raiders(seen).reduce((near, { x, y }) => math.min(near, math.distance(player.x, player.y, x, y)), Infinity);
 
-/** Faster than a ship that can steer ever turns itself, rad/s. */
-const SPINNING = 1;
+/** What one engine off to the side has a ship at by the time it has turned right round, rad/s. */
+const SPINNING = 1.5;
 /** Slower than anyone would call spinning, rad/s. */
 const STILL = 0.1;
 const spin = (ship: ShipView): number => math.abs(ship.angularVel!);
 
+/** The player's own design, told to resist spinning now that it can: what every later one they make of it starts with. */
+const steadied = ({ blueprint, currentStructure }: ShipView): Command[] => {
+    const own = blueprintOf(blueprint ?? currentStructure);
+    if (own === undefined) return [];
+    const { approach, ...rest } = own.doctrine ?? DEFAULT_DOCTRINE;
+    const { spinResist, stripPriority } = STEADY.approach;
+    return [build({ ...own, doctrine: { ...rest, approach: { ...approach, spinResist, stripPriority } } })];
+};
+
 /** The ship as the player is handed it to redesign. */
-const HANDED_OVER = compileBlueprint(LESSON_LEARNT).modules;
+const HANDED_OVER = compileBlueprint(SECOND_ENGINE).modules;
 const isUntouched = ({ blueprint, currentStructure }: ShipView): boolean => {
     const { modules } = blueprint ?? currentStructure;
     return (
@@ -436,6 +439,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "Looks like you've set the course, but we're still not moving.",
             "Ah. We don't have an engine, we'll need one of those.",
             "I'll use some of your metal to build one. Just give me a minute.",
+            "Point at me and scroll to zoom in, if you want to watch me work.",
         ],
         asks: "Wait while the companion builds an engine",
         job: true,
@@ -448,28 +452,38 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         // Held for this with the engine just done, to be looked at before it spins the ship.
         says: ["There you go, one engine."],
         remarks: (player) => ((player.orders?.length ?? 0) === 0 ? "Tell us to go over there again." : "And we're off!"),
-        // Its orders still stand, so it is off as soon as that is read.
+        // Its orders still stand, so it is off as soon as that is read, and once round before anything is said of it.
         goal: (player) => spin(player) > SPINNING,
+    },
+    {
+        name: "spinning",
+        shows: () => [CLAW_DERELICT],
+        remarks: () => "Oh, but we're spinning.",
+        goal: (_player, _seen, spent) => spent > 2.5,
     },
     {
         name: "second_engine",
         shows: () => [CLAW_DERELICT],
-        remarks: (_player, _seen, spent) =>
-            spent < 4 ? "Round and round." : "It must need more push. I'll put another one in, right next to it.",
+        says: ["I've heard about pairs of engines, so let's try that."],
         asks: "Wait while the companion builds another engine",
         job: true,
         begins: () => [build(SECOND_ENGINE)],
         goal: has("engine", 2),
     },
     {
+        name: "both_engines",
+        shows: () => [CLAW_DERELICT],
+        remarks: (_player, _seen, spent) => (spent < 3.5 ? "Done, let's see if that helps." : "If anything, that's just making it worse."),
+        // Long enough to see it spin faster, and to read that.
+        goal: (_player, _seen, spent) => spent > 7,
+    },
+    {
         name: "redesigning",
         says: [
-            "That's worse. How is that worse? I'm shutting them both off.",
-            "I'm good at building. Knowing what goes where, it turns out, less so.",
-            "Would you have a go at planning where the engines go? Press Redesign, down at the bottom, and I'll build whatever you draw.",
+            "I'm good at fixing things, but I've always had a blueprint to follow for building things before.",
+            "Maybe you'd do a better job. Press Redesign at the bottom of your screen. Move the engines to the right places, and I'll take apart the old ones and build new ones for you.",
         ],
-        // Or a player who takes their time has a spin too fast to ever stop.
-        begins: () => [{ kind: "stop", ships: [PLAYER] }, build(LESSON_LEARNT)],
+        // Its engines are left burning, as they are the player's to command. The spin levels off, and can always be stopped.
         remarks: judged,
         hints: [
             {
@@ -484,6 +498,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "taking_claw",
         shows: () => [CLAW_DERELICT],
+        begins: steadied,
         says: [
             "We've stopped! I can see straight again.",
             "Now, that wreck used to have a claw. It's smashed to bits, but the bits might show me how it went together.",
