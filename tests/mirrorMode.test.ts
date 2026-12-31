@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandWithOrigins, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { blueprintFaults, expandWithOrigins, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { parseBlueprint, serialiseBlueprint } from "../sim/blueprintFile.js";
 import { EditorDocument } from "../editor/document.js";
 import { movePlacement, positionHandle, removeCopy, takeOutOfAssembly } from "../editor/edit.js";
@@ -101,6 +101,16 @@ describe("mirror mode", () => {
         const taken = takeOutOfAssembly(added.blueprint, origin.path)!.blueprint;
         expect(ys(taken).sort()).toEqual([-3, 0, 3]);
         expect(taken.assemblies?.["mirrored"]).toBeUndefined();
+    });
+
+    it("finds no problem with a group left empty, and adds to it again", () => {
+        const added = addMirrored(ship([core]), block(0, 3))!.blueprint;
+        const emptied = removeCopy(added, expandWithOrigins(added).origins[2]!)!;
+        expect(emptied.assemblies!["mirrored"]!.modules).toEqual([]);
+        expect(blueprintFaults(emptied)).toEqual(blueprintFaults(ship([core])));
+        const again = addMirrored(emptied, block(0, 3))!.blueprint;
+        expect(ys(again)).toEqual([0, 3, -3]);
+        expect(Object.keys(again.assemblies!)).toEqual(["mirrored"]);
     });
 
     it("joins a loose module to the group where it is", () => {
