@@ -323,6 +323,11 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         drag = null;
     };
 
+    // A middle-drag pans, and is not the browser's scrolling, which starts with this rather than the pointer event.
+    const mouseDown = (event: MouseEvent): void => {
+        if (event.button === 1) event.preventDefault();
+    };
+
     const wheel = (event: WheelEvent): void => {
         event.preventDefault();
         const before = worldAt(event);
@@ -371,6 +376,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
     canvas.addEventListener("pointermove", pointerMove);
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("mousedown", mouseDown);
     canvas.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("keydown", keyDown);
     // The canvas, not the window: the header rewrapping resizes it too.
@@ -400,6 +406,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
             canvas.removeEventListener("pointermove", pointerMove);
             canvas.removeEventListener("pointerup", endDrag);
             canvas.removeEventListener("pointercancel", endDrag);
+            canvas.removeEventListener("mousedown", mouseDown);
             canvas.removeEventListener("wheel", wheel);
             resized.disconnect();
             stacked.remove();

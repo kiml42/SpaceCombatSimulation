@@ -1343,6 +1343,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         requestFrame();
     };
 
+    // A middle-drag pans, and is not the browser's scrolling, which starts with this rather than the pointer event.
+    const mouseDown = (event: MouseEvent): void => {
+        if (event.button === 1) event.preventDefault();
+    };
+
     const wheel = (event: WheelEvent): void => {
         event.preventDefault();
         easeFit = false;
@@ -1407,6 +1412,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
     canvas.addEventListener("pointerleave", pointerLeave);
+    canvas.addEventListener("mousedown", mouseDown);
     canvas.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("keydown", keyDown);
     // The canvas, not the window: the header rewrapping resizes it too.
@@ -1485,6 +1491,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             canvas.removeEventListener("pointerup", endDrag);
             canvas.removeEventListener("pointercancel", endDrag);
             canvas.removeEventListener("pointerleave", pointerLeave);
+            canvas.removeEventListener("mousedown", mouseDown);
             canvas.removeEventListener("wheel", wheel);
             window.removeEventListener("keydown", keyDown);
             sound.dispose();
