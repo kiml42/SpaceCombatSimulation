@@ -1,3 +1,4 @@
+import { TubeFlow } from "./clawTubes.js";
 import { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { DOCK_HOLD, JOINT_IMPULSE_PER_AREA, seamThickness, weldFactor } from "./connectivity.js";
@@ -720,7 +721,7 @@ export function heldRock(ships: Ships, bodies: Bodies, f: number): number {
  * the ice out. It lets go once neither can, or it is given an order, when
  * its robots are back; at once if its claw can no longer grip or what it
  * held is gone; and, unless it is anchored to build, once an armed enemy is
- * in reach, waiting only for its companion.
+ * in reach, waiting only for its companion. Its tube comes in before it goes.
  */
 export function tendMoored(ships: Ships, world: World, f: number): boolean {
     const bodies = world.bodies;
@@ -734,18 +735,18 @@ export function tendMoored(ships: Ships, world: World, f: number): boolean {
     if (held < 0) return false;
     if (ships.damage.isProtected(cb)) return true;
     if (!ships.sentTo(f) && !shipBuild.wantsAnchor(ships, bodies, f) && shipSupply.threatened(ships, bodies, f, cb, false)) {
-        if (!shipRobots.companionOnRock(ships, fb, f)) return false;
+        if (!shipRobots.companionOnRock(ships, fb, f)) return ships.clawTubes.drawIn(fb, claw);
         shipRobots.callCompanion(ships, bodies, fb, ships.hullDesign[fb]!, f);
         return true;
     }
     // Given an order, it calls its robots in and goes as soon as they are back.
-    const ordered = ships.sentAway(f);
+    const ordered = ships.sentAway(f) || ships.clawTubes.isLeaving(fb, claw);
     if (!ordered && shipRebuild.canStrip(ships, fb, f, claw, world.dt) && strippableAcross(ships, f, fb, claw, cb)) return true;
     if (!ordered && heatAcross(ships, bodies, fb, claw, cb, held, working * world.dt)) return true;
     // Anchored while it builds, it holds on until what it builds is let go.
     if (!ordered && shipBuild.wantsAnchor(ships, bodies, f)) return true;
     // Done, but for its robots out on the rock, which it waits for.
-    if (!shipRobots.anyAway(ships, fb, f)) return false;
+    if (!shipRobots.anyAway(ships, fb, f)) return ships.clawTubes.drawIn(fb, claw);
     shipRobots.recallAway(ships, fb, ships.hullDesign[fb]!, f, cb);
     return true;
 }
@@ -788,6 +789,8 @@ export function heatAcross(ships: Ships, bodies: Bodies, fb: number, claw: numbe
     let fuel = min(CLAW_HEAT_RATE * dt, ships.fuel.pieceRoom(fb, claw), left * ice);
     fuel = min(fuel, ships.power.pieceHeld(fb, claw) / CLAW_HEAT_ENERGY);
     if (!(fuel > ROBOT_SPENT)) return false;
+    if (!ships.clawTubes.ready(fb, claw)) return true;
+    ships.clawTubes.carry(fb, claw, TubeFlow.Ice);
     ships.power.drain(fb, claw, fuel * CLAW_HEAT_ENERGY);
     ships.damage.unfit(cb, held, fuel / ice);
     ships.fuel.add(fb, claw, fuel);

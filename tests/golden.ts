@@ -134,8 +134,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     refitting: "8761e37c",
     // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=145.0t · 67.5 µs/step
     catamaranRefits: "785603c7",
-    // ships=5 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=455 bumps=6 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=107.9t · 124.3 µs/step
-    scavenge: "eb67cc58",
+    // ships=5 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=455 bumps=6 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=107.9t · 69.6 µs/step
+    scavenge: "16012114",
     // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.0t · 76.5 µs/step
     padRebuild: "fe61cff2",
     // ships=4 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.4t · 26.6 µs/step
@@ -146,8 +146,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     rearm: "ae5ae94c",
     // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=8 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=0 scrap=0.3t · 35.3 µs/step
     tanker: "b1e98203",
-    // ships=20 inFlight=0 p.fired=16 p.hits=41 b.fired=320 b.hits=8938 contacts=77 bumps=2 rams=1 crashes=1 crippledCrashes=0 severed=2 culled=0 scrap=9.5t · 1242.6 µs/step
-    beamCarrier: "2bd70152",
+    // ships=20 inFlight=0 p.fired=16 p.hits=33 b.fired=322 b.hits=9260 contacts=51 bumps=1 rams=1 crashes=1 crippledCrashes=0 severed=1 culled=0 scrap=9.0t · 819.7 µs/step
+    beamCarrier: "5584d476",
     // ships=2 inFlight=4 p.fired=71 p.hits=170 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.2t · 17.9 µs/step
     passes: "5e5074f4",
     // ships=2 inFlight=0 p.fired=63 p.hits=120 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.2t · 17.7 µs/step

@@ -1,4 +1,6 @@
 import {
+    CLAW_TUBE_CUT_TIME,
+    CLAW_TUBE_REACH_TIME,
     compileBlueprint,
     copyDebris,
     engineGeometry,
@@ -20,6 +22,7 @@ import {
     Rng,
     Snapshot,
     HULL_LAYER,
+    TubeFlow,
     WEAPONS_LAYER,
     type ShipDesign,
     type ShipView,
@@ -349,6 +352,8 @@ function place(snapshot: Snapshot, design: ShipDesign, x: number, y: number, ang
     view.leakLastOut = [];
     delete view.leakFills;
     delete view.fuel;
+    delete view.clawTube;
+    delete view.clawFlow;
     return view;
 }
 
@@ -385,6 +390,32 @@ function flash(
     flashes.born[before] = at;
     // Kept for as long as what it throws off is flying, and a step on, as a battle keeps it.
     if (flashes.age[before]! - STEP >= flashes.kept[before]!) flashes.count = before;
+}
+
+/** How long the Claw tube scene's claws drink for once through, seconds, and how wide a claw and its hull are, metres. */
+const TUBE_DRINKS = 4;
+const TUBE_WIDE = 4;
+/** When in the loop the claws take hold. */
+const TUBE_GRIPS = 0.5;
+
+/** A claw ship drawn holding a hull lying ahead of it, its tube as it is `t` seconds into the loop, carrying `flow` once it is through. */
+function tubedClaw(snapshot: Snapshot, y: number, t: number, flow: TubeFlow): void {
+    const grabber = built("claw tube", [
+        { id: 1, kind: "core", x: 0, y: 0, length: 4, width: TUBE_WIDE },
+        { id: 2, kind: "claw", x: 3, y: 0, angle: 0, length: 2, width: TUBE_WIDE, reach: TUBE_WIDE },
+    ]);
+    const held = built("claw tube held", [{ id: 1, kind: "core", x: 0, y: 0, length: 6, width: 8 }]);
+    const ship = place(snapshot, grabber, grabber.centreOfMassX, y, 0);
+    const since = t - TUBE_GRIPS;
+    const through = CLAW_TUBE_REACH_TIME + CLAW_TUBE_CUT_TIME;
+    const left = since - through - TUBE_DRINKS;
+    // Out, held out while it drinks, and back in.
+    const out = Math.max(0, left > 0 ? CLAW_TUBE_REACH_TIME - left : Math.min(through, since));
+    const stage = out <= CLAW_TUBE_REACH_TIME ? out / CLAW_TUBE_REACH_TIME : 1 + (out - CLAW_TUBE_REACH_TIME) / CLAW_TUBE_CUT_TIME;
+    ship.clawTube = [0, stage];
+    ship.clawFlow = [TubeFlow.None, stage >= 2 ? flow : TubeFlow.None];
+    // Half the arms' reach in, where a claw closes.
+    place(snapshot, held, 4 + TUBE_WIDE / 2 + 3, y, 0).team = 1;
 }
 
 /** How long a leak's plume is drawn per √(kg/s), and how far it spreads by its end: `render/canvas2d.ts`'s, for laying the holes out. */
@@ -838,6 +869,16 @@ export const EFFECTS_SCENES: readonly EffectsScene[] = [
                 }
             }
             place(snapshot, corvetteDesign(), tail - landsAt - 3, 0, Math.PI / 2);
+        },
+    },
+    {
+        name: "Claw tube",
+        about: `Two claws ${TUBE_WIDE} m wide holding hulls. The tube down the middle of each goes out to what it holds in ${CLAW_TUBE_REACH_TIME} s and cuts through in ${CLAW_TUBE_CUT_TIME} s more, throwing sparks; only then does fuel come, seen going down the tube into the claw. The upper one drinks from a tank; the lower melts the ice out of rock, its tip staying hot. After ${TUBE_DRINKS} s both have done, and the tubes go back in.`,
+        loop: TUBE_GRIPS + 2 * CLAW_TUBE_REACH_TIME + CLAW_TUBE_CUT_TIME + TUBE_DRINKS + 0.5,
+        build(t, snapshot, flashes) {
+            begin(snapshot, flashes, t, -3, -11, 13, 11);
+            tubedClaw(snapshot, 5, t, TubeFlow.Fuel);
+            tubedClaw(snapshot, -5, t, TubeFlow.Ice);
         },
     },
     {

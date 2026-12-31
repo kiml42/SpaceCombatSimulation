@@ -585,6 +585,7 @@ function take(ships: Ships, world: World, c: number, cb: number, i: number, b: n
     ships.metal.forget(b);
     ships.power.forget(b);
     ships.robots.forget(b);
+    ships.clawTubes.forget(b);
     ships.shipByBody[b] = -1;
     ships.remove(i);
     world.destroy(ships.bodyIds[i]!);
