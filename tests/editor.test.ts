@@ -489,15 +489,15 @@ describe("the handles on a selected module", () => {
     });
 
     it("leaves only the turn arrow on a module too small on screen to grab apart from its handles", () => {
-        // 4 m across: 48 px at 12 px a metre, 44 px at 11.
-        expect(handlesFor(box, 12)).toHaveLength(9);
-        expect(handlesFor(box, 11).map((handle) => handle.kind)).toEqual(["rotate"]);
+        // 4 m across: 36 px at 9 px a metre, 32 px at 8.
+        expect(handlesFor(box, 9)).toHaveLength(9);
+        expect(handlesFor(box, 8).map((handle) => handle.kind)).toEqual(["rotate"]);
         const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: Math.PI, length: 3, width: 2, nozzle: 0.5 };
-        expect(handlesFor(engine, 23).map((handle) => handle.kind)).toEqual(["rotate"]);
+        expect(handlesFor(engine, 17).map((handle) => handle.kind)).toEqual(["rotate"]);
         const wedge: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 4, width: 4, vertices: [2, 0, -1, 2, -1, -2] };
         // 3 m from its back to its point.
-        expect(handlesFor(wedge, 16).filter((handle) => handle.kind === "vertex")).toHaveLength(3);
-        expect(handlesFor(wedge, 15).map((handle) => handle.kind)).toEqual(["rotate"]);
+        expect(handlesFor(wedge, 12).filter((handle) => handle.kind === "vertex")).toHaveLength(3);
+        expect(handlesFor(wedge, 11).map((handle) => handle.kind)).toEqual(["rotate"]);
     });
 
     it("points each size handle's arrow out of the module, and gives it the pointer that drags that way", () => {
