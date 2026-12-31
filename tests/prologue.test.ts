@@ -4,6 +4,7 @@ import { circlingOf, isStuck, type Circling } from "../campaign/handling.js";
 import { circlingNews, crashNews, hintsDue, lossOf, playScene, shipIn, spentOn, type ScenePlay, type Script } from "../campaign/scene.js";
 import {
     blueprintOf,
+    type Blueprint,
     capture,
     DAMAGE_ENERGY_PER_KG,
     isCompanionCore,
@@ -14,8 +15,18 @@ import {
     type ShipView,
 } from "../sim/index.js";
 import { learntBy } from "../campaign/experience.js";
-import { give } from "../scenarios/commands.js";
-import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS, READS_ON, REDESIGN } from "../scenarios/prologue.js";
+import { give, type Command } from "../scenarios/commands.js";
+import {
+    CLAW_DERELICT,
+    GUN_DERELICT,
+    LEAPT_FROM,
+    PLAYER,
+    PROLOGUE,
+    prologue,
+    PROLOGUE_STEPS,
+    READS_ON,
+    REDESIGN,
+} from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does; the raiders', over the slowest of a dozen seeds. */
 const LIMITS: Record<string, number> = {
@@ -35,14 +46,16 @@ const LIMITS: Record<string, number> = {
     second_engine: 15,
     both_engines: 8,
     redesigning: 62,
-    taking_claw: 110,
+    closing_in: 1,
+    spotting_claw: 5,
+    taking_claw: 90,
     bringing_claw: 60,
     fitting_claw: 75,
     claiming_gun_derelict: 105,
     stripping_on: 115,
     building_gun: 40,
     fighting_back: 55,
-    building_big_gun: 60,
+    building_big_gun: 105,
     mending: 35,
     more_raiders: 330,
     scavenging: 160,
@@ -241,14 +254,94 @@ describe("the prologue", () => {
         const { doctrine: _, ...plain } = REDESIGN;
         give(run, { kind: "remodel", ships: [PLAYER], blueprint: plain });
         for (let i = 0; i < 60 * 65 && run.playing === stepAt("redesigning"); i++) run.step();
-        expect(run.playing).toBe(stepAt("taking_claw"));
+        expect(run.playing).toBe(stepAt("closing_in"));
         for (let i = 0; i < 12; i++) run.step();
         // Only then is it told to resist spinning, for the claw's sake.
         expect(run.ships.ownDoctrines[PLAYER]!.approach.spinResist).toBe(1);
         expect(run.ships.currentStructure(PLAYER).engines).toHaveLength(4);
     });
 
-    it.each([5, 20])("never goes on from the claw without claws learnt, rammed at %i m/s", (speed) => {
+    /** The words of `taking_claw`, in order, for a ship redesigned as `design`, and as `better` once told to work on it. */
+    const toldTaking = (design: Blueprint, better?: Blueprint): string[] => {
+        const hold: Command = { kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false };
+        const run = playScene(PROLOGUE, 1, {
+            ...READS_ON,
+            first_move: () => [hold],
+            redesigning: () => [{ kind: "remodel", ships: [PLAYER], blueprint: design }],
+        });
+        playTo(run, stepAt("spotting_claw"));
+        const taking = stepAt("taking_claw");
+        while (run.playing < taking) run.step();
+        const step = PROLOGUE_STEPS[taking]!;
+        const seen = new Snapshot();
+        const said: string[] = [];
+        const until = run.ran + 60 * 150;
+        while (run.playing === taking && run.ran < until) {
+            run.step();
+            if (run.ran % 6 > 0) continue;
+            capture(seen, run.world, run.ships, run.projectiles, run.beams, run.wells);
+            const player = shipIn(seen, PLAYER)!;
+            for (const line of [...hintsDue(PROLOGUE, step, player, seen, spentOn(run)), step.remarks!(player, seen, spentOn(run))]) {
+                if (line === undefined || said.includes(line)) continue;
+                said.push(line);
+                if (line.includes("not settling") && better !== undefined)
+                    give(run, { kind: "remodel", ships: [PLAYER], blueprint: better });
+            }
+        }
+        expect(run.playing).toBe(taking + 1);
+        return said.map((line) => line.split(/[.!]/)[0]!);
+    };
+
+    it("jumps for the claw without another word from a ship that is steady, or soon is", () => {
+        for (const design of [LEAPT_FROM, REDESIGN]) expect(toldTaking(design)).toEqual(["Jumping", "Made it"]);
+    });
+
+    it("suggests more work on a ship that does not settle, and jumps once that has steadied it", () => {
+        const astern = { ...REDESIGN, name: "Astern Only", modules: REDESIGN.modules.slice(0, 3) };
+        expect(toldTaking(astern, LEAPT_FROM)).toEqual(["We're not settling", "Jumping", "Made it"]);
+    });
+
+    it.each([CLAW_DERELICT, GUN_DERELICT])(
+        "builds a redesign ordered while the companion waits at the edge to jump, then sent to %i",
+        (to) => {
+            const hold: Command = { kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false };
+            const run = playScene(PROLOGUE, 1, { ...READS_ON, first_move: () => [hold], redesigning: () => [] });
+            playTo(run, stepAt("redesigning"));
+            // From here, it ends up almost still enough, and so stays waiting.
+            for (let i = 0; i < 60 * 8; i++) run.step();
+            const { doctrine: _, ...plain } = REDESIGN;
+            give(run, { kind: "remodel", ships: [PLAYER], blueprint: plain });
+            const companion = () => run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(PLAYER)))!.find((robot) => robot.companion);
+            const taking = stepAt("taking_claw");
+            for (let i = 0; i < 60 * 80 && !(run.playing === taking && spentOn(run) > 12 && companion()!.bound >= 0); i++) run.step();
+            expect(companion()!.bound).toBe(CLAW_DERELICT);
+            give(run, { kind: "remodel", ships: [PLAYER], blueprint: LEAPT_FROM });
+            give(run, { ...hold, order: { kind: "waypoint", target: to } });
+            for (let i = 0; i < 60 * 40; i++) run.step();
+            expect(run.ships.isRefitting(PLAYER)).toBe(false);
+            expect(run.ships.currentStructure(PLAYER).engines).toHaveLength(6);
+        },
+    );
+
+    it("coasts while the companion jumps back, rather than move out from under it", () => {
+        const hold: Command = { kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false };
+        // Begun here, the ship was once a little over 1 m/s off what it wanted, and its companion missed it.
+        const run = playScene(PROLOGUE, 3, { ...READS_ON, first_move: () => [hold] });
+        playTo(run, stepAt("redesigning"));
+        for (let i = 0; i < 1308; i++) run.step();
+        const { doctrine: _, ...plain } = LEAPT_FROM;
+        const lopsided = { ...plain.modules[1]!, y: -1.25, id: 100 } as ModuleSpec;
+        const modules = [...plain.modules.slice(0, 2), lopsided, ...plain.modules.slice(2)];
+        give(run, { kind: "remodel", ships: [PLAYER], blueprint: { ...plain, modules } });
+        const home = stepAt("fitting_claw");
+        for (let i = 0; i < 60 * 150 && run.playing < home; i++) {
+            run.step();
+            expect(run.ships.leapers.some(({ adrift }) => adrift)).toBe(false);
+        }
+        expect(run.playing).toBe(home);
+    });
+
+    it.each([5, 18])("never goes on from the claw without claws learnt, rammed at %i m/s", (speed) => {
         const run = prologue(31);
         const taking = stepAt("taking_claw");
         playTo(run, taking);
@@ -272,7 +365,7 @@ describe("the prologue", () => {
             told = hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen, 60));
         }
         const learnt = learntBy({ takenApart: run.ships.takenApart[PLAYER]! }).includes("claw");
-        expect([run.playing > taking, learnt, told]).toEqual(speed === 20 ? [false, false, true] : [true, true, false]);
+        expect([run.playing > taking, learnt, told]).toEqual(speed === 18 ? [false, false, true] : [true, true, false]);
     });
 
     it("rings the guns wherever they are, and says to go back once both are gone and nothing learnt", () => {
@@ -408,7 +501,7 @@ describe("the prologue", () => {
 
     it("does not leave a ship turning round and round, too slowly to call spinning, without a word", () => {
         const { said, isDone } = saidOf([...MIDDLES, [-2.25, 1.25, Math.PI]], 220);
-        expect(said).toEqual([TRYING, WORKING, "Oh", "We're still going round and round", "Round and round we go"]);
+        expect(said).toEqual([TRYING, WORKING, "Oh", "Looks like we're spinning again", "We need engines that can turn us either way"]);
         expect(isDone).toBe(false);
     });
 
@@ -423,7 +516,7 @@ describe("the prologue", () => {
             }
             return circlingNews(PROLOGUE, run);
         };
-        expect(toldAt("taking_claw") ?? "").toContain("round and round");
+        expect(toldAt("taking_claw") ?? "").toContain("spinning again");
         // Building the claw.
         expect(toldAt("fitting_claw")).toBeUndefined();
         expect(toldAt("stripping_on")).toBeUndefined();

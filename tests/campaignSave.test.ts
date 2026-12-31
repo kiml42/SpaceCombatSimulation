@@ -83,8 +83,9 @@ describe("a saved campaign", () => {
         while (PROLOGUE.steps[(left.battle as ScenePlay).playing]!.name !== "redesigning") left.step();
         left.seek(left.at + 100);
         expect(left.battle.ships.fetching[0]).toBeFalsy();
-        // Played by a scene without it, whose own steps are what begins.
-        const steps = PROLOGUE.steps.filter(({ name }) => name !== "redesigning");
+        // Played by a scene without it or the next two, whose own steps are what begins.
+        const gone = ["redesigning", "closing_in", "spotting_claw"];
+        const steps = PROLOGUE.steps.filter(({ name }) => !gone.includes(name));
         const changed: Saveable = { ...scene, steps, start: () => playScene({ ...PROLOGUE, steps }, 1) };
         const { play, from } = await new SceneSaver(changed, "the next").read(await save(left));
         expect(steps[play.playing]!.name).toBe("taking_claw");

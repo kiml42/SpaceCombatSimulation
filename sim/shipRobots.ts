@@ -434,6 +434,19 @@ export function tendOne(
         return false;
     }
     if (robot.bound >= 0 && robot.bound === ships.fetching[owner]?.from) {
+        // Its own ship's needs come first, should it have been hit or redesigned since the companion set out.
+        const key = idleKey(ships, b, robot.bay);
+        if (robot.idleAt !== key) {
+            const { bound } = robot;
+            robot.bound = -1;
+            sendOut(ships, b, design, robots, robot, owner);
+            if (robot.target >= 0) return false;
+            robot.idleAt = key;
+            robot.bound = bound;
+            robot.target = robot.at;
+            robot.path = null;
+            robot.mode = RobotMode.Working;
+        }
         shipLeap.atThePad(ships, b, design, robots, robot, owner, rng, dt);
         return false;
     }
