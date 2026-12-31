@@ -318,6 +318,7 @@ export function spendHulls(ships: Ships, world: World, projectiles: Projectiles,
             ships.metal.forget(r);
             ships.power.forget(r);
             ships.robots.forget(r);
+            ships.clawTubes.forget(r);
             ships.shipByBody[r] = -1;
             ships.remove(i);
             world.destroy(ships.bodyIds[i]!);

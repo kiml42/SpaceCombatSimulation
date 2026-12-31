@@ -5,8 +5,13 @@
     "pushAngle": 0,
     "push": 0.6,
     "turn": 0.55,
-    "guns": [0],
-    "fired": [null, null],
+    "guns": [
+        0
+    ],
+    "fired": [
+        null,
+        null
+    ],
     "light": "battle default",
     "detail": 384,
     "grid": false,

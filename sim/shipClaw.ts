@@ -188,7 +188,10 @@ export function clawArrival(ships: Ships, bodies: Bodies, i: number, b: number, 
     const mass = bodies.mass[b]!;
     // Its arms' work over that depth, as the hull's speed.
     const most = mass > 0 ? sqrt((2 * CLAW_STRENGTH * spec.width * depth) / mass) : CLAW_APPROACH;
-    return min(pushesSideways(ships, i, claw) && pushesBack(ships, i, claw) ? CLAW_GENTLE : CLAW_APPROACH, most);
+    return min(
+        pushesSideways(ships, i, claw) && pushesBack(ships, i, claw) && pushesOn(ships, i, claw) ? CLAW_GENTLE : CLAW_APPROACH,
+        most,
+    );
 }
 
 /**
@@ -201,15 +204,28 @@ const SPIN_HOLD = 0.5;
 /** `Ships.gripClosing` of a ship going straight in on a source spinning too fast to line up with. */
 export const GOING_STRAIGHT_IN = 2;
 
-/** `Ships.gripClosing` of a ship turned to burn off its way across, having nothing to push sideways with. */
-export const BURNING_ACROSS = 3;
+/** `Ships.gripClosing` of a ship turned off its jaws to burn, having nothing to push it that way with them on. */
+export const TURNED_TO_BURN = 3;
+
+/** `Ships.gripClosing` of a ship with nothing to push it on, backing off its source for room to burn towards it again. */
+export const BACKING_OFF = 4;
+
+/** The closing speed below which such a ship has stopped short, m/s, and how far off it goes for another run, in its own radii. */
+const STOPPED_SHORT = 0.25;
+const RUN_UP = 6;
+
+/** The share of its way in such a ship plans to be able to turn back and brake in, once it has turned to burn. */
+const TURN_BACK = 0.6;
 
 /** The least of its mains' push a ship must have a way to be able to steer or brake by it. */
 const STEERING_SHARE = 0.1;
 
-/** How fast a ship with nothing to push sideways with may be going across its way in before it turns to burn that off, and once it has, m/s. */
-const ACROSS_MOST = 0.5;
-const ACROSS_DONE = 0.15;
+/** How far off the speed it wants a ship may be, the way it has nothing to push, before it turns to burn, and once it has, m/s. */
+const BURN_MOST = 0.5;
+const BURN_DONE = 0.15;
+
+/** The share of the speed it wants on towards its source that a ship with nothing to push it on may want for before it turns to burn. */
+const SHORT_SHARE = 0.5;
 
 /** Whether ship `i` has engines to push it a way, `c`, `s` in its frame. */
 function pushes(ships: Ships, i: number, c: number, s: number): boolean {
@@ -229,31 +245,80 @@ function pushesBack(ships: Ships, i: number, claw: number): boolean {
     return pushes(ships, i, -cos(jaws), -sin(jaws));
 }
 
+/** Whether ship `i` has engines to push it on, the way its jaws point. */
+export function pushesOn(ships: Ships, i: number, claw: number): boolean {
+    const jaws = ships.designs[i]!.modules[claw]!.spec.angle ?? 0;
+    return pushes(ships, i, cos(jaws), sin(jaws));
+}
+
+/** Whether ship `i`, with nothing to push it on, has stopped short of body `tb` and is to back off it, or still to be further off. */
+export function backsOff(ships: Ships, bodies: Bodies, i: number, b: number, tb: number): boolean {
+    const dx = bodies.x[tb]! - bodies.x[b]!;
+    const dy = bodies.y[tb]! - bodies.y[b]!;
+    const range = length(dx, dy);
+    const mine = bodies.radius[b]!;
+    const gap = range - bodies.radius[tb]! - mine;
+    if (ships.gripClosing[i] === BACKING_OFF) return gap < RUN_UP * mine;
+    const closing = (bodies.vx[b]! - bodies.vx[tb]!) * dx + (bodies.vy[b]! - bodies.vy[tb]!) * dy;
+    return gap < mine && closing < STOPPED_SHORT * range;
+}
+
 /**
  * The heading for ship `i` to turn off its jaws and burn on to the speed it
  * wants, on its mains or on what pushes the other way if that is less of a
- * turn; NaN with too little across its way in to body `tb` to be worth it, or
- * no time to turn, burn and turn back before it is there.
+ * turn; NaN if it wants for nothing it could not do with its jaws on body
+ * `tb`, or has no time to turn, burn and turn back before it is there. What
+ * it cannot do is push `sideways`, or `on` towards `tb`, if they are false:
+ * with nothing to push it on, all it wants is burnt off in the one turn, as a
+ * drift left over it might not hold its jaws on and correct as well.
  */
-export function burnAcross(ships: Ships, bodies: Bodies, i: number, b: number, tb: number): number {
+export function turnToBurn(
+    ships: Ships,
+    bodies: Bodies,
+    i: number,
+    b: number,
+    tb: number,
+    claw: number,
+    sideways: boolean,
+    on: boolean,
+): number {
     if (!(ships.urgeWeight > 0)) return NaN;
-    const ex = ships.urgeVx / ships.urgeWeight - bodies.vx[b]!;
-    const ey = ships.urgeVy / ships.urgeWeight - bodies.vy[b]!;
+    let ex = ships.urgeVx / ships.urgeWeight - bodies.vx[b]!;
+    let ey = ships.urgeVy / ships.urgeWeight - bodies.vy[b]!;
     const dx = bodies.x[tb]! - bodies.x[b]!;
     const dy = bodies.y[tb]! - bodies.y[b]!;
     const range = length(dx, dy);
     const gap = range - bodies.radius[tb]! - bodies.radius[b]!;
     if (!(gap > 0)) return NaN;
-    const turned = ships.gripClosing[i] === BURNING_ACROSS;
-    if (!(abs(ex * dy - ey * dx) / range > (turned ? ACROSS_DONE : ACROSS_MOST))) return NaN;
+    const turned = ships.gripClosing[i] === TURNED_TO_BURN;
     const layout = ships.layoutOf(i);
     const mains = pushBearing(layout, ships.designs[i]!.thrustBearing);
     const push = layout.maxThrustAlong(cos(mains), sin(mains));
     if (!(push > 0)) return NaN;
-    if (!turned) {
-        const closing = ((bodies.vx[b]! - bodies.vx[tb]!) * dx + (bodies.vy[b]! - bodies.vy[tb]!) * dy) / range;
-        const time = 2 * shipFlight.halfTurnTime(ships, bodies, i, b) + (length(ex, ey) * movable(bodies.mass[b]!)) / push;
-        if (closing * time > gap) return NaN;
+    const mass = movable(bodies.mass[b]!);
+    const turn = shipFlight.halfTurnTime(ships, bodies, i, b);
+    const ux = dx / range;
+    const uy = dy / range;
+    const closing = (bodies.vx[b]! - bodies.vx[tb]!) * ux + (bodies.vy[b]! - bodies.vy[tb]!) * uy;
+    const across = abs(ex * uy - ey * ux);
+    if (on) {
+        if (!(across > (turned ? BURN_DONE : BURN_MOST))) return NaN;
+        if (!turned && closing * (2 * turn + (length(ex, ey) * mass) / push) > gap) return NaN;
+    } else {
+        // No faster than it can turn back from and brake.
+        const jaws = ships.designs[i]!.modules[claw]!.spec.angle ?? 0;
+        const back = (GRIP_BRAKING * layout.maxThrustAlong(-cos(jaws), -sin(jaws))) / mass;
+        const wanting = ex * ux + ey * uy;
+        const wanted = wanting + closing;
+        const most = back > 0 ? min(wanted, stoppingSpeed(back, TURN_BACK * gap, turn)) : wanted;
+        const short = most - closing;
+        const wants = turned
+            ? short > BURN_DONE || across > BURN_DONE
+            : short > max(BURN_MOST, SHORT_SHARE * most) || (!sideways && across > BURN_MOST);
+        if (!wants) return NaN;
+        if (turned && closing > (back > 0 ? stoppingSpeed(back, gap, turn) : gap / turn)) return NaN;
+        ex += (short - wanting) * ux;
+        ey += (short - wanting) * uy;
     }
     const heading = atan2(ey, ex) - mains;
     const reverses = layout.maxThrustAlong(-cos(mains), -sin(mains)) > 0.5 * push;

@@ -14,7 +14,8 @@ const menu = `${pathToFileURL(join(root, "dist", "index.html")).href}#/`;
 
 interface Viewer {
     readonly at: number;
-    readonly orders: readonly { readonly command: { readonly order?: { readonly kind: string } } }[];
+    readonly picked: readonly number[];
+    readonly orders: readonly { readonly command: { readonly ships?: readonly number[]; readonly order?: { readonly kind: string } } }[];
     readonly battle: {
         readonly playing: number;
         readonly ships: {
@@ -46,18 +47,26 @@ const reached = async (page: Page, name: string): Promise<void> => {
             (window as unknown as { viewer: Viewer }).viewer.battle?.playing ?? 0,
             document.getElementById("continue") !== null,
         ]);
+        // A short step may be over already, and what is being said the next one's.
+        if (playing > at) return;
         if (reading) await page.keyboard.press("Enter");
-        else if (playing >= at) {
+        else if (playing === at) {
             // The page is told ten times a second.
             await page.waitForTimeout(300);
             if ((await page.locator("#continue").count()) === 0) return;
         } else await page.waitForTimeout(50);
-        if (Date.now() > until) throw new Error(`never reached ${name}`);
+        if (Date.now() > until) {
+            const said = await page.locator('#companion [role="log"] p').allTextContents();
+            const orders = await page.evaluate(() =>
+                (window as unknown as { viewer: Viewer }).viewer.orders.slice(-3).map(({ command }) => command.order),
+            );
+            throw new Error(`never reached ${name}, only ${playing}: ${said.slice(-6).join(" | ")} ${JSON.stringify(orders)}`);
+        }
     }
 };
 
-/** Right-click the nearer wreck, wherever it is on screen. */
-const toWreck = async (page: Page): Promise<void> => {
+/** Right-click the nearer wreck, or click it, wherever it is on screen. */
+const toWreck = async (page: Page, button: "left" | "right" = "right"): Promise<void> => {
     const wreck = await page.evaluate(() => {
         const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
         const { bodies } = battle!.world;
@@ -66,7 +75,7 @@ const toWreck = async (page: Page): Promise<void> => {
         const view = document.getElementById("view")!.getBoundingClientRect();
         return { x: view.left + left, y: view.top + top };
     });
-    await page.mouse.click(wreck.x, wreck.y, { button: "right" });
+    await page.mouse.click(wreck.x, wreck.y, { button });
 };
 
 it("plays from waking in the dark to the companion bringing back a claw", async () => {
@@ -85,14 +94,25 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     });
     await page.click("#veil");
     await page.waitForSelector("#continue");
-    // Held while there is something to read, whatever is pressed.
+    // Held while there is something to read, wherever is clicked.
     const held = await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at);
-    expect(await page.isDisabled("#play")).toBe(true);
+    expect(await page.textContent("#play")).toBe("Play");
+    await page.mouse.click(900, 500);
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at)).toBe(held);
-    await reached(page, "looking_round");
-    // Then a ring round the ship, and a little later, everything.
-    await page.waitForFunction(() => document.getElementById("dark")!.style.background.startsWith("radial-gradient"));
+    // The core's lights come on over the black.
+    expect(await page.locator("#coreLights").isHidden()).toBe(true);
+    await reached(page, "generator");
+    await page.waitForSelector("#coreLights:not([hidden])");
+    expect(await page.evaluate(() => document.getElementById("dark")!.style.background)).toMatch(/^(rgb\(0, 0, 0\)|#000)/);
+    // Then a ring round the ship, and once it has control, everything.
+    const isSeen = () => page.evaluate(() => document.getElementById("dark")!.style.background.startsWith("radial-gradient"));
+    while (!(await isSeen())) {
+        if ((await page.locator("#continue").count()) > 0) await page.keyboard.press("Enter");
+        await page.waitForTimeout(100);
+    }
+    await reached(page, "control");
+    await page.waitForFunction(() => document.getElementById("coreLights")!.hidden);
     await page.waitForFunction(() => document.getElementById("dark")!.hidden);
     // Up to the line that asks for the order, which is still up when it is given.
     await page.waitForSelector("#continue");
@@ -101,9 +121,11 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
 
     // Sent to the ringed wreck, it goes nowhere until it has an engine, and then spins.
     await page.waitForSelector("[data-ship]:not([hidden])");
-    // With nothing picked, the view stays on the ship.
-    await page.keyboard.press("Escape");
+    // Nothing lets go of the player's ship, and the view stays on it.
+    const picked = () => page.evaluate(() => [...(window as unknown as { viewer: Viewer }).viewer.picked]);
+    await page.mouse.click(900, 650);
     await page.waitForTimeout(1000);
+    expect(await picked()).toEqual([0]);
     expect(await page.locator("#continue").count()).toBe(1);
     const [ship, room] = await page.evaluate(() => {
         const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
@@ -113,15 +135,26 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
         return [placeOf(bodies.x[b]!, bodies.y[b]!), { width: view.width, height: view.height }] as const;
     });
     expect(ship.left > 0 && ship.left < room.width && ship.top > 0 && ship.top < room.height).toBe(true);
-    await page.click("#myShip");
-    await page.waitForTimeout(1000);
     expect(await page.locator("#redesign").count()).toBe(0);
+    // The wreck may be looked at, and Escape goes back to the ship.
+    await toWreck(page, "left");
+    await page.waitForTimeout(300);
+    expect(await picked()).toEqual([1]);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    expect(await picked()).toEqual([0]);
+    // An order given while looking at it still goes to the ship.
+    await toWreck(page, "left");
+    await page.waitForTimeout(1000);
+    expect(await page.locator("#orderBar").count()).toBe(1);
     await toWreck(page);
+    expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders.at(-1)!.command.ships)).toEqual([0]);
+    await page.keyboard.press("Escape");
     await reached(page, "redesigning");
     // A wreck is gone to, or scavenged by a ship with a claw, rather than attacked.
     expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders.at(-1)!.command.order?.kind)).toBe("waypoint");
 
-    // Given three more engines, held to engines, it stops.
+    // Given five more engines, held to engines, it stops, and has those to push sideways that let it settle beside the wreck.
     await page.click("#redesign");
     await page.waitForSelector("#refitView");
     // Nor told of what it has never had one of.
@@ -130,6 +163,8 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
         [-2.25, 1.75, 180],
         [2.25, 1.75, 0],
         [2.25, -1.75, 0],
+        [0, -2.25, -90],
+        [0, 2.25, 90],
     ] as const) {
         await page.click('#refitEditor [data-add="engine"]');
         for (const [id, value] of [
@@ -144,7 +179,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await page.click("#refitDone");
     await page.selectOption("#speed", "4");
     await reached(page, "taking_claw");
-    // Its engines were shut off, and its orders with them.
+    // Its orders still stand, and giving them again does no harm.
     await page.click("#fit");
     await page.waitForTimeout(1000);
     await toWreck(page);
@@ -169,7 +204,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     });
     expect(engines).toBe(2);
     // What was said before it is there at once, and only once.
-    expect((await page.textContent('#companion [role="log"]'))!.split("Any moment now.").length).toBe(3);
+    expect((await page.textContent('#companion [role="log"]'))!.split("we're still not moving.").length).toBe(3);
     expect(problems).toEqual([]);
 }, 300_000);
 

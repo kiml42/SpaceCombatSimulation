@@ -523,6 +523,7 @@ export function forgetHull(ships: Ships, world: World, b: number): void {
     ships.metal.forget(b);
     ships.power.forget(b);
     ships.robots.forget(b);
+    ships.clawTubes.forget(b);
     ships.shipByBody[b] = -1;
     for (const r of riders) ships.remove(r);
     world.destroy(id);
@@ -1104,6 +1105,7 @@ export function detach(ships: Ships, world: World, i: number, design: ShipDesign
         chunk,
         keep.map((m) => ships.power.held(b, m)),
     );
+    ships.clawTubes.register(chunkBody, chunk, (m) => ({ body: b, module: keep[m]! }));
     const kept = new Int32Array(design.modules.length).fill(-1);
     for (let k = 0; k < keep.length; k++) kept[keep[k]!] = k;
     const madeBefore = ships.robots.buildingOn(b);
@@ -1310,6 +1312,7 @@ export function adopt(
     ships.fuel.register(b, design, fuel, leaks);
     ships.metal.register(b, design, metal, loaded);
     ships.power.register(b, design, charge);
+    ships.clawTubes.register(b, design, (m) => ({ body: bodyOf(shipOf(m)), module: moduleOf(m) }));
     // Grown in place, every robot is where it was and about what it was about.
     // The robots each bay was building, wherever the bay came from.
     const made = (m: number): readonly number[] => {
@@ -1324,6 +1327,8 @@ export function adopt(
     );
     settleMass(ships, bodies, b);
     ships.cutSeen[i] = ships.damage.cutVersion(b);
+    // Its count of welds through is of the body it had: a set-up number alone does not say which body.
+    ships.throughSetUp[i] = -1;
     if (ships.mooredClaw[i]! >= 0) {
         if (claw >= 0) ships.mooredClaw[i] = claw;
         else shipDocking.unpark(ships, bodies, i, ships.now);

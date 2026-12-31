@@ -106,6 +106,9 @@ const FIT_MARGIN = 1.25;
 /** The ship editor's breathing room round a fitted ship: more than a battle's, to leave space to add to it. */
 export const EDITOR_FIT_MARGIN = 1.8;
 
+/** The ship editor's breathing room round modules it is asked to show: room to see what is round them too. */
+export const EDITOR_SHOW_MARGIN = 3;
+
 /** CSS pixels the ship editor keeps between what it shows and a panel laid over its view. */
 export const EDITOR_COVER_GAP = 16;
 
@@ -143,8 +146,15 @@ export function editorOpenWidth(widthPx: number, coverLeftPx: number | null, gap
 }
 
 /** Snap the ship editor's view to fit `bounds` into the `openPx` of its width at its left. */
-export function fitEditor(camera: Camera, bounds: Bounds, widthPx: number, heightPx: number, openPx = widthPx): void {
-    frame(camera, bounds, openPx, heightPx, 1, EDITOR_FIT_MARGIN);
+export function fitEditor(
+    camera: Camera,
+    bounds: Bounds,
+    widthPx: number,
+    heightPx: number,
+    openPx = widthPx,
+    margin = EDITOR_FIT_MARGIN,
+): void {
+    frame(camera, bounds, openPx, heightPx, 1, margin);
     camera.x += (widthPx - openPx) / 2 / camera.scale;
 }
 
@@ -518,20 +528,23 @@ export function zoomAt(camera: Camera, px: number, py: number, factor: number): 
     camera.y = y + py / camera.scale;
 }
 
-/** How near a click must land to a ship drawn too small to hit, CSS pixels. */
-export const PICK_PX = 12;
+/** How near a click must land to a ship drawn too small to hit, CSS pixels: the campaign's ring round one is drawn no smaller. */
+export const PICK_PX = 16;
 /** The same for a tap, which a fingertip makes far less precise. */
 export const TOUCH_PICK_PX = 28;
 
-/** `bounds`, wide enough to take in the circle of an FTL probe coming, here or that the battle left with as well. */
-export function withProbe(bounds: Bounds, { probe, jump }: Pick<Snapshot, "probe" | "jump">): Bounds {
-    const circle = probe ?? (jump !== null && jump.along ? jump : null);
-    if (circle === null) return bounds;
+/**
+ * `bounds`, wide enough for the circle of an FTL probe coming or here as well, while any of `ships` is carrying
+ * out an order to approach or flee it. Never for a bubble, which may be far bigger than what goes on in it.
+ */
+export function withProbe(bounds: Bounds, { probe }: Pick<Snapshot, "probe">, ships: readonly Pick<ShipView, "orders">[]): Bounds {
+    const isMinding = ships.some(({ orders }) => orders?.[0]?.kind === "approachProbe" || orders?.[0]?.kind === "fleeProbe");
+    if (probe === null || !isMinding) return bounds;
     return {
-        minX: Math.min(bounds.minX, circle.x - circle.radius),
-        minY: Math.min(bounds.minY, circle.y - circle.radius),
-        maxX: Math.max(bounds.maxX, circle.x + circle.radius),
-        maxY: Math.max(bounds.maxY, circle.y + circle.radius),
+        minX: Math.min(bounds.minX, probe.x - probe.radius),
+        minY: Math.min(bounds.minY, probe.y - probe.radius),
+        maxX: Math.max(bounds.maxX, probe.x + probe.radius),
+        maxY: Math.max(bounds.maxY, probe.y + probe.radius),
     };
 }
 

@@ -9,6 +9,13 @@ import {
     JOINT_IMPULSE_PER_AREA,
     moduleStats,
     CLAW_PUMP_PER_METRE,
+    CLAW_TUBE_CUT_TIME,
+    CLAW_TUBE_REACH_TIME,
+    capture,
+    NEUTRAL_TEAM,
+    rockModule,
+    Snapshot,
+    TubeFlow,
     type Blueprint,
     type Ships,
     weldFactor,
@@ -34,6 +41,8 @@ const LEECH: Blueprint = {
         { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 2 },
     ],
 };
+/** Steps from a claw taking hold to its tube being through. */
+const THROUGH = (CLAW_TUBE_REACH_TIME + CLAW_TUBE_CUT_TIME) * 60;
 const TANK = 1;
 const CLAW = 2;
 /** What the leech's tanks have room for, kg. */
@@ -130,8 +139,7 @@ describe("gripping a wreck", () => {
         const own = (): number => run.ships.fuel.pieceHeld(body(), CLAW);
         const mass = run.world.bodies.mass[body()]!;
         const held = own();
-        run.step();
-        run.step();
+        for (let s = 0; s < THROUGH + 2; s++) run.step();
         expect(own()).toBeGreaterThan(held);
         expect(run.world.bodies.mass[body()]!).toBeCloseTo(mass, 3);
         runUntil(run, () => run.ships.body(run.a) !== run.ships.body(run.b));
@@ -175,8 +183,102 @@ describe("gripping a live enemy", () => {
         expect(run.ships.isAlive(run.b)).toBe(true);
         const body = run.world.bodies.indexOf(run.ships.body(run.a));
         const held = run.ships.fuel.pieceHeld(body, CLAW);
-        run.step();
+        for (let s = 0; s < THROUGH + 2; s++) run.step();
         expect(run.ships.fuel.pieceHeld(body, CLAW)).toBeGreaterThan(held);
+    });
+});
+
+describe("a claw's fuel tube", () => {
+    const tube = (run: ReturnType<typeof approach>): { stage: number; flow: TubeFlow } => {
+        const snapshot = new Snapshot();
+        capture(snapshot, run.world, run.ships, run.projectiles, run.beams);
+        const view = snapshot.ships.slice(0, snapshot.shipCount).find((s) => s.ship === run.a)!;
+        const claw = view.currentStructure.modules.findIndex((m) => m.spec.kind === "claw");
+        return { stage: view.clawTube![claw]!, flow: view.clawFlow![claw]! };
+    };
+    const own = (run: ReturnType<typeof approach>): number =>
+        run.ships.fuel.pieceHeld(run.world.bodies.indexOf(run.ships.body(run.a)), CLAW);
+
+    it("goes out and cuts in before any fuel comes, and comes back in before the claw lets go", () => {
+        const run = approach(3);
+        runUntil(run, () => run.totalWelded > 0);
+        const held = own(run);
+        let last = tube(run).stage;
+        expect(last).toBeLessThan(0.1);
+        for (let s = 0; s < THROUGH - 2; s++) {
+            run.step();
+            expect(tube(run).stage).toBeGreaterThanOrEqual(last);
+            last = tube(run).stage;
+            expect(tube(run).flow).toBe(TubeFlow.None);
+            expect(own(run)).toBe(held);
+        }
+        expect(last).toBeGreaterThan(1.9);
+        for (let s = 0; s < 4; s++) run.step();
+        expect(tube(run)).toEqual({ stage: 2, flow: TubeFlow.Fuel });
+        expect(own(run)).toBeGreaterThan(held);
+        // Done, its tube comes in while it still holds on, and only then does it let go.
+        runUntil(run, () => tube(run).stage < 1);
+        let steps = 0;
+        for (; holding(run) && steps < 200; steps++) {
+            const before = tube(run).stage;
+            // Burning some does not send it out again.
+            const body = run.world.bodies.indexOf(run.ships.body(run.a));
+            run.ships.fuel.drain(body, CLAW, 1);
+            run.step();
+            expect(tube(run).stage).toBeLessThanOrEqual(before);
+            expect(tube(run).flow).toBe(TubeFlow.None);
+        }
+        expect(steps).toBeGreaterThan(CLAW_TUBE_REACH_TIME * 60 - 5);
+        expect(steps).toBeLessThan(CLAW_TUBE_REACH_TIME * 60 + 5);
+        expect(tube(run).stage).toBe(0);
+    });
+
+    it("comes in first when the claw is told to let go with fuel still to be had", () => {
+        const run = approach(3);
+        runUntil(run, () => run.totalWelded > 0);
+        runUntil(run, () => tube(run).flow === TubeFlow.Fuel);
+        run.ships.lettingGo[run.a] = 1;
+        run.step();
+        const held = own(run);
+        for (let s = 0; s < CLAW_TUBE_REACH_TIME * 60 - 5; s++) run.step();
+        expect(holding(run)).toBe(true);
+        expect(own(run)).toBe(held);
+        for (let s = 0; s < 10; s++) run.step();
+        expect(holding(run)).toBe(false);
+    });
+
+    it("comes in before a claw melting ice lets go of its rock", () => {
+        const rock = compileBlueprint({ name: "Rock", modules: [rockModule([0, -10, 20, -10, 20, 10, 0, 10], 0, 0.5)] });
+        const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+            const a = ships.spawn(world, { design: leech, x: -leech.radius - 2, y: 0, angle: 0, vx: 3 });
+            const b = ships.spawn(world, { design: rock, x: rock.centreOfMassX, y: 0, angle: 0, team: NEUTRAL_TEAM });
+            ships.fuel.vent(world.bodies.indexOf(ships.body(a)), TANK, ROOM);
+            return { a, b };
+        });
+        runUntil(run, () => tube(run).flow === TubeFlow.Ice);
+        expect(tube(run)).toEqual({ stage: 2, flow: TubeFlow.Ice });
+        expect(run.ships.mooredClaw[run.a]).toBe(CLAW);
+        // Full, it has no more to do there.
+        run.ships.fuel.add(run.world.bodies.indexOf(run.ships.body(run.a)), TANK, 2 * ROOM);
+        for (let s = 0; s < CLAW_TUBE_REACH_TIME * 60 - 5; s++) run.step();
+        expect(run.ships.mooredClaw[run.a]).toBe(CLAW);
+        for (let s = 0; s < 10; s++) run.step();
+        expect(run.ships.mooredClaw[run.a]).toBe(-1);
+        expect(tube(run).stage).toBe(0);
+    });
+
+    it("stays in with no fuel to be had", () => {
+        const run = approach(3);
+        runUntil(run, () => run.totalWelded > 0);
+        const body = run.world.bodies.indexOf(run.ships.body(run.a));
+        const seam = run.ships.currentStructure(run.a).seams!.find((s) => s.dock === "claw")!;
+        run.ships.fuel.drain(body, seam.b, 1e9);
+        // What it set out in the step before the wreck was drained, it takes back.
+        run.step();
+        for (let s = 0; s < 30; s++) {
+            run.step();
+            expect(tube(run).stage).toBe(0);
+        }
     });
 });
 

@@ -7,7 +7,8 @@ import { useTalk } from "./useTalk";
 
 const stepAt = (name: string): number => PROLOGUE_STEPS.findIndex((step) => step.name === name);
 const GREETING = stepAt("greeting");
-const NEXT = GREETING + 1;
+/** The steps after it that say anything. */
+const NEXT = stepAt("fuel");
 const says = (step: number): readonly string[] => PROLOGUE_STEPS[step]!.says!;
 
 /** The page's part: a view that runs or not, and where the scene is. */
@@ -61,6 +62,35 @@ describe("what the companion says", () => {
         expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
     });
 
+    it("listens for an answer once one try has been there to read whole, keeping one given sooner until then", () => {
+        for (const isEarly of [true, false]) {
+            const { talk, issue } = talking(0);
+            if (isEarly) act(() => talk().answer());
+            act(() => vi.advanceTimersByTime(3000));
+            expect(talk().said.at(-1)).toBe("core restart: attempt 42");
+            act(() => vi.advanceTimersByTime(500));
+            expect(issue).not.toHaveBeenCalled();
+            act(() => vi.advanceTimersByTime(1000));
+            expect(issue).toHaveBeenCalledTimes(isEarly ? 1 : 0);
+            if (!isEarly) act(() => talk().answer());
+            expect(issue).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    it("takes an answer given just as a try has been there to read whole", () => {
+        const { talk, issue } = talking(0);
+        act(() => vi.advanceTimersByTime(3000));
+        act(() => {
+            const { answer } = talk();
+            // Whole by now, and the page not drawn again since.
+            vi.advanceTimersByTime(1500);
+            answer();
+        });
+        act(() => vi.advanceTimersByTime(100));
+        expect(issue).toHaveBeenCalledTimes(1);
+        expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
+    });
+
     it("comes a line at a time, the battle held from the step it begins on until the last is read", () => {
         const { talk, running, reach, update } = talking(0);
         reach(GREETING);
@@ -72,6 +102,16 @@ describe("what the companion says", () => {
             expect(running()).toBe(false);
             act(() => talk().answer());
         }
+        expect(talk().waits).toBeNull();
+        expect(running()).toBe(true);
+    });
+
+    it("puts up all there is to read as the battle is set going", () => {
+        const { talk, running, reach } = talking(0);
+        reach(GREETING);
+        expect(talk().isHeld).toBe(true);
+        act(() => talk().play());
+        expect(talk().said).toEqual(expect.arrayContaining([...says(GREETING)]));
         expect(talk().waits).toBeNull();
         expect(running()).toBe(true);
     });
@@ -93,6 +133,28 @@ describe("what the companion says", () => {
         expect(talk().said).toEqual([...says(GREETING), ...says(NEXT)]);
         reach(NEXT + 1);
         expect(talk().waits).toBe("reading");
+    });
+
+    it("says again that the wreck is let go of, each time it is", () => {
+        const { talk, update, readAll } = talking(stepAt("claiming_gun_derelict"), true);
+        readAll();
+        const lost = "We've lost hold of it.";
+        for (const remark of [lost, "", lost, ""]) act(() => update({ remark }));
+        expect(talk().said.filter((line) => line === lost)).toHaveLength(2);
+    });
+
+    it("lets the battle go on behind the words of a step that says so, which is read on from at the last", () => {
+        const { talk, running, reach, issue } = talking(stepAt("fuel"), true);
+        const metal = stepAt("metal");
+        reach(metal);
+        for (const line of says(metal)) {
+            expect(running()).toBe(true);
+            expect(talk().isHeld).toBe(false);
+            expect(talk().said.at(-1)).toBe(line);
+            expect(issue).not.toHaveBeenCalled();
+            act(() => talk().answer());
+        }
+        expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
     });
 
     it("says each hint once, the battle going on, though one said before still stands", () => {

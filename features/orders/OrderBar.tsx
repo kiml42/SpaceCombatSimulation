@@ -145,9 +145,9 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
     if (state.side === null) return null;
 
     const toProbe = (kind: "approachProbe" | "fleeProbe", event: MouseEvent): void => {
-        if (state.picked.length === 0) return;
+        if (state.told.length === 0) return;
         const append = event.ctrlKey || event.metaKey || event.shiftKey;
-        view.issue({ kind: "order", ships: [...state.picked], order: { kind, target: NO_TARGET }, append });
+        view.issue({ kind: "order", ships: [...state.told], order: { kind, target: NO_TARGET }, append });
     };
 
     const finishes = (
@@ -169,7 +169,7 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
         <Button
             id="stop"
             title="Clear their orders, back to doctrine, and let go of any wreck in the claw (S)"
-            onClick={() => state.picked.length > 0 && view.issue({ kind: "stop", ships: [...state.picked] })}
+            onClick={() => state.told.length > 0 && view.issue({ kind: "stop", ships: [...state.told] })}
         >
             Stop
         </Button>
@@ -274,7 +274,7 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
                 {/* Put back to what they are whenever the picking changes. */}
                 {remodelled && (
                     <RemodelPicker
-                        key={JSON.stringify([state.picked, state.designs, state.hasRobots])}
+                        key={JSON.stringify([state.told, state.designs, state.hasRobots])}
                         view={view}
                         state={state}
                         shown={shown}
@@ -285,7 +285,7 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
                         id="redesign"
                         title="Change their design in the ship editor, with the battle paused, for their robots to build"
                         disabled={!state.oneDesign}
-                        onClick={() => onRedesign(state.picked)}
+                        onClick={() => onRedesign(state.told)}
                     >
                         Redesign
                     </Button>
@@ -349,7 +349,7 @@ function RemodelPicker({
         const at = shown();
         if (!state.hasRobots || at === null) return [];
         return remodels(
-            state.picked.map((i) => viewOf(at, i)).filter((ship) => ship !== null),
+            state.told.map((i) => viewOf(at, i)).filter((ship) => ship !== null),
             choices(library),
         );
     }, [state, shown, library]);
@@ -386,7 +386,7 @@ function RemodelPicker({
                     title="Refit them to the design chosen"
                     disabled={fit === undefined}
                     onClick={() =>
-                        fit !== undefined && view.issue({ kind: "remodel", ships: [...state.picked], blueprint: fit.choice.blueprint })
+                        fit !== undefined && view.issue({ kind: "remodel", ships: [...state.told], blueprint: fit.choice.blueprint })
                     }
                 >
                     Remodel

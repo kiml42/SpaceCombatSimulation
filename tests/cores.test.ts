@@ -7,6 +7,8 @@ import {
     blueprintProblems,
     compileBlueprint,
     joints,
+    settleIds,
+    topId,
     type Blueprint,
     type ModuleSpec,
     type ShipDesign,
@@ -148,6 +150,24 @@ describe("a ship with its core shot out", () => {
     it("is not mission-killed when it was built with neither gun nor engine", () => {
         const s = scene(compileBlueprint({ name: "Bare", modules: [core(0, 0, 4, 4), structure(4, 0, 4, 4)] }));
         expect(s.ships.isDisabled(s.ship)).toBe(true);
+        expect(s.ships.isMissionKilled(s.ship)).toBe(false);
+    });
+
+    it("is not mission-killed with the companion's core under control, though its engine is yet to be built", () => {
+        const bare: Blueprint = settleIds({ name: "Bare", modules: [{ ...core(0, 0, 4, 4), companion: true }] });
+        const engine: ModuleSpec = {
+            kind: "engine",
+            x: -2.25,
+            y: 0,
+            angle: Math.PI,
+            length: 0.5,
+            width: 0.5,
+            nozzle: 0.5,
+            id: topId(bare) + 1,
+        };
+        const s = scene(compileBlueprint(bare));
+        s.ships.refit(s.world, s.ship, compileBlueprint({ ...bare, modules: [...bare.modules, engine] }));
+        expect(s.ships.hasNoEngines(s.ship)).toBe(true);
         expect(s.ships.isMissionKilled(s.ship)).toBe(false);
     });
 

@@ -13,6 +13,8 @@ import { Rng } from "../sim/rng.js";
 import { clawArrival, workingClaw } from "../sim/shipClaw.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE, REPLICATOR, SCAVENGER } from "../scenarios/blueprints.js";
+import { give } from "../scenarios/commands.js";
+import { CLAWED, GUN_WRECK } from "../scenarios/prologue.js";
 import { SPINNING_WRECKS, spinningWreck } from "../scenarios/spinningWreck.js";
 
 /** Claw ships coming in square to what they grip, and building only anchored. */
@@ -151,6 +153,41 @@ describe("a claw ship closing on a source", () => {
 
     it("with nothing to push sideways with, turns to burn off its way across and goes straight in", () => {
         expect(caughtOf("No sideways engines, gun wreck still").caught).toBeGreaterThanOrEqual(6);
+    });
+
+    it("with nothing to push it on towards its claw, turns to burn up to speed, and back to take hold", () => {
+        const [core, claw] = ["core", "claw"].map((kind) => CLAWED.modules.find((m) => "kind" in m && m.kind === kind)!);
+        const engine = (x: number, y: number, angle: number): ModuleSpec => ({
+            kind: "engine",
+            x,
+            y,
+            angle,
+            length: 0.5,
+            width: 0.5,
+            nozzle: 0.5,
+        });
+        const design: Blueprint = {
+            ...CLAWED,
+            modules: [
+                core!,
+                { ...claw!, y: 1.25 },
+                engine(-1.75, 2.25, Math.PI / 2),
+                engine(-1.25, 2.25, Math.PI / 2),
+                engine(0.75, 2.25, Math.PI / 2),
+                engine(2.25, -1.25, 0),
+                engine(-1.5, -2.25, -Math.PI / 2),
+            ],
+        };
+        const run = makeBattle({ seed: 1 }, (ships, world) => {
+            const wreck = compileBlueprint(GUN_WRECK);
+            const w = ships.spawn(world, { design: wreck, x: 0, y: 0, angle: 2, team: 1 });
+            for (const c of wreck.cores)
+                ships.damage.absorb(world.bodies.indexOf(ships.body(w)), c, wreck.modules[c]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+            return { w, s: ships.spawn(world, { design: compileBlueprint(design), x: -150, y: 0, angle: 0.5, team: 0 }) };
+        });
+        give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.w }, append: false });
+        for (let t = 0; t < 120 * 60 && run.ships.body(run.s) !== run.ships.body(run.w); t++) run.step();
+        expect(run.ships.body(run.s)).toBe(run.ships.body(run.w));
     });
 
     it("shows where it will meet a turning wreck's face, not where that is now", () => {

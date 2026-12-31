@@ -1,6 +1,7 @@
 import { Bodies } from "./bodies.js";
 import {
     aboardPose,
+    expectedToFight,
     footprintOf,
     modulesOverlap,
     originOf,
@@ -103,7 +104,7 @@ export function refit(ships: Ships, world: World, i: number, to: ShipDesign): st
     ships.ownDoctrines[i] = to.doctrine;
     ships.doctrines[i] = overriddenDoctrine(to.doctrine, ships.overrides[i]);
     ships.mountDoctrines[i] = null;
-    ships.couldFight[i] = to.turrets.some((t) => t.main) || to.engines.length > 0 ? 1 : 0;
+    ships.couldFight[i] = expectedToFight(to) ? 1 : 0;
     buildsFor(ships, i, to);
     ships.refitting[i] = 1;
     return null;
@@ -446,7 +447,7 @@ export function layKeel(
     });
     ships.launched[f] = craft;
     buildsFor(ships, f, craft);
-    ships.couldFight[f] = craft.turrets.some((t) => t.main) || craft.engines.length > 0 ? 1 : 0;
+    ships.couldFight[f] = expectedToFight(craft) ? 1 : 0;
     ships.unfinished[f] = 1;
     ships.printing[f] = 1;
     shipWeld.merge(ships, world, i, f, slipway, print.held[0]!, { at: "a", kind: "slipway" });
@@ -722,7 +723,7 @@ export function layDown(
     // It is building towards the whole fighter, and is one in all but its parts.
     ships.launched[f] = fighter;
     buildsFor(ships, f, fighter);
-    ships.couldFight[f] = fighter.turrets.some((t) => t.main) || fighter.engines.length > 0 ? 1 : 0;
+    ships.couldFight[f] = expectedToFight(fighter) ? 1 : 0;
     ships.unfinished[f] = 1;
     shipDocking.park(ships, bodies, i, f, pad);
     ships.home[f] = i;

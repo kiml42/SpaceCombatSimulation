@@ -5,7 +5,7 @@ disable-model-invocation: true
 ---
 
 Review kiml42's open pull requests and comment on each. The scheduled task that runs this starts from
-[scheduled-prompt.md](scheduled-prompt.md). Nobody is watching, so decide rather than ask.
+[scheduled-prompt.md](../scheduled-prompt.md). Nobody is watching, so decide rather than ask.
 
 ## Limits
 

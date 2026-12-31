@@ -62,3 +62,8 @@ export const BATTLE_KEYS: readonly KeyRow[] = [
     },
     { keys: "Click a window or tile", does: "Pick its ship and frame it" },
 ];
+
+/** Those where the player is a ship of their own, which is picked whenever nothing else is (`BattleView.playAs`). */
+export const PLAYED_KEYS: readonly KeyRow[] = BATTLE_KEYS.map((row) =>
+    row.keys === "Escape" ? { ...row, does: "Go back to your own ship; with that picked, open the menu" } : row,
+);
