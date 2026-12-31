@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
-import { berthGrid, ROBOT_BUILD_TIME, ROBOT_REFILL_TIME } from "./modules.js";
+import { berthGrid, ROBOT_BUILD_TIME } from "./modules.js";
 import { atan2, cos, floor, length, max, min, normalizeAngle, sin } from "./math.js";
 import { chargeOf, legLength, loadOf, RobotMode, type Robot } from "./robots.js";
 import * as wayStep from "./robots.js";
@@ -17,14 +17,9 @@ import { NONE } from "./none.js";
  * inspector read them: berthed, docked, at work, and each one's spot on the hull.
  */
 
-/**
- * How full a robot's bar is drawn, 0 to 1: what it is carrying home while it
- * fetches, whether taking wreckage apart or bound for or out on rock, or else
- * what it still has to spend mending.
- */
+/** How full a robot's hold is, 0 to 1. */
 function robotLoad(robot: Robot): number {
-    const fetching = robot.strip || robot.bound >= 0 || robot.away >= 0 || robot.cargo + robot.cargoFuel > 0;
-    return (fetching ? robot.cargo + robot.cargoFuel : robot.metal) / loadOf(robot);
+    return (robot.metal + robot.cargoFuel) / loadOf(robot);
 }
 
 /** How far about where its claw grips a robot of a moored ship stands, as a share of its spot on the claw. */
@@ -43,18 +38,10 @@ export function robotsBerthed(ships: Ships, i: number, out: number[]): void {
     for (const robot of ships.robots.on(b) ?? NONE) if (robot.mode === RobotMode.Berthed) out[robot.bay] = (out[robot.bay] ?? 0) + 1;
 }
 
-/** How full the metal bar of a robot at home is: unloading what it fetched, it empties; topping up what it mends with, it fills. */
-function dockedMetal(robot: Robot): number {
-    const left = robot.refill / ROBOT_REFILL_TIME;
-    if (!(robot.refill > 0)) return robot.metal / loadOf(robot);
-    return robot.brought > 0 ? robot.brought * left : 1 - left;
-}
-
 /**
  * Each robot home on ship `i`'s hull, four numbers apiece into `out`: its
- * bay, the share of its charge and of its metal it has, its metal counted
- * up over its refill, or what it brought home counted down as it unloads,
- * so that is seen happening, and its berth there. Nothing unless `i`
+ * bay, the share of its charge it has, how full its hold is, and its berth
+ * there. Nothing unless `i`
  * is the ship that flies the body.
  */
 export function robotsDocked(ships: Ships, i: number, out: number[]): void {
@@ -65,7 +52,7 @@ export function robotsDocked(ships: Ships, i: number, out: number[]): void {
     for (let r = 0; r < robots.length; r++) {
         const robot = robots[r]!;
         if (robot.mode !== RobotMode.Berthed) continue;
-        out.push(robot.bay, robot.charge / chargeOf(robot), dockedMetal(robot), berthOf(robots, r));
+        out.push(robot.bay, robot.charge / chargeOf(robot), robotLoad(robot), berthOf(robots, r));
     }
 }
 
@@ -131,7 +118,7 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
             module.y + ships.robotDy,
             heading,
             robot.charge / chargeOf(robot),
-            (robot.cargo + robot.cargoFuel) / loadOf(robot),
+            robotLoad(robot),
             robot.companion ? 1 : 0,
             taskOf(robot),
             robot.tag,
@@ -146,7 +133,6 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
         }
         const here = design.modules[robot.at]!;
         const charge = robot.charge / chargeOf(robot);
-        // Taking wreckage apart, it fills with what it carries home.
         const metal = robotLoad(robot);
         const heading = robotFacing(ships, design, robots, r);
         out.push(here.x + ships.robotDx, here.y + ships.robotDy, heading, charge, metal, robot.companion ? 1 : 0, taskOf(robot), robot.tag);
@@ -160,8 +146,7 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
  */
 export function companionViews(ships: Ships, i: number, out: number[]): void {
     companionsHere(ships, i, out, (bodies, robot, b) => {
-        const metal = robot.mode === RobotMode.Berthed ? dockedMetal(robot) : robotLoad(robot);
-        viewBody(bodies, robot.body!, b, robot.charge / chargeOf(robot), metal, out);
+        viewBody(bodies, robot.body!, b, robot.charge / chargeOf(robot), robotLoad(robot), out);
     });
 }
 
@@ -460,7 +445,7 @@ function grippedBy(ships: Ships, robot: Robot, m: number): number {
     const claw = ships.mooredClaw[owner]!;
     if (claw < 0 || ships.placeHull < 0) return -1;
     // Bound for the rock, or back from it: mending the claw, it is on its block as at any part.
-    const crossing = robot.bound >= 0 || robot.cargo + robot.cargoFuel > 0;
+    const crossing = robot.bound >= 0 || robot.offRock;
     const here =
         robot.away < 0 ? m === claw && crossing : robot.away === ships.parkedOn[owner] && m === shipForage.heldRock(ships, bodies, owner);
     return here ? ships.carrierBodyOf(bodies, owner) : -1;
@@ -632,7 +617,7 @@ function leaperView(ships: Ships, b: number, leaper: Leaper, out: number[]): voi
     const s = sin(bodies.angle[b]!);
     const dx = leaper.x - bodies.x[b]!;
     const dy = leaper.y - bodies.y[b]!;
-    const load = (robot.cargo + robot.cargoFuel) / loadOf(robot);
+    const load = robotLoad(robot);
     out.push(
         dx * c + dy * s,
         dy * c - dx * s,

@@ -54,7 +54,7 @@ import type { Battle } from "./types.js";
 export class BattleFileError extends Error {}
 
 /** Raise it when a battle is written in a way older code could not read, or older files can no longer be. */
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
 
 /** Every class a battle is made of, by the name it is written under: never rename one, as saves hold it. */
 const CLASSES: Readonly<Record<string, { readonly prototype: object }>> = {

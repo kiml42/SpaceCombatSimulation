@@ -395,7 +395,7 @@ describe("a probe's gravity wave", () => {
     it("keeps count of the momentum it gives a robot leaping between hulls", () => {
         const battle = loose([5000]);
         const { ships, probe: coming, projectiles } = battle;
-        const leaper = { robot: { cargo: 20, cargoFuel: 0 }, kg: 1000, on: -1, x: 60, y: 80, vx: 0, vy: 0 } as Leaper;
+        const leaper = { robot: { metal: 20, cargoFuel: 0 }, kg: 1000, on: -1, x: 60, y: 80, vx: 0, vy: 0 } as Leaper;
         run(battle, 5 * 60);
         ships.leapers.push(leaper);
         const from = [ships.discardedPx, ships.discardedPy, ships.discardedL];
