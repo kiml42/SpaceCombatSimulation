@@ -154,7 +154,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await page.click("#refitDone");
     await page.selectOption("#speed", "4");
     await reached(page, "taking_claw");
-    // Its engines were shut off, and its orders with them.
+    // Its orders still stand, and giving them again does no harm.
     await page.click("#fit");
     await page.waitForTimeout(1000);
     await toWreck(page);
