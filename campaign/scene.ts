@@ -10,7 +10,7 @@ import {
     type ShipModuleKind,
     type ShipView,
 } from "../sim/index.js";
-import { handlingOf, type Handling } from "./handling.js";
+import { circlingOf, handlingOf, isStuck, type Circling, type Handling } from "./handling.js";
 import { canFight } from "./ship.js";
 import { give, type Command } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
@@ -32,6 +32,8 @@ export interface Scene {
     readonly hints?: readonly Hint[];
     /** Said as a hint is when the player's ship crashes into anything it was not ramming, until step `until`. */
     readonly crash?: { readonly says: string; readonly until: string };
+    /** Said in turn while the player's ship goes round and round and the companion has nothing to do, from step `from` until step `until`. */
+    readonly circling?: { readonly says: readonly string[]; readonly from: string; readonly until: string };
     /** The step from which the player may redesign their ship, by name. */
     readonly redesignsFrom?: string;
     /** The kinds whose learning its own words tell of, so it is no news. */
@@ -126,6 +128,10 @@ export interface ScenePlay extends Battle {
     recovering: boolean;
     /** How the player's ship has handled in a step that watches it, once looked at. */
     handling: Handling | null;
+    /** How long it has been going round and round, if it has. */
+    circling: Circling | null;
+    /** How many times the companion has spoken of that. */
+    tellings: number;
     /** When the player's ship last crashed into something it was not ramming, in steps of the battle. */
     crashedAt: number | null;
     /** Do what the step being played does as it begins: called as it is reached, and for one a save did not have. */
@@ -159,6 +165,28 @@ export const crashNews = ({ crash, steps }: Scene, { crashedAt, ran, dt, playing
     playing < steps.findIndex(({ name }) => name === crash.until)
         ? [crash.says]
         : [];
+
+/** How long the companion leaves it between one word on the ship going round and round and the next, s. */
+const TELL_EVERY = 60;
+
+/** What is to be said of the player's ship going round and round, if it is. */
+export const circlingNews = ({ circling }: Scene, play: ScenePlay): string | undefined => {
+    const telling = play.circling?.telling ?? null;
+    return telling === null ? undefined : circling?.says[telling % circling.says.length];
+};
+
+/** Bring `play.circling` up to date, and have the companion speak of it when it is time to. */
+function watchCircling({ circling: spoken, steps }: Scene, play: ScenePlay, player: ShipView | undefined): void {
+    const at = (name: string): number => steps.findIndex((step) => step.name === name);
+    const isWatched = spoken !== undefined && play.playing >= at(spoken.from) && play.playing < at(spoken.until);
+    const now = !isWatched || player === undefined ? null : circlingOf(play.circling, player, LOOK_EVERY * play.dt);
+    play.circling = now;
+    if (!isStuck(now) || (now.toldAt !== null && now.lasted - now.toldAt < TELL_EVERY)) return;
+    // A step that judges how it handles has its own word on it first.
+    const isJudged = now.toldAt === null && steps[play.playing]?.watchesHandling === true;
+    play.circling = { ...now, toldAt: now.lasted, telling: isJudged ? null : play.tellings };
+    if (!isJudged) play.tellings++;
+}
 
 /** Crashes so far that nothing in them meant. */
 const crashesIn = ({ contactGrades }: Battle): number => contactGrades.crashes + contactGrades.crippledCrashes;
@@ -277,6 +305,8 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         down: 0,
         recovering: false,
         handling: null,
+        circling: null,
+        tellings: 0,
         crashedAt: null,
         begin(this: ScenePlay): void {
             begin(this);
@@ -294,7 +324,9 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
                 const player = look(this);
                 this.down = isDown(player, seen) ? this.down + LOOK_EVERY : 0;
                 const isBehind = this.probe.state === ProbeState.Gone && !this.probe.along;
-                if (step.watchesHandling === true && player !== undefined) this.handling = handlingOf(this.handling, player, spentOn(this));
+                watchCircling(scene, this, player);
+                if (step.watchesHandling === true && player !== undefined)
+                    this.handling = handlingOf(this.handling, player, spentOn(this), this.circling);
                 this.lost = lossOf(player) ?? (isBehind ? "behind" : this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
             }
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) fetchBack(this);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { crashNews, hintsDue, lossOf, playScene, shipIn, spentOn, type ScenePlay, type Script } from "../campaign/scene.js";
+import { circlingOf, isStuck, type Circling } from "../campaign/handling.js";
+import { circlingNews, crashNews, hintsDue, lossOf, playScene, shipIn, spentOn, type ScenePlay, type Script } from "../campaign/scene.js";
 import {
     blueprintOf,
     capture,
@@ -358,7 +359,7 @@ describe("the prologue", () => {
             const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
             const player = shipIn(seen, PLAYER)!;
             for (const { when, says } of PROLOGUE.calls!) if (when(player, seen) && !said.includes(says[0]!)) say(says[0]);
-            say(remarks!(player, seen, spentOn(run), run.handling));
+            say(circlingNews(PROLOGUE, run) ?? remarks!(player, seen, spentOn(run), run.handling));
             const nudges = hints![0]!.when(player, seen, spentOn(run), run.handling);
             // Not while what was asked for is being built, or seems to be working.
             if (nudges) expect([player.refitting, run.handling!.verdict]).not.toEqual([true, "slower"]);
@@ -395,6 +396,51 @@ describe("the prologue", () => {
         expect(crashNews(PROLOGUE, Object.assign(Object.create(run), { playing: stepAt("stripping_on") }))).toEqual([]);
         for (let i = 0; i < 60 * 6; i++) run.step();
         expect(crashNews(PROLOGUE, run)).toEqual([]);
+    });
+
+    /** One in the middle of each side, which turn it neither way. */
+    const MIDDLES = [
+        [-2.25, 0, Math.PI],
+        [2.25, 0, 0],
+        [0, 2.25, Math.PI / 2],
+        [0, -2.25, -Math.PI / 2],
+    ] as const;
+
+    it("does not leave a ship turning round and round, too slowly to call spinning, without a word", () => {
+        const { said, isDone } = saidOf([...MIDDLES, [-2.25, 1.25, Math.PI]], 220);
+        expect(said).toEqual([TRYING, WORKING, "Oh", "We're still going round and round", "Round and round we go"]);
+        expect(isDone).toBe(false);
+    });
+
+    it("says so in later steps too, but not while the companion is at work, nor once a raider is coming", () => {
+        const toldAt = (step: string): string | undefined => {
+            const run = prologue(1);
+            playTo(run, stepAt(step));
+            const { bodies } = run.world;
+            for (let i = 0; i < 60 * 14; i++) {
+                bodies.angularVel[bodies.indexOf(run.ships.body(PLAYER))] = 0.8;
+                run.step();
+            }
+            return circlingNews(PROLOGUE, run);
+        };
+        expect(toldAt("taking_claw") ?? "").toContain("round and round");
+        // Building the claw.
+        expect(toldAt("fitting_claw")).toBeUndefined();
+        expect(toldAt("stripping_on")).toBeUndefined();
+    });
+
+    it("knows a spin by how far round it goes without going back, however slow", () => {
+        const view = (angularVel: number): ShipView => ({ angularVel, aboard: [1] }) as unknown as ShipView;
+        const turning = (speed: number, seconds: number): Circling | null => {
+            let circling: Circling | null = null;
+            for (let t = 0; t < seconds * 10; t++) circling = circlingOf(circling, view(speed), 0.1);
+            return circling;
+        };
+        expect(isStuck(turning(0.01, 600))).toBe(false);
+        expect(isStuck(turning(0.01, 640))).toBe(true);
+        expect(isStuck(turning(5, 5))).toBe(false);
+        expect(isStuck(turning(5, 11))).toBe(true);
+        expect(isStuck(circlingOf(turning(0.01, 640), view(-0.01), 0.1))).toBe(false);
     });
 
     it("goes on from a redesign that can stop the ship and keep it stopped", () => {
