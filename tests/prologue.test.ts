@@ -51,7 +51,8 @@ const LIMITS: Record<string, number> = {
     taking_claw: 90,
     bringing_claw: 60,
     fitting_claw: 75,
-    claiming_gun_derelict: 105,
+    grabbing_wreck: 70,
+    claiming_gun_derelict: 40,
     stripping_on: 115,
     building_gun: 40,
     fighting_back: 55,
@@ -183,11 +184,13 @@ describe("the prologue", () => {
 
     it("holds the gun derelict still, and strips one of its guns first", { timeout: 60_000 }, () => {
         const run = prologue(31);
-        playTo(run, STRIPPING);
+        playTo(run, stepAt("grabbing_wreck"));
         const body = (ship: number): number => run.world.bodies.indexOf(run.ships.body(ship));
+        expect(body(PLAYER)).not.toBe(body(GUN_DERELICT));
+        // Nothing is said of its guns until the claw has hold.
+        playTo(run, STRIPPING);
         const kinds = (): string[] => run.ships.currentStructure(PLAYER).modules.map((m) => m.spec.kind);
         const limit = run.ran + LIMITS["claiming_gun_derelict"]! * 60;
-        while (body(PLAYER) !== body(GUN_DERELICT) && run.ran < limit) run.step();
         expect(body(PLAYER)).toBe(body(GUN_DERELICT));
         const parts = kinds().length;
         while (kinds().filter((kind) => kind === "hullGun").length > 1 && run.ran < limit) run.step();
@@ -201,6 +204,20 @@ describe("the prologue", () => {
         expect(learnt()).not.toContain("hullGun");
         playTo(run, STRIPPING + 1);
         expect(learnt()).toEqual(expect.arrayContaining(["engine", "claw", "hullGun"]));
+    });
+
+    it("asks for the wreck to be grabbed again if it is let go of, until a gun is learnt", () => {
+        const run = prologue(31);
+        playTo(run, STRIPPING);
+        const remark = (): string | undefined => {
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+            return PROLOGUE_STEPS[STRIPPING]!.remarks!(shipIn(seen, PLAYER)!, seen, spentOn(run));
+        };
+        expect(remark()).toBeUndefined();
+        give(run, { kind: "stop", ships: [PLAYER] });
+        for (let i = 0; i < 60; i++) run.step();
+        expect(remark()).toContain("lost hold");
+        expect(run.playing).toBe(STRIPPING);
     });
 
     it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
@@ -403,7 +420,7 @@ describe("the prologue", () => {
 
     it("stays lost, though the companion patches up the core", () => {
         const run = prologue(31);
-        playTo(run, STRIPPING);
+        playTo(run, stepAt("grabbing_wreck"));
         expect(run.lost).toBeNull();
         const b = run.world.bodies.indexOf(run.ships.body(PLAYER));
         const core = run.ships.currentStructure(PLAYER).modules.findIndex((m) => isCompanionCore(m.spec));
@@ -548,7 +565,7 @@ describe("the prologue", () => {
 
     it("warns of a spinning wreck the ship is sent after, and of none it is not", () => {
         const run = prologue(31);
-        playTo(run, STRIPPING);
+        playTo(run, stepAt("grabbing_wreck"));
         const wreck = run.world.bodies.indexOf(run.ships.body(GUN_DERELICT));
         const warning = (): readonly string[] => {
             const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);

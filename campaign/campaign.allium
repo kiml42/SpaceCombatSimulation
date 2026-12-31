@@ -34,6 +34,7 @@ external entity Ship {
     is_spinning: Boolean
     is_close: Boolean -- to the player's ship, near enough to make out what it has on it
     has_orders: Boolean
+    grips: Ship?                     -- what its claw has hold of
     engine_count: Integer
     has_control: Boolean             -- a working core flies it; false makes it a wreck
     can_fight: Boolean               -- false once it is out of control, can neither shoot nor move, or has no guns and is going away for good
@@ -88,7 +89,7 @@ enum ModuleKind {
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
     waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
-    | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
+    | grabbing_wreck | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
@@ -191,6 +192,7 @@ entity Prologue {
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
     companion_home: step = bringing_claw and campaign.companion.status = berthed
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
+    has_grabbed_wreck: step = grabbing_wreck and player_ship.grips = gun_derelict
     gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped
     raider_beaten: step = attacked and not raider.can_fight
     is_safe: step = in_bubble and not probe.has_enemy_aboard
@@ -460,12 +462,18 @@ rule CompanionBringsClaw {
 
 rule ClawFitted {
     when: prologue: Prologue.claw_fitted
+    ensures: StepReached(prologue: prologue, next: grabbing_wreck)
+}
+
+-- The companion makes nothing of its guns until the claw has hold of it.
+rule WreckGrabbed {
+    when: prologue: Prologue.has_grabbed_wreck
     ensures: StepReached(prologue: prologue, next: claiming_gun_derelict)
     ensures: prologue.campaign.companion.scripted_job = strip_gun_derelict
 
     @guidance
-        -- The player grips the derelict with the claw, which drains its fuel, and the
-        -- companion walks across. What is left of the first derelict is there for the taking.
+        -- The claw drains the derelict's fuel, and the companion walks across. What is left of
+        -- the first derelict is there for the taking.
 }
 
 -- The raider would take a long time to do real harm, so there is time to build a gun.

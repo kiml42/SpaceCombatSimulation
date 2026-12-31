@@ -262,6 +262,15 @@ const withGuns = (seen: Snapshot): number[] =>
         .filter(({ currentStructure }) => currentStructure.modules.some((m) => m.spec.kind === "hullGun" || m.shell !== undefined))
         .map((ship) => ship.ship!);
 
+/** Whether the player's ship has hold of a wreck with one of those guns on it. */
+const holdsGuns = (player: ShipView, seen: Snapshot): boolean => withGuns(seen).some((ship) => shipIn(seen, ship)!.body === player.body);
+/** For a player who has knocked off both guns, before or after grabbing the wreck. */
+const GUNS_LOST: Hint = {
+    after: 1,
+    when: (_, seen) => withGuns(seen).length === 0,
+    says: "That's both guns gone, and too smashed up to learn it all from. Wind the timeline back, and let's be gentler with them.",
+};
+
 /** Whether the claw derelict's claw has been taken apart, down to the last of its walls: no less of a smashed one is enough. */
 const clawLearnt: Goal = (player) => experienceOf(player, "claw") === 1;
 /** Whether the claw derelict has none left, taken apart or knocked off: the companion fetches from nowhere else. */
@@ -569,29 +578,37 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "fitting_claw",
         says: [
-            "Home! Good, solid hull.",
-            "I know how a claw goes together now. I could build us one from scratch.",
-            "It'd let us grab hold of things, rather than have me jump at them. Draw one onto the front, and I'll make it.",
+            "Phew. I'm back. I hope I never have to do that again.",
+            "Now I can build a claw, click Redesign again to tell me where to put one.",
         ],
         asks: "Redesign your ship with a claw at the front",
         goal: has("claw"),
     },
     {
+        name: "grabbing_wreck",
+        shows: withGuns,
+        says: [
+            "Finished. Now we can grab onto a wreck to salvage it, and I can keep my feet on solid plating the whole time.",
+            "Let's go and see if the other wreck is worth salvaging. Right-clicking on it will grab it with the claw, now we have one.",
+        ],
+        asks: "Right-click the ringed wreck to grab it",
+        hints: [
+            { after: 45, when: (player, seen) => near(player, shipIn(seen, GUN_DERELICT)) && !holdsStill(player), says: LOOK_AT_OTHERS },
+            GUNS_LOST,
+        ],
+        job: true,
+        goal: (player, seen, spent) => holdsGuns(player, seen) || gunLearnt(player, seen, spent),
+    },
+    {
         name: "claiming_gun_derelict",
         shows: withGuns,
         says: [
-            "The further wreck has two guns on it, and I only need one to learn from, if it's in good shape.",
-            "Right-click it. Once the claw has hold, I'll go across. Go gently, or I might need both.",
+            "Got it. This one has two guns on it, and I only need one to learn from, if it's in good shape. I'll go across and take it apart.",
         ],
-        asks: "Right-click the ringed wreck to scavenge it",
-        hints: [
-            { after: 45, when: (player, seen) => near(player, shipIn(seen, GUN_DERELICT)) && !holdsStill(player), says: LOOK_AT_OTHERS },
-            {
-                after: 1,
-                when: (_, seen) => withGuns(seen).length === 0,
-                says: "That's both guns gone, and too smashed up to learn it all from. Wind the timeline back, and let's be gentler with them.",
-            },
-        ],
+        remarks: (player, seen) =>
+            withGuns(seen).length > 0 && !holdsGuns(player, seen) ? "We've lost hold of it. Right-click it to grab it again." : undefined,
+        asks: "Keep hold of the wreck while the companion takes a gun off it",
+        hints: [GUNS_LOST],
         job: true,
         goal: gunLearnt,
     },
@@ -725,7 +742,7 @@ const PLAYTHROUGH: Script = {
     closing_in: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     taking_claw: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     fitting_claw: () => [build(CLAWED)],
-    claiming_gun_derelict: () => [tell({ kind: "scavenge", target: GUN_DERELICT })],
+    grabbing_wreck: () => [tell({ kind: "scavenge", target: GUN_DERELICT })],
     building_gun: () => [{ kind: "stop", ships: [PLAYER] }, build(ARMED)],
     fighting_back: fight,
     building_big_gun: () => [build(TWO_GUNS)],
