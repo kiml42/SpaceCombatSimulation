@@ -1990,7 +1990,7 @@ Then the lights of the player's core come on over the black, one at a time as th
 The player's ship is picked whenever nothing else is, so it cannot be let go of by accident. Orders go to whichever of the player's ships are picked, and to the
 one they are while anything else is, so a wreck or a raider can be looked at without losing hold of it (`BattleView.playAs`, `toldBy`).
 
-Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
+As the long-range sensors come on, the view opens out with the ring of what can be seen until the ship and the nearer wreck are framed (`frameOpening`). Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 
 A tile in the fleet strips shows its ship without the arcs, ranges, rings, arrows and order marks the main view draws over it, selected or not; being selected only brightens its frame.
 

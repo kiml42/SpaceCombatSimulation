@@ -74,4 +74,14 @@ describe("how far the player sees", () => {
         expect(dark.hidden).toBe(true);
         expect(dark.style.background).toBe("");
     });
+
+    it("tells how far it has opened out until everything shows", () => {
+        const dark = pane();
+        const sight = settled(dark);
+        expect(sight.opening).toBeNull();
+        sight.draw(dark, undefined, { left: 400, top: 300, scale: 2 });
+        expect(sight.opening).toBeGreaterThan(5);
+        for (let i = 0; i < 300; i++) sight.draw(dark, undefined, { left: 400, top: 300, scale: 2 });
+        expect(sight.opening).toBeNull();
+    });
 });
