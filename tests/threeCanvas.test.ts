@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { strokeLine, ThreeCanvas, triangulate } from "../render/three/threeCanvas.js";
+import { Group, type MeshBasicMaterial } from "three";
+import { BatchMeshes, strokeLine, ThreeCanvas, triangulate } from "../render/three/threeCanvas.js";
 
 const area = (points: number[]): number => {
     let sum = 0;
@@ -42,5 +43,17 @@ describe("ThreeCanvas geometry", () => {
         expect(ctx.batches[0]!.additive).toBe(false);
         expect(ctx.batches[1]!.additive).toBe(true);
         expect(ctx.batches[1]!.col[0]).toBeCloseTo(128 / 255, 6);
+    });
+
+    it("draws a batch in the order it was laid, whichever way its shapes wind", () => {
+        const ctx = new ThreeCanvas();
+        ctx.begin();
+        // A close-up's background, and a hull over it, which its flipped y winds the other way.
+        ctx.fillRect(0, 0, 10, 10);
+        ctx.scale(1, -1);
+        ctx.fillRect(2, -8, 4, 4);
+        ctx.end();
+        const mesh = new BatchMeshes().add(ctx.batches[0]!, new Group(), 0, () => {})!;
+        expect((mesh.material as MeshBasicMaterial).forceSinglePass).toBe(true);
     });
 });

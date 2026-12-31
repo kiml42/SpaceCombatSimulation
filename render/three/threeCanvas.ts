@@ -1173,6 +1173,8 @@ export class BatchMeshes {
                 depthTest: batch.behind,
                 depthWrite: false,
                 side: DoubleSide,
+                // Else three.js draws all that winds one way, then all that winds the other, whatever order it was laid in.
+                forceSinglePass: true,
                 map: batch.textured ? batch.texture : null,
                 blending: batch.additive ? AdditiveBlending : NormalBlending,
             });
