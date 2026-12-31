@@ -54,6 +54,8 @@ const CATCHERS: Record<string, Blueprint> = {
     "No sideways engines": without("No Sideways Engines", (angle) => math.abs(math.sin(angle)) > 0.5),
     // Its bow pair fires ahead of it, which is what slows it.
     "No reverse engines": without("No Reverse Engines", (angle) => math.cos(angle) > 0.5),
+    // Nothing pushes it the way its claw points.
+    "No forward engines": without("No Forward Engines", (angle) => math.cos(angle) < -0.5),
     Scavenger: SCAVENGER,
     Salvager: SALVAGER,
 };
@@ -66,6 +68,7 @@ const TRIALS: readonly (readonly [catcher: string, wreck: string, spins: readonl
     [PLAYER, "Corvette", [0, 0.1, 0.25, 0.5, 2.5]],
     ["No sideways engines", "gun wreck", [0, 0.5]],
     ["No reverse engines", "gun wreck", [0, 0.5]],
+    ["No forward engines", "gun wreck", [0, 0.5]],
     ["Scavenger", "raider", [2.5]],
     ["Scavenger", "Corvette", [0, 0.3, 0.5, 2.5]],
     ["Salvager", "raider", [2.5]],
