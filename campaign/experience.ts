@@ -21,6 +21,8 @@ const NEEDED: Readonly<Partial<Record<ShipModuleKind, number>>> = {
     core: 6,
 };
 const NEEDED_OF_OTHERS = 2;
+/** Parts at least this sound teach as much as untouched ones: a part picked up by itself has been bitten by the claw. */
+const AS_GOOD = 0.8;
 /** As near as counts as there: a part is taken apart in thousands of steps, and rounds. */
 const ROUNDING = 1e-3;
 
@@ -28,7 +30,8 @@ const ROUNDING = 1e-3;
 export function experienceOf(ship: Pick<ShipView, "takenApart">, kind: ShipModuleKind): number {
     const needed = NEEDED[kind] ?? NEEDED_OF_OTHERS;
     const { parts, sound } = ship.takenApart?.[kind] ?? { parts: 0, sound: 0 };
-    const worth = FROM_DESTROYED * parts + (1 - FROM_DESTROYED) * sound;
+    // Never less for another part, whatever its state.
+    const worth = math.min(parts, FROM_DESTROYED * parts + (1 - FROM_DESTROYED) * (sound / AS_GOOD));
     return worth >= needed - ROUNDING ? 1 : math.max(0, worth / needed);
 }
 
