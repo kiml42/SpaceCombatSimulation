@@ -162,7 +162,7 @@ function moduleSizes(design: ShipDesign): Float64Array {
  * allocator. There is no evasion, approach angle or propellant budget.
  */
 /** The most it leaves its speed off by while its companion is in the air on its way back, m/s, rather than move out from under it. */
-const LEFT_FOR_LANDING = 1;
+const LEFT_FOR_LANDING = 2;
 /** The most drift a ship lets be while its companion has a leap to make, m/s. */
 const STILL_FOR_LEAP = 0.3;
 /** How far off the skin of a piece its companion is on a ship holds for it to leap back, m, at the nearest. */
@@ -346,12 +346,14 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 let radial: number;
                 // Lining up square takes turning both ways: one that cannot stop a turn closes on the middle.
                 // So does one whose source spins too fast to line up with, taking whichever face comes round to it,
-                // and one with nothing to push sideways with, once it has turned to burn off its way across.
+                // and one with nothing to push it sideways, or on towards its source, once it has turned to burn.
                 const layout = ships.layoutOf(i);
                 const arm = ships.doctrines[i]!.approach.usefulArm;
                 const sidelong = shipClaw.pushesSideways(ships, i, claw);
+                const onward = shipClaw.pushesOn(ships, i, claw);
                 if (
                     sidelong &&
+                    onward &&
                     layout.maxTorque(1, arm) > 0 &&
                     layout.maxTorque(-1, arm) > 0 &&
                     !shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) &&
@@ -361,12 +363,17 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                     wantAngle = ships.gripHeading;
                 } else {
                     wantAngle = atan2(bodies.y[tb]! - bodies.y[b]!, bodies.x[tb]! - bodies.x[b]!) - jaws;
-                    radial = shipClaw.grapple(ships, bodies, i, b, tb, claw, wantAngle, standOff);
-                    const across = sidelong || ships.isAsteroid(target) ? NaN : shipClaw.burnAcross(ships, bodies, i, b, tb);
-                    if (across === across) {
-                        wantAngle = across;
-                        ships.gripClosing[i] = shipClaw.BURNING_ACROSS;
-                    } else ships.gripClosing[i] = shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) ? shipClaw.GOING_STRAIGHT_IN : 0;
+                    const backs = !onward && !ships.isAsteroid(target) && shipClaw.backsOff(ships, bodies, i, b, tb);
+                    radial = shipClaw.grapple(ships, bodies, i, b, tb, claw, wantAngle, standOff || backs);
+                    const burn =
+                        (sidelong && onward) || backs || ships.isAsteroid(target)
+                            ? NaN
+                            : shipClaw.turnToBurn(ships, bodies, i, b, tb, claw, sidelong, onward);
+                    if (burn === burn) {
+                        wantAngle = burn;
+                        ships.gripClosing[i] = shipClaw.TURNED_TO_BURN;
+                    } else if (backs) ships.gripClosing[i] = shipClaw.BACKING_OFF;
+                    else ships.gripClosing[i] = shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) ? shipClaw.GOING_STRAIGHT_IN : 0;
                 }
                 // An asteroid comes on in its orbit: match its motion on the mains first, then turn the jaws to it.
                 if (ships.isAsteroid(target)) wantAngle = shipClaw.matchOrbit(ships, bodies, i, b, tb, wantAngle, radial);

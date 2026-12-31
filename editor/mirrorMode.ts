@@ -1,10 +1,13 @@
 import {
+    canShape,
     expandWithOrigins,
     isCompanionCore,
     isInstance,
+    math,
     moduleOutline,
     modulesOverlap,
     placementAt,
+    polygonArea,
     type AssemblyInstance,
     type Blueprint,
     type ModuleOrigin,
@@ -151,20 +154,92 @@ export function singleOut(blueprint: Blueprint, path: ModulePath): { blueprint: 
     return { blueprint: copy as unknown as Blueprint, path: [{ index, copy: 0 }] };
 }
 
-/** A loose module on the ship's own list moved into the mirror group, where it is, gaining its reflection. */
+/** The most two modules' facings may differ for one to stand in for the other, radians. */
+const TWIN_TURN = math.PI / 4;
+
+/**
+ * Whether a module is one a reflection may take the place of: the same kind,
+ * facing much the same way, and sharing more than half the larger one's area.
+ * Its settings and exact size may differ.
+ */
+export function isTwin(reflected: ModuleSpec, other: ModuleSpec): boolean {
+    if (reflected.kind !== other.kind || isCompanionCore(other)) return false;
+    // A plate or a tank is the same whichever way it faces.
+    const turn = math.normalizeAngle((reflected.angle ?? 0) - (other.angle ?? 0));
+    if (!canShape(other.kind) && math.abs(turn) > TWIN_TURN) return false;
+    const a = outlineOf(reflected);
+    const b = outlineOf(other);
+    return sharedArea(a, b) > math.max(polygonArea(a), polygonArea(b)) / 2;
+}
+
+function outlineOf(spec: ModuleSpec): number[] {
+    const outline: number[] = [];
+    outline.length = moduleOutline(spec, outline) * 2;
+    return outline;
+}
+
+/** The area two convex outlines share, m²: the first cut by each edge of the second, both anticlockwise. */
+function sharedArea(a: readonly number[], b: readonly number[]): number {
+    let kept: readonly number[] = a;
+    for (let i = 0; i < b.length && kept.length > 0; i += 2) {
+        const x = b[i]!;
+        const y = b[i + 1]!;
+        const ex = b[(i + 2) % b.length]! - x;
+        const ey = b[(i + 3) % b.length]! - y;
+        const inside = (k: number): number => ex * (kept[k + 1]! - y) - ey * (kept[k]! - x);
+        const next: number[] = [];
+        for (let k = 0; k < kept.length; k += 2) {
+            const l = (k + 2) % kept.length;
+            const from = inside(k);
+            const to = inside(l);
+            if (from >= 0) next.push(kept[k]!, kept[k + 1]!);
+            if (from >= 0 !== to >= 0) {
+                const t = from / (from - to);
+                next.push(kept[k]! + (kept[l]! - kept[k]!) * t, kept[k + 1]! + (kept[l + 1]! - kept[k + 1]!) * t);
+            }
+        }
+        kept = next;
+    }
+    return polygonArea(kept);
+}
+
+/**
+ * The loose modules a mirrored module's reflection has landed on, taken off
+ * for it to replace (`isTwin`). `path` names the module in the copy it was put in.
+ */
+function replaceTwins(blueprint: Blueprint, path: ModulePath): { blueprint: Blueprint; path: ModulePath } {
+    const same = { blueprint, path };
+    const written = placementAt(blueprint, path);
+    if (written === null || isInstance(written)) return same;
+    const reflected = isLeft(blueprint, path) ? reflectSpec(written) : written;
+    const stays = blueprint.modules.map((entry) => isInstance(entry) || !isTwin(reflected, entry));
+    if (stays.every(Boolean)) return same;
+    const copy = cloneBlueprint(blueprint) as unknown as Writable;
+    copy.modules = copy.modules.filter((_, i) => stays[i]);
+    const [first, ...rest] = path;
+    const index = stays.slice(0, first!.index).filter(Boolean).length;
+    return { blueprint: copy as unknown as Blueprint, path: [{ ...first!, index }, ...rest] };
+}
+
+/**
+ * A loose module on the ship's own list moved into the mirror group, where it
+ * is, gaining its reflection, which replaces any twin it lands on.
+ */
 export function joinMirror(blueprint: Blueprint, path: ModulePath): { blueprint: Blueprint; path: ModulePath } | null {
     const spec = path.length === 1 ? placementAt(blueprint, path) : null;
     if (spec === null || isInstance(spec)) return null;
     const copy = cloneBlueprint(blueprint) as unknown as Writable;
     copy.modules.splice(path[0]!.index, 1);
-    return addMirrored(copy as unknown as Blueprint, spec);
+    const added = addMirrored(copy as unknown as Blueprint, spec);
+    return added === null ? null : replaceTwins(added.blueprint, added.path);
 }
 
 /**
  * A module put somewhere new, sorted onto the side it is now on: a module of the
  * mirror group that has crossed the centreline is written as its left-hand twin.
  * In mirror mode, one of the group on the centreline is made single, and a
- * loose one off it joins the group. `path` names the copy that was put there.
+ * loose one off it joins the group; either way its reflection replaces any twin
+ * it lands on. `path` names the copy that was put there.
  */
 export function sortPlaced(blueprint: Blueprint, path: ModulePath, mirrorMode: boolean): { blueprint: Blueprint; path: ModulePath } {
     const same = { blueprint, path };
@@ -176,13 +251,14 @@ export function sortPlaced(blueprint: Blueprint, path: ModulePath, mirrorMode: b
         // As drawn: on the right, the reflection of what is written.
         const drawn = onRight ? reflectSpec(placed) : placed;
         if (mirrorMode && centred(drawn)) return singleOut(blueprint, path) ?? same;
-        if (sideOf(placed) >= 0) return same;
+        if (sideOf(placed) >= 0) return mirrorMode ? replaceTwins(blueprint, path) : same;
         const copy = cloneBlueprint(blueprint) as unknown as Writable;
         const member = path[1]!.index;
         copy.assemblies![name]!.modules[member] = reflectSpec(placed);
         const out = copy as unknown as Blueprint;
         // The copy it is drawn in is the other one now, its twin taking its place.
-        return { blueprint: out, path: memberPath(out, name, member, onRight) };
+        const crossed = memberPath(out, name, member, onRight);
+        return mirrorMode ? replaceTwins(out, crossed) : { blueprint: out, path: crossed };
     }
     if (mirrorMode && path.length === 1 && !centred(placed)) return joinMirror(blueprint, path) ?? same;
     return same;
@@ -203,7 +279,7 @@ export function sortSelection(doc: EditorDocument): boolean {
 /**
  * The selected loose modules moved into the mirror group, as turning mirror mode
  * on does, in one undo step and still selected: those off the centreline, with
- * nothing where their reflections would go. Whether any were.
+ * nothing but a twin to replace where their reflections would go. Whether any were.
  */
 export function mirrorSelection(doc: EditorDocument): boolean {
     return changeSelected(
@@ -213,12 +289,14 @@ export function mirrorSelection(doc: EditorDocument): boolean {
     );
 }
 
-/** Whether a loose module may join the mirror group with its reflection clear of every module, itself included. */
+/** Whether a loose module may join the mirror group with its reflection clear of every module, itself included, but the twins it replaces. */
 function canJoin(blueprint: Blueprint, path: ModulePath): boolean {
     const spec = path.length === 1 ? placementAt(blueprint, path) : null;
     if (spec === null || isInstance(spec) || isCompanionCore(spec)) return false;
     const reflected = reflectSpec(spec);
-    return !expandWithOrigins(blueprint).modules.some((other) => modulesOverlap(reflected, other));
+    if (modulesOverlap(reflected, spec)) return false;
+    const { modules, origins } = expandWithOrigins(blueprint);
+    return !modules.some((other, i) => modulesOverlap(reflected, other) && !(origins[i]!.path.length === 1 && isTwin(reflected, other)));
 }
 
 /** Each selected module changed in turn, then what came of it all kept, with the same modules selected. Whether anything changed. */
@@ -234,7 +312,10 @@ function changeSelected(
     for (const each of picked) {
         const id = placementAt(before, each)?.id;
         // Found again by id, since sorting one can move another along its list.
-        const path = id === undefined ? each : (pathOf(blueprint, id, isLeft(before, each)) ?? each);
+        const found = id === undefined ? each : pathOf(blueprint, id, isLeft(before, each));
+        // Replaced by the reflection of one sorted before it.
+        if (found === null && each.length === 1) continue;
+        const path = found ?? each;
         const next = change(blueprint, path);
         blueprint = next.blueprint;
         sorted.push({ id, path: next.path, left: isLeft(blueprint, next.path) });

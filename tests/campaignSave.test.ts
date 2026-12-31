@@ -3,6 +3,7 @@ import { SceneSaver, type Saveable, type SavedCampaign } from "../campaign/save.
 import { CampaignFileError, parseCampaign, serialiseCampaign } from "../campaign/saveFile.js";
 import { playScene, type ScenePlay } from "../campaign/scene.js";
 import { BattleFileError } from "../scenarios/battleFile.js";
+import type { Command } from "../scenarios/commands.js";
 import { PROLOGUE, PROLOGUE_NAME, prologue, REDESIGN, startPrologue } from "../scenarios/prologue.js";
 import { Rewind } from "../scenarios/rewind.js";
 import type { Battle } from "../scenarios/types.js";
@@ -82,8 +83,9 @@ describe("a saved campaign", () => {
         while (PROLOGUE.steps[(left.battle as ScenePlay).playing]!.name !== "redesigning") left.step();
         left.seek(left.at + 100);
         expect(left.battle.ships.fetching[0]).toBeFalsy();
-        // Played by a scene without it, whose own steps are what begins.
-        const steps = PROLOGUE.steps.filter(({ name }) => name !== "redesigning");
+        // Played by a scene without it or the next two, whose own steps are what begins.
+        const gone = ["redesigning", "closing_in", "spotting_claw"];
+        const steps = PROLOGUE.steps.filter(({ name }) => !gone.includes(name));
         const changed: Saveable = { ...scene, steps, start: () => playScene({ ...PROLOGUE, steps }, 1) };
         const { play, from } = await new SceneSaver(changed, "the next").read(await save(left));
         expect(steps[play.playing]!.name).toBe("taking_claw");
@@ -114,7 +116,8 @@ describe("a saved campaign", () => {
             play.finished.push(play.ran);
             play.playing++;
         }
-        const longer = PROLOGUE.steps.map((step) => (step.name === "redesigning" ? { ...step, was: "the_end" } : step));
+        const begins = (): Command[] => [{ kind: "stop", ships: [0] }];
+        const longer = PROLOGUE.steps.map((step) => (step.name === "redesigning" ? { ...step, was: "the_end", begins } : step));
         const now: Saveable = { ...SCENE, steps: longer, start: () => playScene({ ...PROLOGUE, steps: longer }, 1) };
         const back = await new SceneSaver(now, "the next").read(await save(left, older));
         expect(longer[back.play.playing]!.name).toBe("redesigning");

@@ -9,11 +9,12 @@ import { blueprintOf, type OrderView, type ShipDesign, type ShipView, type Snaps
 
 /** What the order controls show, read off the battle: plain data, so it can be compared as text. */
 export interface OrderState {
-    /** The side the picked ships take orders for, or null when none can be told. */
+    /** The side the ships told take orders for, or null when none can be told. */
     readonly side: number | null;
-    readonly picked: readonly number[];
+    /** The ships orders go to, which everything here but an asteroid picked is about (`BattleView.told`). */
+    readonly told: readonly number[];
     readonly armed: Verb | null;
-    /** What one ship picked out alone has been told, each order described, or null. */
+    /** What the ship told, if it is one alone, has been told, each order described, or null. */
     readonly queue: {
         readonly ship: number;
         readonly orders: readonly string[];
@@ -22,7 +23,7 @@ export interface OrderState {
         /** It has robots of its own that may mend them. */
         readonly mendable: boolean;
     } | null;
-    /** What the picked ships are built to, and whether all have robots to rebuild themselves. */
+    /** What the ships told are built to, and whether all have robots to rebuild themselves. */
     readonly designs: readonly string[];
     /** Whether those are one design, not only one name. */
     readonly oneDesign: boolean;
@@ -39,7 +40,7 @@ export interface OrderState {
 
 export const NO_ORDERS: OrderState = {
     side: null,
-    picked: [],
+    told: [],
     armed: null,
     queue: null,
     designs: [],
@@ -118,15 +119,16 @@ function written(design: ShipDesign): string {
 }
 
 export function orderState(view: BattleView, shown: Snapshot): OrderState {
-    const picked = [...view.picked];
-    const ships = picked.map((i) => viewOf(shown, i)).filter((ship) => ship !== null);
-    const one = picked.length === 1 ? ships[0] : undefined;
+    const told = [...view.told];
+    const ships = told.map((i) => viewOf(shown, i)).filter((ship) => ship !== null);
+    const one = told.length === 1 ? ships[0] : undefined;
     const mined = one?.doing === "scavenge" ? shown.ships.slice(0, shown.shipCount).find((ship) => ship.body === one.doingTo) : undefined;
-    const asteroid = one?.rock !== undefined ? one : mined?.rock !== undefined ? mined : undefined;
+    const lookedAt = view.picked.length === 1 ? viewOf(shown, view.picked[0]) : null;
+    const asteroid = lookedAt?.rock !== undefined ? lookedAt : mined?.rock !== undefined ? mined : undefined;
     const speeds = ships.map((ship) => ship.doctrine?.approach.approachSpeed);
     return {
         side: view.orderSide(shown),
-        picked,
+        told,
         armed: view.armed,
         queue:
             one?.ship === undefined
@@ -142,7 +144,7 @@ export function orderState(view: BattleView, shown: Snapshot): OrderState {
         hasRobots: ships.length > 0 && ships.every((ship) => (ship.bayRobots ?? []).some((n) => n > 0)),
         speed: speeds.length > 0 && speeds.every((v) => v !== undefined && v === speeds[0]) ? String(speeds[0]) : "doctrine",
         asteroid: asteroid?.rock === undefined ? null : asteroidText(asteroid.body, shown.time, asteroid.rock),
-        mining: asteroid !== undefined && asteroid !== one,
+        mining: asteroid !== undefined && asteroid !== lookedAt,
         probe: shown.probe !== null ? "here" : bubbleOf(shown) !== null ? "bubble" : null,
     };
 }

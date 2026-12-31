@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { bayWall, compileBlueprint, type Snapshot } from "../sim/index.js";
+import { bayWall, compileBlueprint, type ShipView, type Snapshot } from "../sim/index.js";
 import { TORPEDO_BOAT } from "../scenarios/blueprints.js";
 import { previewSnapshot } from "../editor/preview.js";
-import { build, moduleDepth, Ships3D } from "../render/three/ships3d.js";
+import { build, keyOf, moduleDepth, Ships3D } from "../render/three/ships3d.js";
 
 /** A hangar in 3D: a hollow with a floor and a roof, open at its front for its door (SCS-381). */
 
@@ -69,5 +69,30 @@ describe("ships in 3D", () => {
         const shown = view.scene.children.filter((child) => child.visible);
         const models = shown.flatMap((child) => child.children).filter((child) => child.type === "Group");
         expect(models.filter((group) => group.visible)).toHaveLength(2);
+    });
+});
+
+describe("what a ship's 3D model is rebuilt for", () => {
+    const view = previewSnapshot(compileBlueprint(TORPEDO_BOAT)).ships[0]!;
+    const modules = view.currentStructure.modules;
+    const keyed = (change: Partial<ShipView>): number[] => {
+        const key: number[] = [];
+        keyOf({ ...view, ...change }, key);
+        return key;
+    };
+    /** Every module as it is, but the second. */
+    const second = <T>(rest: T, one: T): T[] => modules.map((_, i) => (i === 1 ? one : rest));
+    const whole = keyed({ integrity: second(1, 1) });
+
+    it("is damage, a module worn out or gone, and whose it is", () => {
+        expect(keyed({ integrity: second(1, 0.4) })).not.toEqual(whole);
+        expect(keyed({ integrity: second(1, 0) })).not.toEqual(keyed({ integrity: second(1, 0.01) }));
+        expect(keyed({ integrity: second(1, 1), drawn: second(true, false) })).not.toEqual(whole);
+        expect(keyed({ integrity: second(1, 1), sides: second(view.team, view.team + 1) })).not.toEqual(whole);
+        expect(keyed({ integrity: second(1, 1), team: view.team + 1 })).not.toEqual(whole);
+    });
+
+    it("is not where it is, which way it faces or how much it carries", () => {
+        expect(keyed({ integrity: second(1, 1), x: 500, y: -20, angle: 2, fuel: second(1, 0.2) })).toEqual(whole);
     });
 });

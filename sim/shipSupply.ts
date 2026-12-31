@@ -1,3 +1,4 @@
+import { TubeFlow } from "./clawTubes.js";
 import type { Approach } from "./doctrine.js";
 import { Bodies } from "./bodies.js";
 import { originOf, type Seam, type ShipDesign } from "./blueprint.js";
@@ -40,6 +41,7 @@ export function pump(ships: Ships, world: World): number {
     ships.tick = world.tick;
     const bodies = world.bodies;
     ships.bodyStore = bodies;
+    ships.clawTubes.step(world.dt);
     let released = 0;
     for (let i = 0; i < ships.alive.length; i++) {
         if (ships.alive[i] === 0) continue;
@@ -93,7 +95,8 @@ export function pump(ships: Ships, world: World): number {
             if (holding >= 0 && ships.lettingGo[holding] === 1 && shipOrders.holdOrder(ships, holding) >= 0) ships.lettingGo[holding] = 0;
             const toldTo = holding >= 0 && ships.lettingGo[holding] === 1;
             // A ship that minds danger lets go the moment an armed enemy is in reach.
-            if (!toldTo && seam.dock !== "slipway" && !threatenedAt(ships, bodies, b, seam)) {
+            const leaving = seam.dock === "claw" && ships.clawTubes.isLeaving(b, seam.a);
+            if (!toldTo && !leaving && seam.dock !== "slipway" && !threatenedAt(ships, bodies, b, seam)) {
                 if (seam.dock === "claw") {
                     // A claw drinks what it holds, and holds on while its robots can take it apart.
                     const holder = ships.pilotAt(b, seam.a);
@@ -102,7 +105,14 @@ export function pump(ships: Ships, world: World): number {
                     const kept =
                         holder >= 0 && source >= 0 && !shipForage.drinkable(ships, holder, source) ? fuelReserve(ships, b, seam.b) : 0;
                     const offered = ships.fuel.pieceHeld(b, seam.b) - kept;
-                    if (offered > 0 && ships.fuel.transfer(b, seam.b, seam.a, rate < offered ? rate : offered) > 0) moved = true;
+                    // Its tube goes in only for fuel it has room for, but stays in once there while any is left.
+                    if (offered > 0 && (ships.fuel.pieceRoom(b, seam.a) > 0 || ships.clawTubes.outFor(b, seam.a) > 0)) {
+                        const through = ships.clawTubes.ready(b, seam.a);
+                        if (through && ships.fuel.transfer(b, seam.b, seam.a, rate < offered ? rate : offered) > 0) {
+                            moved = true;
+                            ships.clawTubes.carry(b, seam.a, TubeFlow.Fuel);
+                        }
+                    }
                     if (ships.fuel.pieceRoom(b, seam.a) > 0 && ships.fuel.pieceHeld(b, seam.b) > kept) continue;
                     if (
                         holder >= 0 &&
@@ -158,6 +168,8 @@ export function pump(ships: Ships, world: World): number {
             }
             // Never without a companion still across it.
             if (shipRobots.awaitsCompanion(ships, bodies, b, design, ships.pilotAt(b, seam.a), ships.pilotAt(b, seam.b))) continue;
+            // Nor with a claw's tube still in it.
+            if (seam.dock === "claw" && ships.clawTubes.drawIn(b, seam.a)) continue;
             // Done: the dock lets go, which `sever` reads as the seam cut through.
             if (seam.dock === "slipway") {
                 // What it built holds its engines until it is clear (`pushOff`).

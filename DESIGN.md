@@ -144,8 +144,8 @@ inside any one file is not contiguous.
   reflection across the frame it sits in, and on a module makes it a shared part with a reflected copy, or in
   mirror mode, where every module added goes into one assembly placed at the centre and reflected there and never
   picked as an assembly, its left side the original and its right the reflection, a module put or dragged on the
-  right written as its twin on the left, one centred on the centreline being single, and a loose one dragged off
-  it joining a side — and clicked, dragged
+  right written as its twin on the left, one centred on the centreline being single, a loose one dragged off
+  it joining a side, and a reflection that lands on a loose module much like it replacing it — and clicked, dragged
   and added to as one thing, carries a name of its own, and is placed in a row or round
   an arc by a count and a step rather than by placing it again and again, the step set by a square and a
   turn arrow on the row's second copy, which move and turn it;
@@ -1129,15 +1129,20 @@ inside any one file is not contiguous.
   the fuel. **A claw** (`claw`) is a block with a pump in it, pumping
   `CLAW_PUMP_PER_METRE` for every metre of its width, and arms reaching out of its bow face, `reach` metres
   or as far as it is wide (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
-  it that is solid: what stops shots, takes damage and is welded to. Shots pass between the arms, which go
-  when the claw is destroyed. Their movement is only drawn (`render/clawPose.ts`): each spreads as something
+  it that is solid: what stops shots, takes damage and is welded to. Shots pass between the arms, which hang
+  slack when the claw is destroyed and stay where they were when no working core reaches it or its fittings are
+  going in or out. Their movement is only drawn (`render/clawPose.ts`): each spreads as something
   comes in ahead and draws in as it sinks among them, its point kept on the surface. It closes on whatever its arms meet within 45° — a
   wreck's or an enemy's module, sound or torn, never a friend still under control — once they have sunk
   `CLAW_GRIP_DEPTH` of their reach in (§4 Collision), or have stopped short of it, so a slow or light ship takes
   hold too; by chance: certain on a spent module, `CLAW_GRIP_CHANCE` on a sound one
   (`clawChance`). One going in too fast for its arms to stop hits with its block. A miss waits
   `CLAW_RETRY`. Closing takes `CLAW_BITE` of the module's capacity, and the two become one body joined by a
-  seam across the claw's whole jaw that holds `DOCK_HOLD` times a hook's. While the claw works it pumps
+  seam across the claw's whole jaw that holds `DOCK_HOLD` times a hook's. Where there is fuel to be had, tank or
+  ice, a tube then goes out from the middle of its block, taking `CLAW_TUBE_REACH_TIME` to touch and
+  `CLAW_TUBE_CUT_TIME` to cut through (`sim/clawTubes.ts`); nothing is pumped until it has, and it goes back in once
+  there is no more. A claw letting go for any reason of its own holds on until it is in, committed to going. It is drawn clear, the fuel seen flowing down it, with sparks as it cuts and a hot tip while it
+  melts ice (`render/clawTube.ts`). While the claw works it pumps
   what the other piece holds into its own (`Ships.pump`), and once its piece is full or the other dry it lets
   go, cutting the seam. Gripping a live enemy makes the two ride one body, pulling against each other. A
   claw grips only for fuel it has room for.
@@ -1314,7 +1319,9 @@ inside any one file is not contiguous.
   so a hull cut down or welded up still knows what is missing. A piece that flies off as a ship of its own
   rebuilds to the design the ship it came from set out as, so a hull cut in two can grow back into two
   whole ships; wreckage sets out as itself and rebuilds nothing. A lost module is rebuilt only against a
-  whole module of the hull it shared a weld with, in the same tiers as mending. **Its walls go up first**:
+  whole module of the hull it shared a weld with, in the same tiers as mending. In each tier the one nearest to
+  finished comes first, of those with room for another robot, so that one gun works before the next is begun, one held up coming last:
+  then the one fewest robots are after, and the nearest. **Its walls go up first**:
   a shell (`DesignModule.shell`), drawn and hit as structure, laid along the face it is built against and
   growing across the module in `SHELL_STEPS` steps — a strip of a box, a triangle of a triangle — each step
   a remade hull, as a severed one is. A kilogram of wall is the work of mending a kilogram's worth of
@@ -1616,7 +1623,7 @@ inside any one file is not contiguous.
   stand on** (`footholdOf`, `sim/robots.ts`): its block less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. Starting a module, a repair robot stands at the edge that will join on to, spread along it with the rest, and reaches over it. As the module grows, one more of them walks onto it for each `ROBOT_WORK_AREA` it has, the rest still working from beside it until all are on or it is up; and they come back off one they are taking apart the same way (`shareOut`). A repair robot is lost with what it stands on.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
-  forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off, nor, while it is on its way back, correcting the last 1 m/s of its speed under it.
+  forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off, nor, while it is on its way back, correcting the last 2 m/s of its speed under it.
   It pushes off from the hull, unevenly, which leaves it turning at about 55° a second, and cannot steer after, so the leap goes a
   little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. In flight its legs are spread out all round it, and as it reaches for the hull none folds in under its body. It leaves only when
   a miss is under 1 in 500, from the furthest out that way if something stands in the way from everywhere, judged by how its mark will have turned by the time it gets there, and until then says whether its ship has to be closer or slower; laden, it leaps slower. **It skids in to land**
@@ -1780,8 +1787,10 @@ inside any one file is not contiguous.
   touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): 1.5 m/s
   for a light ship that can brake and push sideways, so as to crush little of what it takes hold of, the middle of the
   claw's band for one that cannot, and slower for a heavy one, whose claw was otherwise driven
-  home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push
-  sideways with** (`burnAcross`), which first turns to burn off its way across while there is time to turn back. While it brings
+  home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push it
+  sideways, or on the way its claw points** (`turnToBurn`), which first turns to burn while there is time to turn back. With
+  nothing to push it on, it gathers only the speed it can turn back and brake from, burns off all its drift in the same turn,
+  coasts in jaws first, and if it misses backs off for another run (`backsOff`). While it brings
   its claw to a source, none of the rest of it catches on a torn edge, so an engine that knocks against the source does not
   hold it there, and a hulk the far side of that source is not in its way. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
@@ -1975,7 +1984,11 @@ and can go back to the start of any scene they have reached.
 What the companion says as a step begins comes a line at a time, and the battle is held from that very step until the player has clicked, tapped or
 pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its remarks on how they are getting on hold nothing up. What it calls out for whenever it happens, whatever the step, is waited for
 too (`Scene.calls`): that it has missed its jump, been thrown off, or gone with a piece that broke off, and needs fetching. A scene wound back does not wait over words already read.
-The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it.
+The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it. An answer given before the second is there to read whole waits until it is.
+Then the lights of the player's core come on over the black, one at a time as the companion speaks of each, to teach the game's colours: the generator powering up, the battery filling from empty (the battle goes on while these steps' words are read, `SceneStep.runsOn`, so that it keeps filling), the fuel and the metal. The short-range sensors show the ship they are on, and its status light catches last, as control comes back (`SceneStep.lights`, `host/coreLights.ts`).
+
+The player's ship is picked whenever nothing else is, so it cannot be let go of by accident. Orders go to whichever of the player's ships are picked, and to the
+one they are while anything else is, so a wreck or a raider can be looked at without losing hold of it (`BattleView.playAs`, `toldBy`).
 
 Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 
@@ -1996,6 +2009,7 @@ editor's rosettes draw the ship by the same code (`drawSilhouette`).
 
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
+The ship under control and close to the wreck with the claw, however fast, it tells of the claw, and a few seconds later that it will have to jump. A ship that is steady, or is within ten seconds, is jumped from with no more said; one that is not gets the suggestion to work on its design some more.
 It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.
 
 The last of the prologue's raiders beaten, an FTL probe is seen coming, 500 m from whichever of their wrecks is least trouble to reach and drifting as that does, or from the player's ship if none is near: long enough off to strip the wreck.
@@ -2028,6 +2042,7 @@ up and one straight down, turning opposite ways, with a sphere between them that
 one's corners stand out past the upper one's sides as they turn. From the start of the
 countdown until it leaves, a white ring marks its circle and the time left stands beside it, or beside where it will come. While that is off
 screen it has a close-up, whatever is picked: the whole circle until it comes, then the probe. Clicking it before then moves the view to the circle.
+The view is framed to take the circle in only while a ship being framed is carrying out an order to approach or flee the probe, and never to take in a bubble (`withProbe`).
 Wherever it pushes things away it glows white, brighter the higher up the hill the push rolls things down: beside it, brightest right along its circle's edge and fading either side, and up to solid white at a bubble's. Past a bubble's edge there is only pure white: no plume, beam, firing arc or glow is drawn out there.
 As it comes and as it leaves, its whole circle turns solid white, with a glow round the edge that lights what is near, and fades over a couple of seconds.
 In a battle that went with it, everything beyond the circle is then white, and the grid in it is rings and spokes about the probe, so it is plain that
@@ -2941,6 +2956,8 @@ TypeScript throughout. Four layers, one contract: **commands in, snapshots out.*
   battles play out would break. It is kept in IndexedDB, and exports to a file. A save from an older version loads
   with whatever is new filled in, and old saves kept as test files show when a change stops that. One from an older
   blueprint format is refused until it is given an upgrade, since the figures its ships hold may mean something else now.
+  Until the prologue is finished, a change may break saves made before it
+  ([SCS-496](https://linear.app/space-combat-simulation/issue/SCS-496)).
 - **A ship keeps its own copy of the design it was built to,** so editing a design never changes ships already built.
   Renaming a design makes it a new one, and old versions are neither numbered nor listed.
 - **No server** until there's a concrete reason. A static site never rots and costs nothing to keep

@@ -1,3 +1,4 @@
+import type { TubeFlow } from "./clawTubes.js";
 import { LeapAsks, leaperOf } from "./shipLeap.js";
 import type { Bodies } from "./bodies.js";
 import { originOf, type ShipDesign } from "./blueprint.js";
@@ -340,6 +341,12 @@ export interface ShipView {
      * is through, 0 to 1; the most nearly finished of a bay first. Optional.
      */
     builds?: number[];
+    /**
+     * How far on each claw's fuel tube is, by module: 0 in to 1 touching what it holds, and on to 2 as it cuts
+     * through, and what it is carrying (`TubeFlow`). Absent with no claw.
+     */
+    clawTube?: number[];
+    clawFlow?: TubeFlow[];
     /** How full each module is of fuel, 0 to 1, and 1 for one that holds none. */
     fuel?: number[];
     /** How full each module is of metal, 0 to 1, and 1 for one that holds none. */
@@ -438,7 +445,7 @@ export interface ShipView {
     /**
      * Whether it is still flown but has lost every gun and engine it had, or the
      * stores to use them (`Ships.isMissionKilled`). Drawn grey and framed last,
-     * with the hulks; a ship built with neither stays in its colours.
+     * with the hulks; a ship built with neither stays in its colours, as does the player's in the campaign.
      */
     isMissionKilled: boolean;
     /** Whether it has no main weapon it can fire (`Ships.isDisarmed`). Optional, as a view built by hand has none. */
@@ -1085,6 +1092,18 @@ export function capture(
         for (let m = 0; m < design.modules.length; m++) {
             const full = design.modules[m]!.stats.metal;
             metal[m] = full > 0 ? ships.metal.held(b, m) / full : 1;
+        }
+        if (ships.clawTubes.has(b)) {
+            const tube = (view.clawTube ??= []);
+            const flow = (view.clawFlow ??= []);
+            tube.length = flow.length = design.modules.length;
+            for (let m = 0; m < design.modules.length; m++) {
+                tube[m] = ships.clawTubes.stage(b, m);
+                flow[m] = ships.clawTubes.flow(b, m);
+            }
+        } else {
+            delete view.clawTube;
+            delete view.clawFlow;
         }
         let pads = false;
         for (let m = 0; m < design.modules.length && !pads; m++) pads = design.modules[m]!.spec.kind === "pad";

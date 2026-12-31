@@ -55,7 +55,7 @@ import {
     type Covered,
     type JumpAnchor,
 } from "../render/camera.js";
-import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
+import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, toldBy, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 import { drawPaths, drawPlanning, nextPaths, PATHS_KEY, type Paths } from "../render/planning.js";
@@ -217,19 +217,24 @@ export interface BattleView {
      * only that side's ships take them; with false, none do.
      */
     allowOrders(side?: number | false): void;
-    /** The side of the ships picked out, if one side and one that may be given orders, and orders are taken; else null. */
+    /** The side of the ships told, if one side and one that may be given orders, and orders are taken; else null. */
     orderSide(shown: Snapshot): number | null;
     /** Have `watcher` follow every battle shown from now, through rewinds; null for nothing. */
     watch(watcher: Watcher | null): void;
     /** The ships picked out, by the simulation's index, the first leading. */
     readonly picked: readonly number[];
+    /** The ships orders go to: those picked, or the player's own (`playAs`) while what is picked can take none. */
+    readonly told: readonly number[];
     /** Pick out these ships, by the simulation's index, and frame them. */
     pick(ships: readonly number[]): void;
     /** Keep these ships framed too, by the simulation's index, while the view frames what is picked. */
     include(ships: readonly number[]): void;
     /** Frame these ships, by the simulation's index, while none is picked, rather than everything. */
     frameOn(ships: readonly number[]): void;
-    /** The ship the player is, or null where they are none in particular: what the fleet strips compare every other with. */
+    /**
+     * The ship the player is, or null where they are none in particular: picked whenever nothing else is, told what
+     * is ordered while only another side's ship or a wreck is picked, and what the fleet strips compare every other with.
+     */
     playAs(ship: number | null): void;
     /** List the wrecks there are to salvage in the fleet strips, across from the ships of side `team`; null for none. */
     listWrecksFor(team: number | null): void;
@@ -366,9 +371,10 @@ export function battleView(
     let events = new BattleEvents(nameIn);
     /** The one side that takes orders, or null for any. */
     let ownSide: number | null = null;
+    const told = (shown: Snapshot): readonly number[] => toldBy(shown, picked, you, ownSide);
     const orderSide = (shown: Snapshot): number | null => {
         if (!ordersAllowed) return null;
-        const side = sideOf(shown, picked);
+        const side = sideOf(shown, told(shown));
         return side !== null && (ownSide === null || side === ownSide) ? side : null;
     };
     /** A step to go to, taken at the next frame, so dragging a scrub bar re-simulates once a frame at most. */
@@ -421,6 +427,8 @@ export function battleView(
     let home: readonly number[] = [];
     /** The ship the player is (`playAs`). */
     let you: number | null = null;
+    /** Whether the player's own ship is all that is picked, as it is when nothing else is. */
+    const isYou = (): boolean => picked.length === 1 && picked[0] === you;
     let framed = false;
     let running = false;
     let speed = 1;
@@ -612,7 +620,7 @@ export function battleView(
                     .find(
                         ({ ship: i, leap }) =>
                             (leap?.at === "adrift" || leap?.at === "stranded") &&
-                            picked.includes(i!) &&
+                            told(snapshot).includes(i!) &&
                             Math.hypot(leap.x - x, leap.y - y) <= Math.max(reach, ADRIFT_REACH),
                     );
                 // An armed verb goes to a ship there first: the companion may be on the very piece to be scavenged.
@@ -668,7 +676,7 @@ export function battleView(
         // A friend is defended or docked with, and an enemy attacked or rammed.
         if (!EITHER.has(verb) && FRIENDLY.has(verb) !== (target.team === side)) return;
         // Only a ship with a claw scavenges: the rest keep what they were doing.
-        const ships = picked.filter((i) => i !== target.ship && only(i) && (verb !== "scavenge" || hasClaw(viewOf(snapshot, i))));
+        const ships = told(snapshot).filter((i) => i !== target.ship && only(i) && (verb !== "scavenge" || hasClaw(viewOf(snapshot, i))));
         if (ships.length === 0) return;
         const speed = held.speed === undefined ? {} : { speed: held.speed };
         const byProbe = target.probe === true && (verb === "waypoint" || verb === "flee");
@@ -691,7 +699,7 @@ export function battleView(
         if (armed === null || !ANYWHERE.has(armed) || orderSide(snapshot) === null) return;
         issue({
             kind: "order",
-            ships: picked,
+            ships: told(snapshot),
             order: { kind: armed as "dock" | "scavenge" | "deliver" | "flee", target: NO_TARGET },
             append,
         });
@@ -759,7 +767,8 @@ export function battleView(
     );
 
     const issue = (command: Command): void => {
-        if (!ordersAllowed || rewind === null) return;
+        // Reading on is no order.
+        if ((!ordersAllowed && command.kind !== "readOn") || rewind === null) return;
         // Given where the battle is now, not where a pending seek would have taken it.
         seeking = -1;
         rewind.issue(command);
@@ -784,8 +793,8 @@ export function battleView(
             event.preventDefault();
             nearest(event.ctrlKey || event.metaKey || event.shiftKey);
         } else if (event.key === "Escape") {
-            // Taken only when there was something to let go, so the page's menu opens on the next.
-            const own = picked.length > 0 && picked !== offered;
+            // Taken only when there was something to let go, so the page's menu opens on the next. The player's own ship never is.
+            const own = picked.length > 0 && picked !== offered && !isYou();
             if (placing !== null || armed !== null || own) event.preventDefault();
             if (placing !== null) {
                 const ended = placing.ended;
@@ -810,8 +819,8 @@ export function battleView(
         ) {
             armed = VERB_KEYS[event.key.toLowerCase()]!;
             armedCancel = OrderCancelCondition.CompleteDisable;
-        } else if (ordersAllowed && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === STOP_KEY && picked.length > 0) {
-            if (orderSide(snapshot) !== null) issue({ kind: "stop", ships: picked });
+        } else if (ordersAllowed && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === STOP_KEY && told(snapshot).length > 0) {
+            if (orderSide(snapshot) !== null) issue({ kind: "stop", ships: told(snapshot) });
         } else if (event.key === "f" || event.key === "F") {
             autoFrame = true;
             framePicked = true;
@@ -957,6 +966,8 @@ export function battleView(
             right: Math.max(edge, covered.right * ratio),
             bottom: covered.bottom * ratio,
         };
+        // Before framing, so letting everything go never moves the view off the player's ship.
+        if (picked.length === 0 && you !== null && viewOf(view, you) !== null) picked = [you];
         const followed = picked.length > 0 ? picked : home;
         moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, followed);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
@@ -964,19 +975,13 @@ export function battleView(
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
             if (followed.length > 0) framePicked = true;
             if (!framed) {
-                frameClear(camera, withProbe(view, view), canvas.width, canvas.height, clear, 1);
+                frameClear(camera, view, canvas.width, canvas.height, clear, 1);
                 framed = true;
             }
-            const bounds = (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view;
+            const around = framePicked ? pickedBounds(view, [...followed, ...included]) : null;
+            const framing = around === null ? view.ships.slice(0, view.shipCount) : followed.flatMap((i) => viewOf(view, i) ?? []);
             // Framed exactly across a jump, rather than eased there in real time.
-            frameClear(
-                camera,
-                picked.length > 0 ? bounds : withProbe(bounds, view),
-                canvas.width,
-                canvas.height,
-                clear,
-                jumped ? 1 : undefined,
-            );
+            frameClear(camera, withProbe(around ?? view, view, framing), canvas.width, canvas.height, clear, jumped ? 1 : undefined);
         }
 
         // Flashes fade on the battle's clock, so a paused battle holds them.
@@ -1202,6 +1207,9 @@ export function battleView(
         get picked() {
             return picked;
         },
+        get told() {
+            return told(snapshot);
+        },
         pick(ships) {
             picked = [...ships];
             framePicked = picked.length > 0;
@@ -1249,7 +1257,7 @@ export function battleView(
             return armed;
         },
         arm(verb, cancelOn = OrderCancelCondition.CompleteDisable) {
-            armed = ordersAllowed && picked.length > 0 ? verb : null;
+            armed = ordersAllowed && told(snapshot).length > 0 ? verb : null;
             armedCancel = cancelOn;
         },
         get held() {

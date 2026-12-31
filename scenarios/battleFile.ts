@@ -22,6 +22,7 @@ import { Railway } from "../sim/rails.js";
 import { Rng } from "../sim/rng.js";
 import { Robots, type Robot } from "../sim/robots.js";
 import { Scars } from "../sim/scars.js";
+import { ClawTubes } from "../sim/clawTubes.js";
 import { Ships } from "../sim/ships.js";
 import { RayHit, SpatialGrid } from "../sim/spatialGrid.js";
 import { Supply } from "../sim/supply.js";
@@ -65,6 +66,7 @@ const CLASSES: Readonly<Record<string, { readonly prototype: object }>> = {
     Bodies,
     Charge,
     Choice,
+    ClawTubes,
     Collisions,
     ContactGrades,
     Contacts,
