@@ -461,7 +461,7 @@ describe("the prologue", () => {
 
     it("does not leave a ship turning round and round, too slowly to call spinning, without a word", () => {
         const { said, isDone } = saidOf([...MIDDLES, [-2.25, 1.25, Math.PI]], 220);
-        expect(said).toEqual([TRYING, WORKING, "Oh", "We're still going round and round", "Round and round we go"]);
+        expect(said).toEqual([TRYING, WORKING, "Oh", "Looks like we're spinning again", "We need engines that can turn us either way"]);
         expect(isDone).toBe(false);
     });
 
@@ -476,7 +476,7 @@ describe("the prologue", () => {
             }
             return circlingNews(PROLOGUE, run);
         };
-        expect(toldAt("taking_claw") ?? "").toContain("round and round");
+        expect(toldAt("taking_claw") ?? "").toContain("spinning again");
         // Building the claw.
         expect(toldAt("fitting_claw")).toBeUndefined();
         expect(toldAt("stripping_on")).toBeUndefined();

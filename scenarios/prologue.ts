@@ -806,8 +806,8 @@ export const PROLOGUE: Scene = {
     hints: HINTS,
     circling: {
         says: [
-            "We're still going round and round, and I can't build my way out of that without a plan. Press Redesign, and try the engines somewhere else.",
-            "Round and round we go. We need engines that can turn us either way. Press Redesign, and I'll build whatever you draw.",
+            "Looks like we're spinning again. Try a different arrangement of engines to help us settle.",
+            "We need engines that can turn us either way. Press Redesign, and I'll build whatever you draw.",
         ],
         from: "redesigning",
         until: "stripping_on",
