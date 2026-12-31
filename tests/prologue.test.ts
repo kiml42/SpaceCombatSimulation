@@ -404,6 +404,19 @@ describe("the prologue", () => {
         expect(said(1, 1)).toEqual([]);
     });
 
+    it("does not take work on a part of the player's own ship for a hold of the wreck", { timeout: 60_000 }, () => {
+        const run = prologue(1);
+        playTo(run, stepAt("grabbing_wreck"));
+        // Out of reach of it, taking the claw and an engine or two back off.
+        give(run, { kind: "stop", ships: [PLAYER] });
+        give(run, { kind: "remodel", ships: [PLAYER], blueprint: REDESIGN });
+        const isHalfDone = (): boolean => run.ships.currentStructure(PLAYER).modules.some(({ shell }) => shell !== undefined);
+        for (let i = 0; i < 60 * 60 && !isHalfDone(); i++) run.step();
+        expect(isHalfDone()).toBe(true);
+        for (let i = 0; i < 6; i++) run.step();
+        expect(PROLOGUE_STEPS[run.playing]!.name).toBe("grabbing_wreck");
+    });
+
     it("has the page tell of going back once something has gone badly wrong, and nobody in it speak of that", () => {
         const run = prologue(31);
         playTo(run, stepAt("first_move"));
