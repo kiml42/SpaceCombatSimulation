@@ -10,12 +10,29 @@ function shown(ships: ShipView[]): Snapshot {
     return snapshot;
 }
 
-const view = (picked: number[]): BattleView => ({ picked, armed: null, orderSide: () => 0, sides: undefined }) as unknown as BattleView;
+const view = (picked: number[], told = picked): BattleView =>
+    ({ picked, told, armed: null, orderSide: () => 0, sides: undefined }) as unknown as BattleView;
 
 const miner = { ship: 0, body: 10, team: 0, currentStructure: { name: "Salvager" }, doing: "scavenge", doingTo: 11 } as ShipView;
 const rock = { body: 11, team: -1, currentStructure: { name: "Asteroid" }, rock: { rock: 5000, ore: 1000, ice: 200 } } as ShipView;
 
+it("is about the ship told while another is looked at", () => {
+    const raider = { ship: 1, body: 12, team: 1, currentStructure: { name: "Raider" } } as ShipView;
+    const state = orderState(view([1], [0]), shown([miner, raider, rock]));
+    expect(state.told).toEqual([0]);
+    expect(state.queue?.ship).toBe(0);
+    expect(state.designs).toEqual(["Salvager"]);
+});
+
 describe("the asteroid card", () => {
+    it("shows the asteroid picked, whoever is told", () => {
+        const near = { ...rock, ship: 1 } as ShipView;
+        const { doing: _doing, doingTo: _to, ...idle } = miner;
+        const state = orderState(view([1], [0]), shown([idle, near]));
+        expect(state.asteroid).toMatch(/^rock/);
+        expect(state.mining).toBe(false);
+    });
+
     it("shows the asteroid a ship picked out alone is mining", () => {
         const state = orderState(view([0]), shown([miner, rock]));
         expect(state.asteroid).toMatch(/^rock 5\.00 t · ore 1\.00 t · ice 0\.200 t/);

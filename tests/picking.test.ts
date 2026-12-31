@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NEUTRAL_TEAM, Snapshot, type ShipView } from "../sim/index.js";
-import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, wholeSide } from "../render/picking.js";
+import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, toldBy, wholeSide } from "../render/picking.js";
 
 function ship(index: number, team: number, x: number, y = 0, design = "Corvette"): ShipView {
     return {
@@ -35,6 +35,26 @@ const ships = [
     ship(5, NEUTRAL_TEAM, 0),
 ];
 const picture = snapshotOf(ships);
+
+describe("who is told what is ordered", () => {
+    it("is the ships picked, where the player is no ship in particular", () => {
+        for (const picked of [[], [0, 1], [3], [5]]) expect(toldBy(picture, picked, null, 0)).toEqual(picked);
+    });
+
+    it("is the player's ship while what is picked takes no orders", () => {
+        for (const picked of [[], [3], [5]]) expect(toldBy(picture, picked, 0, 0)).toEqual([0]);
+        const wreck = { ...ship(1, 0, 50), isDerelict: true };
+        expect(toldBy(snapshotOf([ships[0]!, wreck]), [1], 0, 0)).toEqual([0]);
+    });
+
+    it("is any of the player's other ships picked", () => {
+        expect(toldBy(picture, [1, 2], 0, 0)).toEqual([1, 2]);
+    });
+
+    it("is nobody once the player's ship is gone", () => {
+        expect(toldBy(snapshotOf([ships[3]!]), [], 0, 0)).toEqual([]);
+    });
+});
 
 describe("picking ships out", () => {
     it("finds the ship under a point", () => {

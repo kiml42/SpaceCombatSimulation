@@ -43,6 +43,18 @@ export function sideOf(snapshot: Snapshot, picked: readonly number[]): number | 
     return first === null || first.team === NEUTRAL_TEAM ? null : first.team;
 }
 
+/**
+ * The ships orders go to with `picked` picked out: those, unless the player is
+ * a ship of their own (`you`) and they can take none, being on another side
+ * than `side`, a neutral or a wreck looked at. Then it is the player's ship.
+ */
+export function toldBy(snapshot: Snapshot, picked: readonly number[], you: number | null, side: number | null): readonly number[] {
+    if (you === null || viewOf(snapshot, you) === null) return picked;
+    const of = sideOf(snapshot, picked);
+    const takesOrders = of !== null && (side === null || of === side) && viewOf(snapshot, picked[0])?.isDerelict !== true;
+    return takesOrders ? picked : [you];
+}
+
 /** A click on `ship` (or on nothing): it alone, or with Shift, added to or taken from the selection. */
 export function clicked(snapshot: Snapshot, picked: readonly number[], ship: ShipView | null, shift: boolean): number[] {
     if (!shift) return ship?.ship === undefined ? [] : [ship.ship];
