@@ -408,6 +408,10 @@ rule SecondEngineSpins {
 rule SpinWorsens {
     when: prologue: Prologue.has_seen_worse
     ensures: StepReached(prologue: prologue, next: redesigning)
+
+    @guidance
+        -- The engines are left burning: they are the player's to command, and the spin levels off
+        -- where it can still be stopped.
 }
 
 rule RedesignSteadies {

@@ -1,4 +1,5 @@
 import {
+    blueprintOf,
     compileBlueprint,
     DAMAGE_ENERGY_PER_KG,
     DEFAULT_DOCTRINE,
@@ -98,15 +99,8 @@ const BIG_GUN: ModuleSpec = { kind: "hullGun", x: -1.15, y: 2.4, angle: math.PI,
 
 const steady = (name: string, modules: readonly ModuleSpec[]): Blueprint => ({ ...on(name, modules), doctrine: STEADY });
 const FIRST_ENGINE = on("First Engine", [LOPSIDED]);
-/** `on` the core with the second beside it, under an id no later design has. */
-const twoBeside = (first: Blueprint): Blueprint => ({
-    ...first,
-    name: "Two Engines",
-    modules: [...first.modules, { ...NO_BETTER, id: 100 }],
-});
-const SECOND_ENGINE = twoBeside(FIRST_ENGINE);
-/** The same, once spinning has been met: what every design the player makes of it starts with. */
-const LESSON_LEARNT = twoBeside(steady("First Engine", [LOPSIDED]));
+/** With the second beside it, under an id no later design has. */
+const SECOND_ENGINE: Blueprint = { ...FIRST_ENGINE, name: "Two Engines", modules: [...FIRST_ENGINE.modules, { ...NO_BETTER, id: 100 }] };
 export const REDESIGN = steady("Two Pairs", PAIRS);
 /** That, and engines to push sideways with, for a leap to be shown off by a ship that is quick to settle. */
 export const LEAPT_FROM = steady("Two Pairs and Sides", [...PAIRS, ...SIDES]);
@@ -287,8 +281,17 @@ const SPINNING = 1.5;
 const STILL = 0.1;
 const spin = (ship: ShipView): number => math.abs(ship.angularVel!);
 
+/** The player's own design, told to resist spinning now that it can: what every later one they make of it starts with. */
+const steadied = ({ blueprint, currentStructure }: ShipView): Command[] => {
+    const own = blueprintOf(blueprint ?? currentStructure);
+    if (own === undefined) return [];
+    const { approach, ...rest } = own.doctrine ?? DEFAULT_DOCTRINE;
+    const { spinResist, stripPriority } = STEADY.approach;
+    return [build({ ...own, doctrine: { ...rest, approach: { ...approach, spinResist, stripPriority } } })];
+};
+
 /** The ship as the player is handed it to redesign. */
-const HANDED_OVER = compileBlueprint(LESSON_LEARNT).modules;
+const HANDED_OVER = compileBlueprint(SECOND_ENGINE).modules;
 const isUntouched = ({ blueprint, currentStructure }: ShipView): boolean => {
     const { modules } = blueprint ?? currentStructure;
     return (
@@ -471,7 +474,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "both_engines",
         shows: () => [CLAW_DERELICT],
         remarks: (_player, _seen, spent) => (spent < 3.5 ? "Done, let's see if that helps." : "If anything, that's just making it worse."),
-        // Long enough to see it spin faster, and to read that. A second more, and left alone it drifts into the wreck and knocks the claw off.
+        // Long enough to see it spin faster, and to read that.
         goal: (_player, _seen, spent) => spent > 7,
     },
     {
@@ -480,8 +483,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "I'm good at fixing things, but I've always had a blueprint to follow for building things before.",
             "Maybe you'd do a better job. Press Redesign at the bottom of your screen. Move the engines to the right places, and I'll take apart the old ones and build new ones for you.",
         ],
-        // Or a player who takes their time has a spin too fast to ever stop.
-        begins: () => [{ kind: "stop", ships: [PLAYER] }, build(LESSON_LEARNT)],
+        // Its engines are left burning, as they are the player's to command. The spin levels off, and can always be stopped.
         remarks: judged,
         hints: [
             {
@@ -496,6 +498,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "taking_claw",
         shows: () => [CLAW_DERELICT],
+        begins: steadied,
         says: [
             "We've stopped! I can see straight again.",
             "Now, that wreck used to have a claw. It's smashed to bits, but the bits might show me how it went together.",

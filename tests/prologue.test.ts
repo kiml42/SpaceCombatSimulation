@@ -15,7 +15,7 @@ import {
 } from "../sim/index.js";
 import { learntBy } from "../campaign/experience.js";
 import { give } from "../scenarios/commands.js";
-import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS, READS_ON } from "../scenarios/prologue.js";
+import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS, READS_ON, REDESIGN } from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does; the raiders', over the slowest of a dozen seeds. */
 const LIMITS: Record<string, number> = {
@@ -200,7 +200,7 @@ describe("the prologue", () => {
         expect(run.playing).toBe(from);
     });
 
-    it("goes nowhere when told to with no engine, then spins as soon as it has one, no faster for being left to", () => {
+    it("goes nowhere when told to with no engine, then spins as soon as it has one, and can be stopped however long it is left to", () => {
         const run = playScene(PROLOGUE, 1, READS_ON);
         playTo(run, stepAt("first_move"));
         const { bodies } = run.world;
@@ -227,12 +227,25 @@ describe("the prologue", () => {
         expect(two).toBeGreaterThan(both + 0.5);
         for (let i = 0; i < 60 * 120; i++) run.step();
         expect(run.playing).toBe(stepAt("redesigning"));
-        expect(bodies.angularVel[b]).toBeCloseTo(two, 1);
-        // Left drifting, it goes by the wreck without knocking off the claw the player is to be sent for.
+        // Its engines are the player's to command, so are never cut for them, and it keeps by the wreck.
+        const left = bodies.angularVel[b]!;
+        expect(left).toBeGreaterThan(two * 3);
+        const wreck = bodies.indexOf(run.ships.body(CLAW_DERELICT));
+        expect(Math.hypot(bodies.x[wreck]! - bodies.x[b]!, bodies.y[wreck]! - bodies.y[b]!)).toBeLessThan(100);
+        // Nor does it knock off the claw the player is to be sent for.
         expect(run.ships.currentStructure(CLAW_DERELICT).modules.some(({ spec }) => spec.kind === "claw")).toBe(true);
         // Nor is anything said of a design the player has not touched.
         const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
         expect(PROLOGUE_STEPS[run.playing]!.remarks!(shipIn(seen, PLAYER)!, seen, 60)).toBeUndefined();
+        // As fast as it gets, and the player's engines in the right places still stop it, whatever its doctrine.
+        const { doctrine: _, ...plain } = REDESIGN;
+        give(run, { kind: "remodel", ships: [PLAYER], blueprint: plain });
+        for (let i = 0; i < 60 * 65 && run.playing === stepAt("redesigning"); i++) run.step();
+        expect(run.playing).toBe(stepAt("taking_claw"));
+        for (let i = 0; i < 12; i++) run.step();
+        // Only then is it told to resist spinning, for the claw's sake.
+        expect(run.ships.ownDoctrines[PLAYER]!.approach.spinResist).toBe(1);
+        expect(run.ships.currentStructure(PLAYER).engines).toHaveLength(4);
     });
 
     it.each([5, 15])("never goes on from the claw without claws learnt, rammed at %i m/s", (speed) => {
