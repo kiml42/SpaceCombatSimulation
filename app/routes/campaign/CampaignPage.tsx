@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
 import type { Loaded } from "~/campaign/save";
-import { crashNews, hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
+import { circlingNews, crashNews, hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
@@ -118,7 +118,8 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
-    const remark = player === undefined ? undefined : step?.remarks?.(player, seen, spentOn(play), play.handling);
+    const remark =
+        player === undefined ? undefined : (circlingNews(PROLOGUE, play) ?? step?.remarks?.(player, seen, spentOn(play), play.handling));
     const hints =
         player === undefined ? [] : [...crashNews(PROLOGUE, play), ...hintsDue(PROLOGUE, step, player, seen, spentOn(play), play.handling)];
     const call = player === undefined ? undefined : PROLOGUE.calls?.find(({ when }) => when(player, seen))?.says;

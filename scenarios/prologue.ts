@@ -766,6 +766,14 @@ export const PROLOGUE: Scene = {
     steps: PROLOGUE_STEPS,
     calls: CALLS,
     hints: HINTS,
+    circling: {
+        says: [
+            "We're still going round and round, and I can't build my way out of that without a plan. Press Redesign, and try the engines somewhere else.",
+            "Round and round we go. We need engines that can turn us either way. Press Redesign, and I'll build whatever you draw.",
+        ],
+        from: "redesigning",
+        until: "stripping_on",
+    },
     crash: {
         says: "Oops, we hit the wreck! I'll fix the damage, but you really need to work on getting full control with your engines.",
         until: "stripping_on",
