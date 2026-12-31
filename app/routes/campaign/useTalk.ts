@@ -136,6 +136,8 @@ export function useTalk(
         setTalk({ ...talk, step: at.step, remark: "", said, read: isReading ? talk.read : talk.said.length + old, tries: 0 });
     } else if (at.remark !== "" && at.remark !== talk.remark && !isReading) {
         setTalk({ ...talk, remark: at.remark, said: [...talk.said, at.remark], read: talk.said.length + 1 });
+    } else if (at.remark === "" && talk.remark !== "" && steps[at.step]?.remarksAgain === true) {
+        setTalk({ ...talk, remark: "" });
     }
 
     const hint = at.hints.find((line) => !talk.said.includes(line));

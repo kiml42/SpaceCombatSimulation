@@ -10,17 +10,17 @@ const Note = styled.span`
     color: var(--colour-warning);
 `;
 
-/** Beside the timeline once something has gone badly wrong, until it is dismissed or undone. `mishap` is what, by name. */
-export function GoBack({ mishap }: { readonly mishap: string | null }) {
-    const [dismissed, setDismissed] = useState<string | null>(null);
+/** Beside the timeline once something has gone badly wrong, until it is dismissed or undone. `mishaps` are what, by name. */
+export function GoBack({ mishaps }: { readonly mishaps: readonly string[] }) {
+    const [dismissed, setDismissed] = useState<readonly string[]>([]);
     // Put right, or gone back from, it would be news again.
-    if (mishap === null && dismissed !== null) setDismissed(null);
+    if (dismissed.some((name) => !mishaps.includes(name))) setDismissed(dismissed.filter((name) => mishaps.includes(name)));
     return (
         <span role="status">
-            {mishap !== null && mishap !== dismissed && (
+            {mishaps.some((name) => !dismissed.includes(name)) && (
                 <Note id="goBack">
                     Something went wrong? Drag the timeline back to before it happened, and play on from there.
-                    <Button id="goBackDone" onClick={() => setDismissed(mishap)}>
+                    <Button id="goBackDone" onClick={() => setDismissed(mishaps)}>
                         OK
                     </Button>
                 </Note>

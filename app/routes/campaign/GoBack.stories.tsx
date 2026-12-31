@@ -4,7 +4,7 @@ import { GoBack } from "./GoBack";
 
 const meta = {
     component: GoBack,
-    args: { mishap: "claw" },
+    args: { mishaps: ["claw"] },
 } satisfies Meta<typeof GoBack>;
 
 export default meta;

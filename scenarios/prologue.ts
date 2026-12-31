@@ -619,6 +619,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         ],
         remarks: (player, seen) =>
             withGuns(seen).length > 0 && !holdsGuns(player, seen) ? "We've lost hold of it. Right-click it to grab it again." : undefined,
+        remarksAgain: true,
         asks: "Keep hold of the wreck while the companion takes a gun off it",
         hints: GUNS_LOST,
         job: true,

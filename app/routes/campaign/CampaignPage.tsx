@@ -110,7 +110,7 @@ interface At {
     /** Whether the companion is adrift or on a piece that came away, to be pointed out too. */
     readonly adrift: boolean;
     /** What has gone badly wrong, by name (`Scene.mishaps`). */
-    readonly mishap: string | null;
+    readonly mishaps: readonly string[];
     readonly ended: Ended | null;
 }
 
@@ -126,7 +126,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
             learning: {},
             shows: [],
             adrift: false,
-            mishap: null,
+            mishaps: [],
             ended: null,
         };
     const player = shipIn(seen, PLAYER);
@@ -140,7 +140,10 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     const learnt = player === undefined ? null : learntBy(player);
     const learning = player === undefined ? {} : learningBy(player);
     const adrift = isAstray(player);
-    const mishap = player === undefined || ended !== null ? undefined : PROLOGUE.mishaps?.find(({ when }) => when(player, seen))?.name;
+    const mishaps =
+        player === undefined || ended !== null
+            ? []
+            : (PROLOGUE.mishaps ?? []).filter(({ when }) => when(player, seen)).map(({ name }) => name);
     return {
         step: play.playing,
         remark: remark ?? "",
@@ -150,7 +153,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
         learning,
         shows: step?.shows?.(seen) ?? [],
         adrift,
-        mishap: mishap ?? null,
+        mishaps,
         ended,
     };
 }
@@ -452,7 +455,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
                     <SoundToggle view={view} />
                 </Playback>
-                <GoBack mishap={at.mishap} />
+                <GoBack mishaps={at.mishaps} />
                 {!campaign.saving && (
                     <NotSaving id="notSaving" role="status">
                         Your progress isn't being saved: this browser's storage is full or turned off.
