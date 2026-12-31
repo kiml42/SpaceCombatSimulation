@@ -759,7 +759,8 @@ export function battleView(
     );
 
     const issue = (command: Command): void => {
-        if (!ordersAllowed || rewind === null) return;
+        // Reading on is no order.
+        if ((!ordersAllowed && command.kind !== "readOn") || rewind === null) return;
         // Given where the battle is now, not where a pending seek would have taken it.
         seeking = -1;
         rewind.issue(command);

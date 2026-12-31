@@ -1,6 +1,6 @@
 import { styled } from "@linaria/react";
 import { PICK_PX } from "~/render/camera";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
 import type { Loaded } from "~/campaign/save";
@@ -308,6 +308,17 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const orders = useOrderState(view, () => shown.current);
     const { refit, redesign } = useRefit(view, () => shown.current, at.learnt ?? [], at.learning);
 
+    /** What the player has told their ship to do so far, which reads the line that asked for it. */
+    const told = useSampled(() => view?.orders.filter(({ command: { kind } }) => kind === "order" || kind === "remodel").length ?? 0);
+    const askedAt = talk.isLast && (step?.asks !== undefined || at.call !== null) ? talk.said.length : null;
+    const [toldBefore, setToldBefore] = useState({ line: askedAt, told });
+    if (toldBefore.line !== askedAt || toldBefore.told > told) setToldBefore({ line: askedAt, told });
+    const hasDone = askedAt !== null && toldBefore.line === askedAt && told > toldBefore.told;
+    const readAsked = useEffectEvent(() => talk.answer());
+    useEffect(() => {
+        if (hasDone) readAsked();
+    }, [hasDone]);
+
     useEffect(() => view?.playAs(PLAYER), [view]);
     const isDark = step?.sight === 0;
     /** Whether there is anything to look at yet. */
@@ -320,6 +331,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         view?.frameOn([PLAYER]);
         view?.pick([PLAYER]);
     }, [view]);
+    useEffect(() => view?.allowOrders(isSensing ? OWN_SIDE : false), [view, isSensing]);
     // The long-range sensors find them.
     useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
     // As each step begins, and as it is paused, as someone about to leave might.
@@ -356,16 +368,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         Reflect.set(window, "viewer", next ?? undefined);
         if (next === null) return;
         next.keepView(PAGE);
-        next.allowOrders(OWN_SIDE);
         // Left off, it is found held, to be looked over first.
         next.show(loaded?.play ?? newPrologue(), loaded === null, true, loaded?.orders, undefined, begins, loaded?.from);
         follow(next);
-    };
-    /** Whether doing what the last line asks for reads it too. */
-    const passes = talk.isLast && (step?.asks !== undefined || at.call !== null);
-    const onRedesign = (ships: readonly number[]): void => {
-        if (passes) talk.answer();
-        redesign(ships);
     };
     const onAgain = (): void => {
         const carryOn = pauseView(() => view)();
@@ -420,7 +425,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
                 <FullScreenButton />
-                <Button id="play" disabled={talk.isHeld} onClick={() => view?.setRunning(!running)}>
+                <Button id="play" onClick={() => (talk.isHeld ? talk.play() : view?.setRunning(!running))}>
                     {running ? "Pause" : "Play"}
                 </Button>
                 <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>
@@ -448,7 +453,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     ))}
                     {at.adrift && <Ringed id="adrift" hidden />}
                 </div>
-                <Dark ref={dark} id="dark" data-blind={isDark} />
+                <Dark ref={dark} id="dark" data-blind={!awake} />
                 <Lights ref={lights} id="coreLights" hidden />
                 <Companion
                     key={talk.wound}
@@ -462,10 +467,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                               : step?.asks
                     }
                     isAlone={step?.repeats !== undefined}
-                    isBlank={!awake}
                     waits={talk.waits}
-                    passes={passes}
                     onAnswer={talk.answer}
+                    onPlay={talk.isHeld ? talk.play : undefined}
                 />
                 {ordering && (
                     <OrderBar
@@ -473,7 +477,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                         state={orders}
                         shown={() => shown.current}
                         remodels={false}
-                        {...(at.step < REDESIGNS_FROM ? {} : { onRedesign })}
+                        {...(at.step < REDESIGNS_FROM ? {} : { onRedesign: redesign })}
                     />
                 )}
                 {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
