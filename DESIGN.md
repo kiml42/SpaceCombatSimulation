@@ -1314,7 +1314,9 @@ inside any one file is not contiguous.
   so a hull cut down or welded up still knows what is missing. A piece that flies off as a ship of its own
   rebuilds to the design the ship it came from set out as, so a hull cut in two can grow back into two
   whole ships; wreckage sets out as itself and rebuilds nothing. A lost module is rebuilt only against a
-  whole module of the hull it shared a weld with, in the same tiers as mending. **Its walls go up first**:
+  whole module of the hull it shared a weld with, in the same tiers as mending. In each tier the one nearest to
+  finished comes first, of those with room for another robot, so that one gun works before the next is begun, one held up coming last:
+  then the one fewest robots are after, and the nearest. **Its walls go up first**:
   a shell (`DesignModule.shell`), drawn and hit as structure, laid along the face it is built against and
   growing across the module in `SHELL_STEPS` steps — a strip of a box, a triangle of a triangle — each step
   a remade hull, as a severed one is. A kilogram of wall is the work of mending a kilogram's worth of

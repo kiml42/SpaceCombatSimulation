@@ -15,6 +15,7 @@ import {
     ROBOT_MASS,
     ROBOT_REFILL_TIME,
     partPriority,
+    type ModuleStats,
 } from "./modules.js";
 import { ceil, length, max, min } from "./math.js";
 import {
@@ -35,6 +36,7 @@ import type { World } from "./world.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import { type Ships, repairTier } from "./ships.js";
 import * as shipRebuild from "./shipRebuild.js";
+import type { Rebuild } from "./shipRebuild.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import type { Rng } from "./rng.js";
@@ -538,6 +540,8 @@ export function buildOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
     }
     robot.charge -= put * charge;
     robot.metal -= put * waste;
+    // It found something to do, so it looks again once refilled.
+    if (put > 0) robot.idleAt = -1;
     // Out of what this needs, short of finishing it: home for more.
     if (short && more) {
         sendHome(ships, b, design, robot, owner, m);
@@ -964,8 +968,9 @@ export function recallAway(ships: Ships, b: number, design: ShipDesign, f: numbe
  * Give a robot something of its ship's launch design to rebuild, once there
  * is nothing to mend: the fittings of a module whose walls are up, the
  * walls of a shell, or a module lost, against a module of its hull that is
- * whole. The first tier with anything in it, of that what fewest robots are
- * after, the nearest of those. Says whether it found anything.
+ * whole. The first tier with anything in it, of that what has room for
+ * another robot, then what is nearest to finished, what fewest robots are
+ * after, and the nearest. Says whether it found anything.
  */
 export function sendToBuild(
     ships: Ships,
@@ -983,6 +988,8 @@ export function sendToBuild(
     pick.best = -1;
     pick.build = -1;
     pick.tier = Infinity;
+    pick.isFull = true;
+    pick.done = -1;
     pick.crowd = Infinity;
     pick.dist = Infinity;
     // Refitted, what flies and works on the ship goes up first, to get more of the work going sooner.
@@ -992,7 +999,19 @@ export function sendToBuild(
         // Building takes metal: a trip's worth not to be had, nothing to build with.
         if (!affords(ships, b, m, design, m, robot)) continue;
         if (design.modules[m]!.shell !== undefined || ships.damage.unbuiltAt(b, m) > 0)
-            consider(pick, design, launch, robots, robot, dist, refit, m, -1, originTier(design, m));
+            consider(
+                pick,
+                design,
+                launch,
+                robots,
+                robot,
+                dist,
+                refit,
+                m,
+                -1,
+                originTier(design, m),
+                builtShare(ships, b, design, rebuild, m),
+            );
     }
     if (rebuild.frame >= 0) {
         const compiled = originOf(design, rebuild.frame).design;
@@ -1010,7 +1029,20 @@ export function sendToBuild(
                 if (design.modules[m]!.shell !== undefined || originOf(design, m).design !== compiled) continue;
                 // Refitted, what is in the way comes down before this goes up.
                 if (ships.refitting[owner] === 1 && shipRebuild.inTheWay(design, rebuild, launch, l)) continue;
-                consider(pick, design, launch, robots, robot, dist, refit, m, l, repairTier(launch, l));
+                const { stats } = launch.modules[l]!;
+                consider(
+                    pick,
+                    design,
+                    launch,
+                    robots,
+                    robot,
+                    dist,
+                    refit,
+                    m,
+                    l,
+                    repairTier(launch, l),
+                    isHeldUp(rebuild, l, stats) ? HELD_UP : rebuild.work[l]! / dryMass(stats),
+                );
             }
         }
     }
@@ -1021,7 +1053,29 @@ export function sendToBuild(
 }
 
 /** What `sendToBuild` has found so far: kept, so looking allocates nothing. */
-const PICK = { best: -1, build: -1, tier: Infinity, crowd: Infinity, dist: Infinity };
+const PICK = { best: -1, build: -1, tier: Infinity, isFull: true, done: -1, crowd: Infinity, dist: Infinity };
+
+/** What there is of a module to build, kg: its walls and its fittings. */
+const dryMass = (stats: ModuleStats): number => stats.structureMass + fittingOf(stats);
+
+/** How much of a module counts as built while it is held up: less than of one not begun, so whatever can go on comes first. */
+const HELD_UP = -1;
+
+/** Whether launch module `l`'s next step is worked for and waiting to go up, on room or on metal. */
+const isHeldUp = (rebuild: Rebuild, l: number, stats: ModuleStats): boolean => rebuild.work[l]! >= stats.structureMass / SHELL_STEPS;
+
+/** How much of module `m` of body `b`, a shell or one being fitted out, has been built, 0 to 1, or `HELD_UP`. */
+function builtShare(ships: Ships, b: number, design: ShipDesign, rebuild: Rebuild, m: number): number {
+    const origin = originOf(design, m);
+    const { stats } = origin.design.modules[origin.module]!;
+    const whole = dryMass(stats);
+    const { shell } = design.modules[m]!;
+    if (shell === undefined) return 1 - ships.damage.unbuiltAt(b, m) / whole;
+    const l = rebuild.at.indexOf(m);
+    if (l < 0) return shell.share * (stats.structureMass / whole);
+    if (isHeldUp(rebuild, l, stats)) return HELD_UP;
+    return (shell.share * stats.structureMass + rebuild.work[l]!) / whole;
+}
 
 /** How many of `robots` but `robot` are after building part `l` at module `m`. */
 function crowdOf(robots: readonly Robot[], robot: Robot, m: number, l: number): number {
@@ -1033,7 +1087,7 @@ function crowdOf(robots: readonly Robot[], robot: Robot, m: number, l: number): 
     return crowd;
 }
 
-/** Part `l` built at module `m` (a fitting or shell where -1), in tier `kept`, taken into `pick` if it is the best yet. */
+/** Part `l` built at module `m` (a fitting or shell where -1), in tier `kept` and `done` of it built, taken into `pick` if it is the best yet. */
 function consider(
     pick: typeof PICK,
     design: ShipDesign,
@@ -1045,14 +1099,28 @@ function consider(
     m: number,
     l: number,
     kept: number,
+    done: number,
 ): void {
     const kind = l >= 0 ? launch.modules[l]!.spec.kind : originOf(design, m).design.modules[originOf(design, m).module]!.spec.kind;
     const tier = refit && workforce(kind) ? -Infinity : kept;
     const crowd = crowdOf(robots, robot, m, l);
-    if (tier < pick.tier || (tier === pick.tier && (crowd < pick.crowd || (crowd === pick.crowd && dist[m]! < pick.dist)))) {
+    const isFull = crowd >= robotsOn((l >= 0 ? launch : design).modules[l >= 0 ? l : m]!.spec);
+    if (
+        tier !== pick.tier
+            ? tier < pick.tier
+            : isFull !== pick.isFull
+              ? pick.isFull
+              : done !== pick.done
+                ? done > pick.done
+                : crowd !== pick.crowd
+                  ? crowd < pick.crowd
+                  : dist[m]! < pick.dist
+    ) {
         pick.best = m;
         pick.build = l;
         pick.tier = tier;
+        pick.isFull = isFull;
+        pick.done = done;
         pick.crowd = crowd;
         pick.dist = dist[m]!;
     }
