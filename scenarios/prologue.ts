@@ -436,6 +436,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "Looks like you've set the course, but we're still not moving.",
             "Ah. We don't have an engine, we'll need one of those.",
             "I'll use some of your metal to build one. Just give me a minute.",
+            "Zoom in by scrolling if you want to watch me work.",
         ],
         asks: "Wait while the companion builds an engine",
         job: true,
