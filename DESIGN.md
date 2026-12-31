@@ -91,10 +91,10 @@ inside any one file is not contiguous.
   drawing, it goes where it is let go of, onto the hull as a drag of a module already there does, and is not
   added if let go of off the drawing. Either way it is sized for the ship (`sizedToShip`): as big as the module of its kind last selected, or
   else the last of its kind on it, or with none at its usual size scaled as though the ship were finished but for it — by the square root of the
-  ship's module area against 49 m², about five usual cores', rounded to 1, 2 or 5 times a power of ten — so a
-  turret on a bare core comes at half its usual length and width, and on a ship built out with structure and
+  ship's module area against 196 m², about a stock corvette's, rounded to 1, 2 or 5 times a power of ten — so a
+  turret on a bare core comes at a fifth of its usual length and width, and on a ship built out with structure and
   tanks bigger. It is the same size at any zoom; a pad, port or slipway, sized for the craft it takes, and
-  anything on a blank ship keep their usual size. Each side is then rounded (`neatSides`) to a multiple of
+  anything on a blank ship keep their usual size, and a robot bay always has room for a robot. Each side is then rounded (`neatSides`) to a multiple of
   twice every grid step the module would be laid out on by hand, so both its edges land on the grid: a 1.5 m
   side comes as 1.6 m, on 5 cm grids and finer. Every weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of the ship's area, not its mass, since one weapon is far heavier than another of the same size. With an assembly selected it goes into that assembly, and so into every copy. Modules are
   clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
