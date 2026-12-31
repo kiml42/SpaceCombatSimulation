@@ -6,6 +6,7 @@ import { movePlacement, positionHandle, removeCopy, takeOutOfAssembly } from "..
 import {
     addMirrored,
     centred,
+    isTwin,
     joinMirror,
     mirrorGroup,
     mirrorSelection,
@@ -149,7 +150,7 @@ describe("mirror mode", () => {
     });
 
     it("mirrors what is selected as one undo step, keeping it selected, where nothing is in the way", () => {
-        const doc = new EditorDocument(ship([core, block(4, -3), block(0, 6), block(0, -6), block(4, 0.8), block(8, 0)]));
+        const doc = new EditorDocument(ship([core, block(4, -3), block(0, 6), { ...core, y: -6 }, block(4, 0.8), block(8, 0)]));
         doc.select([{ index: 1, copy: 0 }]);
         expect(mirrorSelection(doc)).toBe(true);
         expect(ys(doc.blueprint).sort((a, b) => a - b)).toEqual([-6, -3, 0, 0, 0.8, 3, 6]);
@@ -160,6 +161,75 @@ describe("mirror mode", () => {
         for (const index of [2, 4, 5]) {
             doc.select([{ index, copy: 0 }]);
             expect(mirrorSelection(doc)).toBe(false);
+        }
+    });
+
+    const engine = (y: number, more: Partial<ModuleSpec> = {}): ModuleSpec => ({
+        kind: "engine",
+        x: -2.25,
+        y,
+        angle: Math.PI,
+        length: 0.5,
+        width: 0.5,
+        nozzle: 0.5,
+        ...more,
+    });
+    const engines = (bp: Blueprint) => drawn(bp).filter((m) => m.kind === "engine");
+
+    it("replaces a loose twin with the reflection of an engine dragged opposite it, as part of the drag", () => {
+        const doc = new EditorDocument(ship([core, engine(-1.75, { priority: 2 }), engine(-1.25, { priority: 4 })]));
+        doc.setMirrorMode(true);
+        const origin = doc.view.origins[2]!;
+        doc.select(origin.path);
+        doc.apply(movePlacement(doc.blueprint, origin, 0, 3)!);
+        expect(sortSelection(doc)).toBe(true);
+        expect(engines(doc.blueprint).map((m) => [m.y, m.priority])).toEqual([
+            [1.75, 4],
+            [-1.75, 4],
+        ]);
+        // Still the one dragged, though the list it is on is shorter.
+        expect(mirrorSide(doc.blueprint, doc.selection!)).toBe("left");
+        expect(doc.view.modules[doc.selectedModules()[0]!]!.y).toBe(1.75);
+        doc.undo();
+        expect(engines(doc.blueprint).map((m) => m.y)).toEqual([-1.75, -1.25]);
+    });
+
+    it("replaces a loose twin of a module added, or of a mirrored one dragged, in mirror mode only", () => {
+        const doc = new EditorDocument(ship([core, engine(-1.75)]));
+        doc.setMirrorMode(true);
+        const arrived = arrival(doc, engine(0))!;
+        const placed = settled(arrived, arriveAt(arrived, -2.25, 1.75, 0, 0.1, 0.25, true));
+        expect(engines(placed.blueprint).map((m) => m.y)).toEqual([1.8, -1.8]);
+        expect(drawn(placed.blueprint)[placed.drawn]!.y).toBe(1.8);
+
+        const beside = addMirrored(ship([core, engine(-1.75)]), engine(-1.75))!;
+        // Put on the right, on top of the loose one: only the reflection replaces.
+        expect(engines(sortPlaced(beside.blueprint, beside.path, true).blueprint)).toHaveLength(3);
+        const opposite = addMirrored(ship([core, engine(-1.75)]), engine(1.75))!;
+        expect(engines(sortPlaced(opposite.blueprint, opposite.path, true).blueprint)).toHaveLength(2);
+        expect(sortPlaced(opposite.blueprint, opposite.path, false).blueprint).toBe(opposite.blueprint);
+    });
+
+    it("counts as a twin one a little off in place, size and settings, but not another kind, facing or place", () => {
+        const at = engine(-1.75);
+        expect(isTwin(at, engine(-1.75, { priority: 3, nozzle: 0.3 }))).toBe(true);
+        expect(isTwin(at, engine(-1.65, { length: 0.6, width: 0.6 }))).toBe(true);
+        expect(isTwin(at, engine(-1.75, { angle: -Math.PI + 0.1 }))).toBe(true);
+        expect(isTwin(at, engine(-1.75, { angle: 0 }))).toBe(false);
+        expect(isTwin(at, engine(-1.75, { length: 1, width: 1 }))).toBe(false);
+        expect(isTwin(at, engine(-1.25))).toBe(false);
+        expect(isTwin(at, { kind: "structure", x: -2.25, y: -1.75, length: 0.5, width: 0.5 })).toBe(false);
+        expect(isTwin(block(0, 3), { ...block(0, 3), angle: Math.PI })).toBe(true);
+    });
+
+    it("mirrors a hand-made pair, picked alone or together, into one mirrored module", () => {
+        for (const picked of [[1], [1, 2], [2, 1]]) {
+            const doc = new EditorDocument(ship([core, block(4, 3), block(4, -3)]));
+            doc.select(null);
+            for (const index of picked) doc.togglePath([{ index, copy: 0 }]);
+            expect(mirrorSelection(doc)).toBe(true);
+            expect(ys(doc.blueprint)).toEqual([0, 3, -3]);
+            expect(doc.selections).toHaveLength(1);
         }
     });
 
