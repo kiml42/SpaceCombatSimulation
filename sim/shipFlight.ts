@@ -362,7 +362,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                     radial = shipClaw.squareUp(ships, bodies, i, b, tb, claw, standOff);
                     wantAngle = ships.gripHeading;
                 } else {
-                    wantAngle = atan2(bodies.y[tb]! - bodies.y[b]!, bodies.x[tb]! - bodies.x[b]!) - jaws;
+                    wantAngle = shipClaw.jawsBearing(ships, bodies, i, b, tb, claw) - jaws;
                     const backs = !onward && !ships.isAsteroid(target) && shipClaw.backsOff(ships, bodies, i, b, tb);
                     radial = shipClaw.grapple(ships, bodies, i, b, tb, claw, wantAngle, standOff || backs);
                     const burn =

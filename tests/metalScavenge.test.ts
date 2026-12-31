@@ -24,7 +24,7 @@ function scene(design: Blueprint): ReturnType<typeof makeBattle<{ s: number; w: 
     return makeBattle({ seed: 7 }, (ships, world) => {
         const s = ships.spawn(world, { design: compileBlueprint(design), x: 0, y: 0, angle: 0, team: 0 });
         const corvette = compileBlueprint(CORVETTE);
-        const w = ships.spawn(world, { design: corvette, x: 300, y: 40, angle: 2, team: 1 });
+        const w = ships.spawn(world, { design: corvette, x: 300, y: 30, angle: 2, team: 1 });
         // Its cores shot out: a hulk, and nothing of its own mending it.
         const body = world.bodies.indexOf(ships.body(w));
         for (const core of corvette.cores) ships.damage.absorb(body, core, corvette.modules[core]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
