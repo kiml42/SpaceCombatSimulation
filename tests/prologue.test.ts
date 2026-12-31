@@ -28,10 +28,11 @@ const LIMITS: Record<string, number> = {
     looking_round: 2,
     control: 1,
     first_engine: 25,
-    setting_off_again: 5,
+    setting_off_again: 12,
     first_move: 1,
     setting_off: 6,
     second_engine: 15,
+    both_engines: 8,
     redesigning: 62,
     taking_claw: 110,
     bringing_claw: 60,
@@ -209,14 +210,25 @@ describe("the prologue", () => {
         for (let i = 0; i < 6; i++) run.step();
         playTo(run, stepAt("first_engine"));
         expect([bodies.vx[b], bodies.vy[b], bodies.angularVel[b]]).toEqual([0, 0, 0]);
-        playTo(run, stepAt("second_engine"));
+        // Right round once, or about that, before another is thought of.
+        let turned = 0;
+        while (run.playing < stepAt("second_engine") && turned < 20) {
+            run.step();
+            turned += bodies.angularVel[b]! * run.dt;
+        }
+        expect(turned / (2 * Math.PI)).toBeCloseTo(1, 0);
         const one = bodies.angularVel[b]!;
+        playTo(run, stepAt("both_engines"));
+        const both = bodies.angularVel[b]!;
+        expect(both).toBeGreaterThan(one);
         playTo(run, stepAt("redesigning"));
         const two = bodies.angularVel[b]!;
-        expect(two).toBeGreaterThan(one);
+        expect(two).toBeGreaterThan(both + 0.5);
         for (let i = 0; i < 60 * 120; i++) run.step();
         expect(run.playing).toBe(stepAt("redesigning"));
         expect(bodies.angularVel[b]).toBeCloseTo(two, 1);
+        // Left drifting, it goes by the wreck without knocking off the claw the player is to be sent for.
+        expect(run.ships.currentStructure(CLAW_DERELICT).modules.some(({ spec }) => spec.kind === "claw")).toBe(true);
         // Nor is anything said of a design the player has not touched.
         const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
         expect(PROLOGUE_STEPS[run.playing]!.remarks!(shipIn(seen, PLAYER)!, seen, 60)).toBeUndefined();

@@ -281,8 +281,8 @@ const whole = ({ refitting, integrity }: ShipView): boolean => refitting !== tru
 const closest = (player: ShipView, seen: Snapshot): number =>
     raiders(seen).reduce((near, { x, y }) => math.min(near, math.distance(player.x, player.y, x, y)), Infinity);
 
-/** Faster than a ship that can steer ever turns itself, rad/s. */
-const SPINNING = 1;
+/** What one engine off to the side has a ship at by the time it has turned right round, rad/s. */
+const SPINNING = 1.5;
 /** Slower than anyone would call spinning, rad/s. */
 const STILL = 0.1;
 const spin = (ship: ShipView): number => math.abs(ship.angularVel!);
@@ -448,25 +448,30 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         // Held for this with the engine just done, to be looked at before it spins the ship.
         says: ["There you go, one engine."],
         remarks: (player) => ((player.orders?.length ?? 0) === 0 ? "Tell us to go over there again." : "And we're off!"),
-        // Its orders still stand, so it is off as soon as that is read.
+        // Its orders still stand, so it is off as soon as that is read, and once round before anything is said of it.
         goal: (player) => spin(player) > SPINNING,
     },
     {
         name: "second_engine",
         shows: () => [CLAW_DERELICT],
-        remarks: (_player, _seen, spent) =>
-            spent < 4 ? "Round and round." : "It must need more push. I'll put another one in, right next to it.",
+        says: ["I've heard about pairs of engines, so let's try that."],
         asks: "Wait while the companion builds another engine",
         job: true,
         begins: () => [build(SECOND_ENGINE)],
         goal: has("engine", 2),
     },
     {
+        name: "both_engines",
+        shows: () => [CLAW_DERELICT],
+        remarks: (_player, _seen, spent) => (spent < 3.5 ? "Done, let's see if that helps." : "If anything, that's just making it worse."),
+        // Long enough to see it spin faster, and to read that. A second more has it drift into the wreck and knock the claw off.
+        goal: (_player, _seen, spent) => spent > 7,
+    },
+    {
         name: "redesigning",
         says: [
-            "That's worse. How is that worse? I'm shutting them both off.",
-            "I'm good at building. Knowing what goes where, it turns out, less so.",
-            "Would you have a go at planning where the engines go? Press Redesign, down at the bottom, and I'll build whatever you draw.",
+            "I'm good at fixing things, but I've always had a blueprint to follow for building things before.",
+            "Maybe you'd do a better job. Press Redesign at the bottom of your screen. Move the engines to the right places, and I'll take apart the old ones and build new ones for you.",
         ],
         // Or a player who takes their time has a spin too fast to ever stop.
         begins: () => [{ kind: "stop", ships: [PLAYER] }, build(LESSON_LEARNT)],
