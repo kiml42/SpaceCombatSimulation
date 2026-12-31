@@ -254,7 +254,7 @@ const ENOUGH_METAL = 13000;
 const metal = ({ currentStructure, metal }: ShipView): number =>
     currentStructure.modules.reduce((kg, { stats }, m) => kg + (stats.metal > 0 ? metal![m]! * stats.metal : 0), 0);
 /** Whether enough of the gun derelict's guns has been taken apart to learn how to build one: one of them, if it was not knocked about. */
-const gunLearnt: Goal = (player) => experienceOf(player, "hullGun") === 1;
+const gunLearnt = (player: ShipView): boolean => experienceOf(player, "hullGun") === 1;
 /** The derelict's guns, on it or on what has broken off it: there is no other ship with one while they are wanted. */
 const withGuns = (seen: Snapshot): number[] =>
     seen.ships
@@ -264,12 +264,25 @@ const withGuns = (seen: Snapshot): number[] =>
 
 /** Whether the player's ship has hold of a wreck with one of those guns on it. */
 const holdsGuns = (player: ShipView, seen: Snapshot): boolean => withGuns(seen).some((ship) => shipIn(seen, ship)!.body === player.body);
-/** For a player who has knocked off both guns, before or after grabbing the wreck. */
-const GUNS_LOST: Hint = {
-    after: 1,
-    when: (_, seen) => withGuns(seen).length === 0,
-    says: "That's both guns gone, and too smashed up to learn it all from. Wind the timeline back, and let's be gentler with them.",
-};
+/** For a player with neither gun left and not enough learnt from them, whether they were taken apart or only knocked off. */
+const GUNS_LOST: readonly Hint[] = [
+    {
+        after: 1,
+        when: (player, seen) => withGuns(seen).length === 0 && experienceOf(player, "hullGun") > 0 && !gunLearnt(player),
+        says: "I've taken the guns apart completely, but there wasn't enough left for me to work out how to build one. Hopefully we're not going to have to fight anything.",
+    },
+    {
+        after: 1,
+        when: (player, seen) => withGuns(seen).length === 0 && experienceOf(player, "hullGun") === 0,
+        says: "That's both guns gone, and I didn't get to learn anything from either.",
+    },
+    // The story goes no further without a gun.
+    {
+        after: 1,
+        when: (player, seen) => withGuns(seen).length === 0 && !gunLearnt(player),
+        says: "If you'd rather have a gun, wind the timeline back, and let's be gentler with them.",
+    },
+];
 
 /** Whether the claw derelict's claw has been taken apart, down to the last of its walls: no less of a smashed one is enough. */
 const clawLearnt: Goal = (player) => experienceOf(player, "claw") === 1;
@@ -594,10 +607,10 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         asks: "Right-click the ringed wreck to grab it",
         hints: [
             { after: 45, when: (player, seen) => near(player, shipIn(seen, GUN_DERELICT)) && !holdsStill(player), says: LOOK_AT_OTHERS },
-            GUNS_LOST,
+            ...GUNS_LOST,
         ],
         job: true,
-        goal: (player, seen, spent) => holdsGuns(player, seen) || gunLearnt(player, seen, spent),
+        goal: (player, seen) => holdsGuns(player, seen) || gunLearnt(player),
     },
     {
         name: "claiming_gun_derelict",
@@ -608,7 +621,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         remarks: (player, seen) =>
             withGuns(seen).length > 0 && !holdsGuns(player, seen) ? "We've lost hold of it. Right-click it to grab it again." : undefined,
         asks: "Keep hold of the wreck while the companion takes a gun off it",
-        hints: [GUNS_LOST],
+        hints: GUNS_LOST,
         job: true,
         goal: gunLearnt,
     },

@@ -385,18 +385,22 @@ describe("the prologue", () => {
         expect([run.playing > taking, learnt, told]).toEqual(speed === 18 ? [false, false, true] : [true, true, false]);
     });
 
-    it("rings the guns wherever they are, and says to go back once both are gone and nothing learnt", () => {
+    it("rings the guns wherever they are, and tells of both being gone by what was learnt from them", () => {
         const run = prologue(31);
         playTo(run, stepAt("first_move"));
         const { hints, shows } = PROLOGUE_STEPS[STRIPPING]!;
         const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
-        const says = (): boolean =>
-            hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen, 60));
+        const said = (parts: number, sound: number): string[] => {
+            const player = { ...shipIn(seen, PLAYER)!, takenApart: { hullGun: { parts, sound } } };
+            return hints!.filter(({ when }) => when(player, seen, 60)).map(({ says }) => says.split(/[,.]/)[0]!);
+        };
         expect(shows!(seen)).toEqual([GUN_DERELICT]);
-        expect(says()).toBe(false);
+        expect(said(0, 0)).toEqual([]);
         seen.shipCount--;
         expect(shows!(seen)).toEqual([]);
-        expect(says()).toBe(true);
+        expect(said(0, 0)).toEqual(["That's both guns gone", "If you'd rather have a gun"]);
+        expect(said(1, 0)).toEqual(["I've taken the guns apart completely", "If you'd rather have a gun"]);
+        expect(said(1, 1)).toEqual([]);
     });
 
     it("is lost with the core, worn down or cut away, or with the companion", () => {
