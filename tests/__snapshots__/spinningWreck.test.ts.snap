@@ -1,5 +1,41 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`Spinning Wreck > No forward engines, gun wreck at 0.5 rad/s 1`] = `
+{
+  "caught": "2 of 8",
+  "each": {
+    "0": "not by 120 s",
+    "1": "not by 120 s",
+    "2": "not by 120 s",
+    "3": "held at 77.67 s, turning at 0.06 rad/s, dry 63.8 t of 64.4 t",
+    "4": "not by 120 s",
+    "5": "not by 120 s",
+    "6": "held at 77.75 s, turning at 0.06 rad/s, dry 63.8 t of 64.4 t",
+    "7": "not by 120 s",
+  },
+  "hardest": "3.3 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > No forward engines, gun wreck still 1`] = `
+{
+  "caught": "2 of 8",
+  "each": {
+    "0": "not by 120 s",
+    "1": "not by 120 s",
+    "2": "held at 85.67 s, turning at 0.00 rad/s, dry 63.8 t of 64.4 t",
+    "3": "held at 86.25 s, turning at 0.00 rad/s, dry 63.8 t of 64.4 t",
+    "4": "not by 120 s",
+    "5": "not by 120 s",
+    "6": "not by 120 s",
+    "7": "not by 120 s",
+  },
+  "hardest": "1.3 m/s",
+  "welded": "0 of 8",
+}
+`;
+
 exports[`Spinning Wreck > No reverse engines, gun wreck at 0.5 rad/s 1`] = `
 {
   "caught": "5 of 8",

@@ -78,6 +78,20 @@ describe("what the companion says", () => {
         }
     });
 
+    it("takes an answer given just as a try has been there to read whole", () => {
+        const { talk, issue } = talking(0);
+        act(() => vi.advanceTimersByTime(3000));
+        act(() => {
+            const { answer } = talk();
+            // Whole by now, and the page not drawn again since.
+            vi.advanceTimersByTime(1500);
+            answer();
+        });
+        act(() => vi.advanceTimersByTime(100));
+        expect(issue).toHaveBeenCalledTimes(1);
+        expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
+    });
+
     it("comes a line at a time, the battle held from the step it begins on until the last is read", () => {
         const { talk, running, reach, update } = talking(0);
         reach(GREETING);
