@@ -3,6 +3,7 @@ import type { EditorDocument } from "~/editor/document";
 import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~/editor/stats";
 import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
 import { outlook } from "~/editor/outlook";
+import type { RefitMetal } from "~/editor/refitMetal";
 import { designWarnings, isIgnored } from "~/editor/warnings";
 import { Button } from "~/ui/buttons/Button";
 import { WarningList } from "~/ui/dialogs/WarningList";
@@ -294,7 +295,32 @@ export function ShipProblems({
 }
 
 /** A ship already built to the design as it was opened, or as it is in a battle, refitted to this one: what is built and taken down. */
-export function ShipRefit({ doc, inBattle = false }: { readonly doc: EditorDocument; readonly inBattle?: boolean }) {
+const weight = (kg: number): string => (kg < 1000 ? `${Math.ceil(kg)} kg` : `${numbers(kg / 1000, 1)} t`);
+
+/** What to warn a player of before they send for a refit that would go as `metal` has it; null where there is plenty. */
+export function metalWarning({ short, shells }: RefitMetal): string | null {
+    if (short > 0) return `Not enough metal to finish this: ${weight(short)} short. It would stop part built until you salvage more.`;
+    if (shells === null || !shells.few) return null;
+    if (shells.count === 0) return "This would use up the metal your guns make shells from.";
+    return `This would leave metal for only ${shells.count} ${shells.count === 1 ? "shell" : "shells"}.`;
+}
+
+function MetalLine({ metal }: { readonly metal: RefitMetal }) {
+    const { aboard, needed, salvaged, left, short, shells } = metal;
+    const back = salvaged > 0 ? `, ${weight(salvaged)} back from what comes down` : "";
+    const after =
+        short > 0 ? "" : `, leaving ${weight(left)}${shells === null ? "" : `, or ${numbers(shells.count, 0)} shells for its biggest gun`}`;
+    return <p id="refitMetal">{`Metal: ${weight(aboard)} aboard, ${weight(needed)} to build and mend it${back}${after}.`}</p>;
+}
+
+export interface ShipRefitProps {
+    readonly doc: EditorDocument;
+    readonly inBattle?: boolean;
+    /** What it does to the metal of the ship it is for; null where that is not known. */
+    readonly metal?: RefitMetal | null;
+}
+
+export function ShipRefit({ doc, inBattle = false, metal = null }: ShipRefitProps) {
     const refit = doc.refit;
     if (refit === null) return null;
     return (
@@ -302,6 +328,7 @@ export function ShipRefit({ doc, inBattle = false }: { readonly doc: EditorDocum
             <h2>Refit</h2>
             <div id="refit">
                 <p>{`${inBattle ? "From the ship as it is now" : "A ship built as it was opened, refitted to this"}: ${refit.built.length} built (green), ${refit.takenDown.length} taken down (dashed).`}</p>
+                {refit.refused === null && metal !== null && <MetalLine metal={metal} />}
                 {refit.refused !== null ? (
                     <Warn>
                         <p>{`It could not be refitted: ${refit.refused}.`}</p>

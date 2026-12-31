@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test";
 import { ObservedStorage, memoryStore } from "~/features/storage/observedStorage";
 import { StorageProvider } from "~/features/storage/StorageProvider";
-import { comingDown, heldBattle, shipIntegrity, stillToBuild } from "~/editor/battleShip";
+import { comingDown, heldBattle, shipIntegrity, shipMetal, stillToBuild } from "~/editor/battleShip";
 import { Flashes } from "~/render/flashes";
 import { fromFrame, toFrame } from "~/render/frame";
 import { sidesOf } from "~/render/teams";
@@ -107,6 +107,32 @@ export const PartWayThrough: Story = {
         await waitFor(() => expect(refit).toHaveTextContent("1 taken down"));
         await userEvent.click(within(canvasElement).getByRole("button", { name: "Undo" }));
         await waitFor(() => expect(refit).toHaveTextContent("2 taken down"));
+    },
+};
+
+const add = async (canvas: HTMLElement, kind: string): Promise<void> => {
+    await waitFor(() => expect(canvas.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
+    await userEvent.click(tile(canvas, kind));
+};
+
+/** With too little metal aboard for what is added, it says so beside Done, but still lets it be sent. */
+export const TooLittleMetal: Story = {
+    args: { ...InABattle.args, metal: { ...shipMetal(ship), aboard: 0 }, onSwing: fn(() => Promise.resolve()) },
+    play: async ({ canvasElement }) => {
+        await add(canvasElement, "structure");
+        await waitFor(() => expect(canvasElement.querySelector("#refitMetalWarning")).toHaveTextContent("Not enough metal to finish this"));
+        await expect(canvasElement.querySelector("#refitMetal")).toHaveTextContent("0 kg aboard");
+    },
+};
+
+/** With plenty aboard, it says how much would be left. */
+export const PlentyOfMetal: Story = {
+    args: { ...InABattle.args, metal: { ...shipMetal(ship), aboard: 1e5 }, onSwing: fn(() => Promise.resolve()) },
+    play: async ({ canvasElement }) => {
+        await add(canvasElement, "structure");
+        await waitFor(() => expect(canvasElement.querySelector("#refitMetal")).toHaveTextContent("100 t aboard"));
+        await expect(canvasElement.querySelector("#refitMetal")).toHaveTextContent("leaving");
+        await expect(canvasElement.querySelector("#refitMetalWarning")).toBeEmptyDOMElement();
     },
 };
 

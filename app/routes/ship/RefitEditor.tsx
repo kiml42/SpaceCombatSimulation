@@ -1,12 +1,13 @@
 import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import type { ComingDown, HeldBattle } from "~/editor/battleShip";
+import type { ComingDown, HeldBattle, ShipMetal } from "~/editor/battleShip";
 import { EditorDocument } from "~/editor/document";
+import { refitMetal } from "~/editor/refitMetal";
 import { useLibrary } from "~/features/storage/useLibrary";
 import type { Seat } from "~/render/swing";
 import type { Blueprint, ShipModuleKind, Unbuilt } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
-import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
+import { metalWarning, ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
 import { useShipEditing } from "./useShipEditing";
 
@@ -58,6 +59,10 @@ const Bar = styled.div`
     }
 `;
 
+const MetalWarning = styled.span`
+    color: var(--colour-warning);
+`;
+
 const Grow = styled.span`
     flex: 1;
 `;
@@ -71,6 +76,8 @@ export interface RefitEditorProps {
     readonly leftOn?: readonly ComingDown[];
     /** Its parts still to be built (`stillToBuild`). */
     readonly unbuilt?: Unbuilt;
+    /** The metal it has to be rebuilt with (`shipMetal`), to warn of too little; not known without. */
+    readonly metal?: ShipMetal;
     /** The kinds it may be given; every kind where null. */
     readonly unlocked?: readonly ShipModuleKind[] | null;
     /** The kinds it may not that are shown as locked, rather than left out. */
@@ -89,6 +96,7 @@ export function RefitEditor({
     integrity,
     leftOn = [],
     unbuilt,
+    metal,
     unlocked = null,
     known,
     battle,
@@ -110,6 +118,13 @@ export function RefitEditor({
         integrity: new Map([...integrity, ...doc.leftOnKeys.map((key, i) => [key, leftOn[i]!.left] as const)]),
         battle,
     }));
+    const [held] = useState(
+        () =>
+            metal && {
+                ...metal,
+                standing: new Map([...metal.standing, ...doc.leftOnKeys.map((key, i) => [key, leftOn[i]!.standing] as const)]),
+            },
+    );
     /** Whether the battle is what is seen: before its view has swung to the ship, and once this is done with. */
     const [away, setAway] = useState(onSwing !== undefined);
     const leaving = useRef(false);
@@ -160,6 +175,9 @@ export function RefitEditor({
     };
 
     const problem = doc.view.problems[0] ?? doc.refit?.refused ?? null;
+    const { design } = doc.view;
+    const spends = held && design !== null && doc.refit?.refused === null ? refitMetal(doc.refit, design, held) : null;
+    const warning = spends && metalWarning(spends);
     const damaged = [...integrity].some(([key, left]) => left < 1 && unbuilt?.has(key) !== true);
     // Sent back as it was, it is still to be built where any of it is not.
     const building = (unbuilt?.size ?? 0) > 0;
@@ -181,6 +199,9 @@ export function RefitEditor({
             <Bar>
                 <h2 id="refitTitle">{`Redesigning ${blueprint.name}`}</h2>
                 <Grow />
+                <MetalWarning id="refitMetalWarning" role="status">
+                    {warning}
+                </MetalWarning>
                 <Button id="refitUndo" disabled={!doc.canUndo} onClick={edits.undo}>
                     Undo
                 </Button>
@@ -216,7 +237,7 @@ export function RefitEditor({
                         onShow={(modules) => edits.engine?.show(modules)}
                     />
                 </section>
-                <ShipRefit doc={doc} inBattle />
+                <ShipRefit doc={doc} inBattle metal={spends} />
                 {(doc.refit?.takenDown.length ?? 0) > 0 && <Note id="refitKeep">Click a dashed module to keep it after all.</Note>}
                 {damaged && <Note id="refitDamage">Drawn as damaged as it is in the battle. Its robots mend it as they build.</Note>}
                 <section>
