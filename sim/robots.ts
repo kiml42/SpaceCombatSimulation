@@ -11,7 +11,6 @@ import {
     type ModuleSpec,
     ROBOT_CHARGE,
     ROBOT_LOAD,
-    ROBOT_REFILL_TIME,
     ROBOT_REPAIR_RATE,
     ROBOT_SPEED,
     robotMassIn,
@@ -60,22 +59,24 @@ export interface Robot {
     build: number;
     /** Whether `target` is wreckage it is taking apart rather than its own hull. */
     strip: boolean;
-    /** Metal it has taken off wreckage and is carrying home to its bay's holds, kg. */
-    cargo: number;
+    /**
+     * Metal in its own hold, kg, picked up from its bay's holds or taken off
+     * wreckage: all it mends and builds with, and its hull's mass until then.
+     */
+    metal: number;
     /**
      * Fuel it has melted out of rock and is carrying home to its bay's tanks, kg:
-     * in the same hold as `cargo`, the two together no more than `ROBOT_LOAD`.
+     * in the same hold as `metal`, the two together no more than `loadOf`.
      */
     cargoFuel: number;
     /** Modules it will cross, from `at`, and how far along the leg from `path[leg]` to the next it is, m. */
     path: Int32Array | null;
     leg: number;
     along: number;
-    /** What it may still spend before it must go home: metal, kg, and charge, J. */
-    metal: number;
+    /** What charge it may still spend before it must go home, J. */
     charge: number;
-    /** Seconds of refilling left while berthed. */
-    refill: number;
+    /** What it is doing with the metal in its hold while berthed. */
+    handling: Handling;
     /** The damage version of its body when it last found nothing to mend, or -1. */
     idleAt: number;
     /**
@@ -112,8 +113,20 @@ export interface Robot {
     offFar: number;
     /** Whether it stands beside what it is putting up or taking apart, there being no room on that for it (`shareOut`). */
     beside: boolean;
-    /** What it last brought home, as a share of a full load: drawn emptying out of it while it is refilled, nought once it is. */
-    brought: number;
+    /** Whether it is on its way home across its ship's claw from the rock that holds. */
+    offRock: boolean;
+}
+
+/** What a berthed robot is doing with the metal in its hold. */
+export const enum Handling {
+    /** Just home, and yet to see what it is wanted for next. */
+    Undecided = 0,
+    /** Filling up from its bay's holds, to mend or build with. */
+    PickingUp = 1,
+    /** Emptying into its bay's holds. */
+    PuttingDown = 2,
+    /** Done, and ready to go. */
+    Settled = 3,
 }
 
 /** What a robot does of work, mending, building or taking apart, W. */
@@ -121,7 +134,7 @@ export function workRate(robot: Robot): number {
     return robot.companion ? COMPANION_PACE * ROBOT_REPAIR_RATE : ROBOT_REPAIR_RATE;
 }
 
-/** The most metal, or cargo, a robot carries, kg. */
+/** The most a robot carries in its hold, kg. */
 export function loadOf(robot: Robot): number {
     return robot.companion ? COMPANION_BULK * ROBOT_LOAD : ROBOT_LOAD;
 }
@@ -729,10 +742,10 @@ export class Robots {
         return this.missing[bodyIndex] ?? 0;
     }
 
-    /** Metal a body's robots are carrying home, kg: the body's until it is put in its holds. */
+    /** What a body's robots have in their holds, kg: part of the body's mass while they do. */
     cargoMass(bodyIndex: number): number {
         let kg = 0;
-        for (const robot of this.of[bodyIndex] ?? NONE) kg += robot.cargo + robot.cargoFuel;
+        for (const robot of this.of[bodyIndex] ?? NONE) kg += robot.metal + robot.cargoFuel;
         return kg;
     }
 
@@ -793,7 +806,7 @@ export class Robots {
         return true;
     }
 
-    /** Finish robot `k` of those bay `bay` of a body is building: a new robot in the bay, empty until the bay has filled it. */
+    /** Finish robot `k` of those bay `bay` of a body is building: a new robot in the bay, without charge until the bay has given it some. */
     finish(bodyIndex: number, bay: number, k: number): void {
         const robots = this.of[bodyIndex];
         const building = this.building[bodyIndex];
@@ -879,7 +892,7 @@ function spinOf(design: ShipDesign, m: number): number {
     return (length * length + width * width) / 12 + module.x * module.x + module.y * module.y;
 }
 
-/** A robot in its bay, set out stocked as a ship sets out with its stores full. */
+/** A robot in its bay, charged, its hold empty: the metal it works with comes out of its ship's holds. */
 function stocked(bay: number, tag: number, companion = false): Robot {
     return {
         companion,
@@ -895,14 +908,13 @@ function stocked(bay: number, tag: number, companion = false): Robot {
         target: -1,
         build: -1,
         strip: false,
-        cargo: 0,
+        metal: 0,
         cargoFuel: 0,
         path: null,
         leg: 0,
         along: 0,
-        metal: companion ? COMPANION_BULK * ROBOT_LOAD : ROBOT_LOAD,
         charge: companion ? COMPANION_BULK * ROBOT_CHARGE : ROBOT_CHARGE,
-        refill: 0,
+        handling: Handling.Settled,
         idleAt: -1,
         stood: 1,
         stoodOn: -1,
@@ -910,11 +922,11 @@ function stocked(bay: number, tag: number, companion = false): Robot {
         awayDesign: null,
         bound: -1,
         tag,
-        brought: 0,
+        offRock: false,
     };
 }
 
-/** A robot just built: empty, and to be refilled before it goes anywhere. */
+/** A robot just built, to be charged before it goes anywhere. */
 function empty(bay: number, tag: number): Robot {
-    return { ...stocked(bay, tag), metal: 0, charge: 0, refill: ROBOT_REFILL_TIME };
+    return { ...stocked(bay, tag), charge: 0 };
 }

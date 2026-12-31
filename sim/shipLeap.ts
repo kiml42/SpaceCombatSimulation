@@ -210,7 +210,7 @@ const angleOf = (bodies: Bodies, b: number): number => bodies.angle[b]! + bodies
 const PLAN = { x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, speed: 0, far: 0, wide: 0 };
 
 /** How fast `robot`, `kg` of it, leaps with what it carries, m/s. */
-const speedOf = (robot: Robot, kg: number): number => LEAP_SPEED * sqrt(kg / (kg + robot.cargo + robot.cargoFuel));
+const speedOf = (robot: Robot, kg: number): number => LEAP_SPEED * sqrt(kg / (kg + robot.metal + robot.cargoFuel));
 
 /**
  * Weigh up a leap by `robot`, `kg` of it, off module `m` of body `b` to the
@@ -414,7 +414,7 @@ export function atThePad(
     if (tb < 0) {
         robot.bound = -1;
         robot.target = -1;
-        shipRobots.sendHome(ships, b, design, robot, owner, robot.at);
+        shipRobots.sendHome(ships, b, design, robot, owner);
         return;
     }
     const { dist, prev } = shipRobots.walkScratch(ships, design.modules.length);
@@ -720,7 +720,7 @@ function pushOff(ships: Ships, bodies: Bodies, b: number, leaper: Leaper, inerti
 }
 
 function weight(leaper: Leaper): number {
-    return leaper.kg + leaper.robot.cargo + leaper.robot.cargoFuel;
+    return leaper.kg + leaper.robot.metal + leaper.robot.cargoFuel;
 }
 
 /** Give body `b` a blow of (`px`, `py`) kg·m/s at world point (`x`, `y`); nothing to one that is fixed. */
@@ -1124,7 +1124,7 @@ function reached(ships: Ships, b: number, rd: ShipDesign, robot: Robot, home: nu
 /** One step of taking module `robot.target` of wreck `b` apart, until it is gone, or the companion is full or short of charge. */
 function strip(ships: Ships, bodies: Bodies, b: number, rd: ShipDesign, robot: Robot, home: number, dt: number): void {
     const m = robot.target;
-    const room = loadOf(robot) - robot.cargo - robot.cargoFuel;
+    const room = loadOf(robot) - robot.metal - robot.cargoFuel;
     if (m < 0 || !shipRebuild.comesOff(ships, home, b, rd, m) || !(room > shipRobots.ROBOT_SPENT)) {
         robot.target = -1;
         robot.mode = RobotMode.Home;
@@ -1142,7 +1142,7 @@ function strip(ships: Ships, bodies: Bodies, b: number, rd: ShipDesign, robot: R
         const inertia = bodies.inertia[b]!;
         ships.damage.unfit(b, m, kg);
         robot.charge -= kg * work * REPAIR_ENERGY_PER_JOULE;
-        robot.cargo += kept;
+        robot.metal += kept;
         ships.gatheredMetal[home]! += kept;
         shipRebuild.countTaken(ships, home, step, kg);
         shipBreakup.settleMass(ships, bodies, b);

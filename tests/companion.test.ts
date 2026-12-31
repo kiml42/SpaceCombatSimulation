@@ -132,7 +132,7 @@ describe("the companion", () => {
         expect(workRate(companion) / workRate(robot)).toBe(5);
         expect(loadOf(companion) / loadOf(robot)).toBeCloseTo(3.375, 9);
         expect(chargeOf(companion) / chargeOf(robot)).toBeCloseTo(3.375, 9);
-        expect([companion.metal, companion.charge]).toEqual([loadOf(companion), chargeOf(companion)]);
+        expect([companion.metal, companion.charge]).toEqual([0, chargeOf(companion)]);
     });
 
     it("is not counted in what its core takes to build", () => {
@@ -268,7 +268,10 @@ describe("the companion", () => {
         const longer = compileBlueprint({ ...SHIP, modules: [...SHIP.modules, { ...BLOCK, id: 9, x: -7, length: 2 }] });
         const hurt = ships.damage.absorbedAt(body(), 1);
         expect(ships.refit(world, player, longer)).toBeNull();
-        run(120);
+        // The refit has all there is, and then waits for more than this.
+        run(60);
+        expect(ships.metal.add(body(), 0, 700)).toBeCloseTo(700, 6);
+        run(60);
         expect(ships.isRefitting(player)).toBe(true);
         expect(ships.damage.absorbedAt(body(), 1)).toBeLessThan(hurt);
     });
