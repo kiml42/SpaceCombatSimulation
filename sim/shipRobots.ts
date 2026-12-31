@@ -540,6 +540,8 @@ export function buildOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
     }
     robot.charge -= put * charge;
     robot.metal -= put * waste;
+    // It found something to do, so it looks again once refilled.
+    if (put > 0) robot.idleAt = -1;
     // Out of what this needs, short of finishing it: home for more.
     if (short && more) {
         sendHome(ships, b, design, robot, owner, m);
@@ -1039,7 +1041,7 @@ export function sendToBuild(
                     m,
                     l,
                     repairTier(launch, l),
-                    isHeldUp(rebuild, l, stats) ? 0 : rebuild.work[l]! / dryMass(stats),
+                    isHeldUp(rebuild, l, stats) ? HELD_UP : rebuild.work[l]! / dryMass(stats),
                 );
             }
         }
@@ -1056,10 +1058,13 @@ const PICK = { best: -1, build: -1, tier: Infinity, isFull: true, done: -1, crow
 /** What there is of a module to build, kg: its walls and its fittings. */
 const dryMass = (stats: ModuleStats): number => stats.structureMass + fittingOf(stats);
 
+/** How much of a module counts as built while it is held up: less than of one not begun, so whatever can go on comes first. */
+const HELD_UP = -1;
+
 /** Whether launch module `l`'s next step is worked for and waiting to go up, on room or on metal. */
 const isHeldUp = (rebuild: Rebuild, l: number, stats: ModuleStats): boolean => rebuild.work[l]! >= stats.structureMass / SHELL_STEPS;
 
-/** How much of module `m` of body `b`, a shell or one being fitted out, has been built, 0 to 1: none of one waiting to go on, so what can go on comes first. */
+/** How much of module `m` of body `b`, a shell or one being fitted out, has been built, 0 to 1, or `HELD_UP`. */
 function builtShare(ships: Ships, b: number, design: ShipDesign, rebuild: Rebuild, m: number): number {
     const origin = originOf(design, m);
     const { stats } = origin.design.modules[origin.module]!;
@@ -1068,7 +1073,7 @@ function builtShare(ships: Ships, b: number, design: ShipDesign, rebuild: Rebuil
     if (shell === undefined) return 1 - ships.damage.unbuiltAt(b, m) / whole;
     const l = rebuild.at.indexOf(m);
     if (l < 0) return shell.share * (stats.structureMass / whole);
-    if (isHeldUp(rebuild, l, stats)) return 0;
+    if (isHeldUp(rebuild, l, stats)) return HELD_UP;
     return (shell.share * stats.structureMass + rebuild.work[l]!) / whole;
 }
 

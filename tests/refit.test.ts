@@ -121,44 +121,7 @@ describe("a refit", () => {
         expect(run.ships.isRefitting(run.a)).toBe(false);
         expect(run.ships.currentStructure(run.a).modules.map((m) => m.spec)).toEqual(before.modules.map((m) => m.spec));
     });
-});
 
-describe("a refit planned in the editor", () => {
-    it("says what would be built and what taken down, matched as a refit matches", () => {
-        const plan = refitPlan(FROM, REFITTED)!;
-        const now = expandBlueprint(REFITTED);
-        expect(plan.built.map((k) => now[k]!.kind).sort()).toEqual(["structure", "tank"]);
-        expect(plan.takenDown.map((m) => m.kind).sort()).toEqual(["engine", "structure"]);
-        expect(plan.refused).toBeNull();
-        expect(plan.bay).toBe(true);
-    });
-
-    it("is nothing between a design and itself, says when it could not be done, and when it could not be finished", () => {
-        expect(refitPlan(FROM, FROM)).toMatchObject({ built: [], takenDown: [], refused: null, bay: true });
-        const coreless: Blueprint = { ...FROM, modules: FROM.modules.filter((m) => !("kind" in m) || m.kind !== "core") };
-        expect(refitPlan(FROM, coreless)!.refused).toMatch(/no core/);
-        const bayless: Blueprint = { ...FROM, modules: FROM.modules.filter((m) => !("kind" in m) || m.kind !== "robotBay") };
-        expect(refitPlan(FROM, bayless)!.bay).toBe(false);
-    });
-
-    it("is shown against the design as it was opened, once it differs", () => {
-        const doc = new EditorDocument(FROM);
-        expect(doc.refit).toBeNull();
-        doc.apply(REFITTED);
-        expect(doc.refit?.built.length).toBe(2);
-        expect(doc.refit?.takenDown.length).toBe(2);
-        doc.undo();
-        expect(doc.refit).toBeNull();
-    });
-
-    it("is not shown for a design opened blank, which has no ship to refit", () => {
-        const doc = new EditorDocument({ ...FROM, modules: [] });
-        doc.apply(FROM);
-        expect(doc.refit).toBeNull();
-    });
-});
-
-describe("a refit taking a tank down", () => {
     it("finishes one gun before it starts the next, however often a robot goes home from it", { timeout: 60_000 }, () => {
         const from: Blueprint = settleIds({
             name: "Unarmed",
@@ -200,8 +163,22 @@ describe("a refit taking a tank down", () => {
         expect(trips).toBeGreaterThan(1);
     });
 
-    it("builds what it can while something is in the way of a module it has begun", { timeout: 60_000 }, () => {
-        const from: Blueprint = settleIds(MENDER);
+    // A bay this size holds one robot.
+    const LONE: Blueprint = {
+        ...MENDER,
+        modules: [
+            ...MENDER.modules.filter((m) => "kind" in m && (m.kind === "core" || m.kind === "structure")),
+            { kind: "robotBay", x: 22.5, y: 0, length: 2, width: 2 },
+            { kind: "hold", x: 19, y: -3, length: 4, width: 3 },
+            { kind: "battery", x: 14, y: -3, length: 4, width: 3 },
+        ],
+    };
+
+    it.each([
+        ["several robots", MENDER],
+        ["a lone robot", LONE],
+    ])("builds what it can with %s while something is in the way of a module begun", { timeout: 60_000 }, (_, mender) => {
+        const from: Blueprint = settleIds(mender);
         const plate = { kind: "structure", y: 3, length: 4, width: 3 } as const;
         const to: Blueprint = {
             ...from,
@@ -220,18 +197,50 @@ describe("a refit taking a tank down", () => {
         expect(run.ships.refit(run.world, run.a, compileBlueprint(to))).toBeNull();
         const plates = () => run.ships.currentStructure(run.a).modules.filter((m) => m.spec.y > 1.5 && m.spec.x < 20);
         let clear = -1;
-        for (let s = 0; s < 400 * 60 && clear < 0; s++) {
+        for (let s = 0; s < 900 * 60 && clear < 0; s++) {
             run.step();
             if (plates().some((m) => m.shell === undefined && m.spec.x < 9)) clear = s / 60;
         }
-        console.log(
-            "CLEAR",
-            clear,
-            plates().map((m) => [m.spec.x, m.shell?.share]),
-        );
         expect(clear).toBeGreaterThan(0);
     });
+});
 
+describe("a refit planned in the editor", () => {
+    it("says what would be built and what taken down, matched as a refit matches", () => {
+        const plan = refitPlan(FROM, REFITTED)!;
+        const now = expandBlueprint(REFITTED);
+        expect(plan.built.map((k) => now[k]!.kind).sort()).toEqual(["structure", "tank"]);
+        expect(plan.takenDown.map((m) => m.kind).sort()).toEqual(["engine", "structure"]);
+        expect(plan.refused).toBeNull();
+        expect(plan.bay).toBe(true);
+    });
+
+    it("is nothing between a design and itself, says when it could not be done, and when it could not be finished", () => {
+        expect(refitPlan(FROM, FROM)).toMatchObject({ built: [], takenDown: [], refused: null, bay: true });
+        const coreless: Blueprint = { ...FROM, modules: FROM.modules.filter((m) => !("kind" in m) || m.kind !== "core") };
+        expect(refitPlan(FROM, coreless)!.refused).toMatch(/no core/);
+        const bayless: Blueprint = { ...FROM, modules: FROM.modules.filter((m) => !("kind" in m) || m.kind !== "robotBay") };
+        expect(refitPlan(FROM, bayless)!.bay).toBe(false);
+    });
+
+    it("is shown against the design as it was opened, once it differs", () => {
+        const doc = new EditorDocument(FROM);
+        expect(doc.refit).toBeNull();
+        doc.apply(REFITTED);
+        expect(doc.refit?.built.length).toBe(2);
+        expect(doc.refit?.takenDown.length).toBe(2);
+        doc.undo();
+        expect(doc.refit).toBeNull();
+    });
+
+    it("is not shown for a design opened blank, which has no ship to refit", () => {
+        const doc = new EditorDocument({ ...FROM, modules: [] });
+        doc.apply(FROM);
+        expect(doc.refit).toBeNull();
+    });
+});
+
+describe("a refit taking a tank down", () => {
     it("pours what it holds into the rest of the ship first", () => {
         // A Mender with an empty tank and a full one beside it, refitted without the full one.
         const tanked: Blueprint = settleIds({
