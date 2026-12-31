@@ -136,6 +136,8 @@ export function useTalk(
         setTalk({ ...talk, step: at.step, remark: "", said, read: isReading ? talk.read : talk.said.length + old, tries: 0 });
     } else if (at.remark !== "" && at.remark !== talk.remark && !isReading) {
         setTalk({ ...talk, remark: at.remark, said: [...talk.said, at.remark], read: talk.said.length + 1 });
+    } else if (at.remark === "" && talk.remark !== "" && steps[at.step]?.remarksAgain === true) {
+        setTalk({ ...talk, remark: "" });
     }
 
     const hint = at.hints.find((line) => !talk.said.includes(line));
@@ -175,8 +177,13 @@ export function useTalk(
     const isTyping = isWaiting && talk.tries >= 2 && !talk.isWhole;
     const heardWhole = useEffectEvent(() => {
         setTalk((now) => ({ ...now, isWhole: true }));
-        if (talk.isStirred) readOn();
     });
+    // Whichever of the two comes last, and however close together.
+    const isAnswered = isWaiting && talk.isWhole && talk.isStirred;
+    const onAnswered = useEffectEvent(readOn);
+    useEffect(() => {
+        if (isAnswered) onAnswered();
+    }, [isAnswered]);
     const lineTakes = isTyping ? (repeats?.(1) ?? "").length * LETTER_MS + READ_MS : 0;
     useEffect(() => {
         if (!isTyping) return;
@@ -200,12 +207,9 @@ export function useTalk(
     const waits: Waits = isReading ? "reading" : isWaiting ? "anything" : null;
     const answer = (): void => {
         if (waits === "anything") {
-            if (talk.isWhole) readOn();
-            else {
-                // The next try only comes while the battle runs.
-                setTalk({ ...talk, isStirred: true });
-                view?.setRunning(true);
-            }
+            setTalk((now) => ({ ...now, isStirred: true }));
+            // The next try only comes while the battle runs.
+            view?.setRunning(true);
         } else if (waits === "reading") readTo(talk.read + 1);
     };
 
