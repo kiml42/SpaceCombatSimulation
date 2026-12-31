@@ -1664,49 +1664,9 @@ function drawHull(
                 const fuelShare = gaugeStep(ship.fuel?.[i] ?? fillOf(spec));
                 const metalShare = gaugeStep(ship.metal?.[i] ?? fillOf(spec));
                 const chargeShare = gaugeStep(ship.charge?.[i] ?? fillOf(spec));
-                keep(ctx, `coreGauges ${idOf(spec)} ${idOf(m.stats)} ${fuelShare} ${metalShare} ${chargeShare}`, () => {
-                    const sideways = spec.width > spec.length;
-                    ctx.save();
-                    if (sideways) ctx.rotate(PI / 2);
-                    const along = sideways ? spec.width : spec.length;
-                    const across = sideways ? spec.length : spec.width;
-                    const small = min(along, across);
-                    const bar = small * CORE_GAUGE;
-                    const inset = small * CORE_GAUGE_INSET;
-                    const reach = along / 2 - 1.5 * inset;
-                    const room = coreRoom(m.stats);
-                    const most = max(room.fuel, room.metal, room.charge, room.generator);
-                    const size = (volume: number): number => (most > 0 ? reach * sqrt(volume / most) : 0);
-                    const gauge = (share: number, x: number, length: number, y: number, fill: string): void => {
-                        if (!(length > 0)) return;
-                        ctx.save();
-                        ctx.beginPath();
-                        ctx.roundRect(x, y, length, bar, bar / 2);
-                        ctx.fillStyle = FUEL_TRACK;
-                        ctx.fill();
-                        ctx.clip();
-                        ctx.fillStyle = fill;
-                        ctx.fillRect(x, y, length * share, bar);
-                        ctx.restore();
-                    };
-                    const top = -across / 2 + inset;
-                    const bottom = across / 2 - inset - bar;
-                    const fore = along / 2 - inset;
-                    const aft = -along / 2 + inset;
-                    const fuel = size(room.fuel);
-                    const metal = size(room.metal);
-                    gauge(fuelShare, fore - fuel, fuel, top, FUEL);
-                    gauge(metalShare, fore - metal, metal, bottom, METAL);
-                    gauge(chargeShare, aft, size(room.charge), top, CHARGE);
-                    const disc = min(size(room.generator), bar * CORE_DISC_GAUGES);
-                    if (disc > 0) {
-                        ctx.fillStyle = CHARGE;
-                        ctx.beginPath();
-                        ctx.arc(aft + disc / 2, across / 2 - inset - disc / 2, disc / 2, 0, TAU);
-                        ctx.fill();
-                    }
-                    ctx.restore();
-                });
+                keep(ctx, `coreGauges ${idOf(spec)} ${idOf(m.stats)} ${fuelShare} ${metalShare} ${chargeShare}`, () =>
+                    drawCoreGauges(ctx, spec, m.stats, fuelShare, metalShare, chargeShare),
+                );
             }
         }
         fx?.flat();
@@ -3185,7 +3145,7 @@ function drawIcon(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: num
  * takes, just forward of the disc: the same green as a gun's ready light, so
  * that lit means doing its job here as there.
  */
-function drawCoreLight(ctx: CanvasRenderingContext2D, design: ShipDesign, i: number, spec: ModuleSpec, working: boolean): void {
+function drawCoreLight(ctx: CanvasRenderingContext2D, design: ShipDesign, i: number, spec: ModuleSpec, working: boolean, spread = 1): void {
     ctx.save();
     ctx.globalAlpha = 1;
     const sideways = spec.width > spec.length;
@@ -3203,8 +3163,86 @@ function drawCoreLight(ctx: CanvasRenderingContext2D, design: ShipDesign, i: num
     const middle = across / 2 - inset - max(disc, 2 * r) / 2;
     ctx.fillStyle = working ? LOAD_READY : FUEL_TRACK;
     ctx.beginPath();
-    ctx.arc(-along / 2 + inset + (disc > 0 ? disc + inset : 0) + r, middle, r, 0, TAU);
+    ctx.arc(-along / 2 + inset + (disc > 0 ? disc + inset : 0) + r, middle, r * spread, 0, TAU);
     ctx.fill();
+    ctx.restore();
+}
+
+/** How brightly each of a core's own gauges is drawn, 0 for not at all to 1. */
+type GaugesBright = Readonly<Record<"fuel" | "metal" | "battery" | "generator", number>>;
+const ALL_BRIGHT: GaugesBright = { fuel: 1, metal: 1, battery: 1, generator: 1 };
+
+/** A core's own stores, each a bar filled by its share, and its generator, a disc. */
+function drawCoreGauges(
+    ctx: CanvasRenderingContext2D,
+    spec: ModuleSpec,
+    stats: ModuleStats,
+    fuelShare: number,
+    metalShare: number,
+    chargeShare: number,
+    bright: GaugesBright = ALL_BRIGHT,
+): void {
+    const sideways = spec.width > spec.length;
+    ctx.save();
+    if (sideways) ctx.rotate(PI / 2);
+    const along = sideways ? spec.width : spec.length;
+    const across = sideways ? spec.length : spec.width;
+    const small = min(along, across);
+    const bar = small * CORE_GAUGE;
+    const inset = small * CORE_GAUGE_INSET;
+    const reach = along / 2 - 1.5 * inset;
+    const room = coreRoom(stats);
+    const most = max(room.fuel, room.metal, room.charge, room.generator);
+    const size = (volume: number): number => (most > 0 ? reach * sqrt(volume / most) : 0);
+    const gauge = (share: number, x: number, length: number, y: number, fill: string, bright: number): void => {
+        if (!(length > 0 && bright > 0)) return;
+        ctx.save();
+        ctx.globalAlpha = bright;
+        ctx.beginPath();
+        ctx.roundRect(x, y, length, bar, bar / 2);
+        ctx.fillStyle = FUEL_TRACK;
+        ctx.fill();
+        ctx.clip();
+        ctx.fillStyle = fill;
+        ctx.fillRect(x, y, length * share, bar);
+        ctx.restore();
+    };
+    const top = -across / 2 + inset;
+    const bottom = across / 2 - inset - bar;
+    const fore = along / 2 - inset;
+    const aft = -along / 2 + inset;
+    const fuel = size(room.fuel);
+    const metal = size(room.metal);
+    gauge(fuelShare, fore - fuel, fuel, top, FUEL, bright.fuel);
+    gauge(metalShare, fore - metal, metal, bottom, METAL, bright.metal);
+    gauge(chargeShare, aft, size(room.charge), top, CHARGE, bright.battery);
+    const disc = min(size(room.generator), bar * CORE_DISC_GAUGES);
+    if (disc > 0 && bright.generator > 0) {
+        ctx.globalAlpha = bright.generator;
+        ctx.fillStyle = CHARGE;
+        ctx.beginPath();
+        ctx.arc(aft + disc / 2, across / 2 - inset - disc / 2, disc / 2, 0, TAU);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+/** How brightly each of a core's lights shows over the black: `control`, its status light, is there but unlit at 0, and left out where undefined. */
+export type CoreLightsBright = GaugesBright & { readonly control: number | undefined };
+
+/** How much wider than the status light its dark cover is. */
+const UNLIT_SPREAD = 1.15;
+
+/** Only the lights of `ship`'s core `i`, for a view with nothing else to be seen. `ctx` is in the ship's own frame. */
+export function drawCoreLights(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, bright: CoreLightsBright): void {
+    const design = ship.currentStructure;
+    const { spec, stats, x, y, angle } = design.modules[i]!;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    // Unlit, it covers the lit one of a solid model beneath, seen a little to one side.
+    if (bright.control !== undefined) drawCoreLight(ctx, design, i, spec, bright.control > 0, bright.control > 0 ? 1 : UNLIT_SPREAD);
+    drawCoreGauges(ctx, spec, stats, ship.fuel?.[i] ?? 0, ship.metal?.[i] ?? 0, ship.charge?.[i] ?? 0, bright);
     ctx.restore();
 }
 

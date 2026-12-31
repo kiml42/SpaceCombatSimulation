@@ -438,7 +438,7 @@ export interface ShipView {
     /**
      * Whether it is still flown but has lost every gun and engine it had, or the
      * stores to use them (`Ships.isMissionKilled`). Drawn grey and framed last,
-     * with the hulks; a ship built with neither stays in its colours.
+     * with the hulks; a ship built with neither stays in its colours, as does the player's in the campaign.
      */
     isMissionKilled: boolean;
     /** Whether it has no main weapon it can fire (`Ships.isDisarmed`). Optional, as a view built by hand has none. */

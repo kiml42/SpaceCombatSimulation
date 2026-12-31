@@ -21,6 +21,14 @@ export function SimulatorHelp({ open, onClose, small = false }: SimulatorHelpPro
                     own between fleets with <strong>Custom</strong>.
                 </li>
                 <li>
+                    <strong>Custom</strong> sets up your own battle: a fleet for each side, how far apart and how fast they start, and any
+                    asteroids, then <strong>Fight</strong>. Hover over a field to see what it does.
+                </li>
+                <li>
+                    <strong>Click a ship</strong> to pick it: the bar that appears gives it orders, and <strong>Sides</strong>, in the
+                    custom panel, says how each side stands.
+                </li>
+                <li>
                     <strong>Pause, Step and Reset</strong> hold the battle, move it on a step at a time, and start it again. Drag the
                     timeline to wind it back or on, and set how fast it runs beside it.
                 </li>
