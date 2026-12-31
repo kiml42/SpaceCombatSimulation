@@ -2942,6 +2942,8 @@ TypeScript throughout. Four layers, one contract: **commands in, snapshots out.*
   battles play out would break. It is kept in IndexedDB, and exports to a file. A save from an older version loads
   with whatever is new filled in, and old saves kept as test files show when a change stops that. One from an older
   blueprint format is refused until it is given an upgrade, since the figures its ships hold may mean something else now.
+  Until the prologue is finished, a change may break saves made before it
+  ([SCS-496](https://linear.app/space-combat-simulation/issue/SCS-496)).
 - **A ship keeps its own copy of the design it was built to,** so editing a design never changes ships already built.
   Renaming a design makes it a new one, and old versions are neither numbered nor listed.
 - **No server** until there's a concrete reason. A static site never rots and costs nothing to keep
