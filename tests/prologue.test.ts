@@ -71,8 +71,7 @@ const LIMITS: Record<string, number> = {
     outlasting_raider: 190,
     taking_wrecks_gun: 330,
     taking_raiders_gun: 330,
-    learning_raiders_gun: 1,
-    stripping_raider: 115,
+    learning_raiders_gun: 80,
     still_unarmed: 425,
     company: 1,
     stripping_on: 115,
@@ -244,15 +243,18 @@ describe("the prologue", () => {
         expect(run.playing).toBe(STRIPPING);
     });
 
-    it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
-        const run = playScene(PROLOGUE, 1, READS_ON);
-        playTo(run, stepAt("first_move"));
-        run.playing = stepAt(name);
-        run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
-        const from = run.playing;
-        for (let i = 0; i < 60; i++) run.step();
-        expect(run.playing).toBe(from);
-    });
+    it.each(["redesigning", "fitting_claw", "learning_raiders_gun", "building_gun", "building_big_gun"])(
+        "waits in %s for the player to build",
+        (name) => {
+            const run = playScene(PROLOGUE, 1, READS_ON);
+            playTo(run, stepAt("first_move"));
+            run.playing = stepAt(name);
+            run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
+            const from = run.playing;
+            for (let i = 0; i < 60; i++) run.step();
+            expect(run.playing).toBe(from);
+        },
+    );
 
     it("goes nowhere when told to with no engine, then spins as soon as it has one, and can be stopped however long it is left to", () => {
         const run = playScene(PROLOGUE, 1, READS_ON);
@@ -483,8 +485,6 @@ describe("the prologue", () => {
             "outlasting_raider",
             "taking_raiders_gun",
             "learning_raiders_gun",
-            "stripping_raider",
-            "building_gun",
         ]);
         // That raider is beaten already, so the story goes on to the next two.
         expect(PROLOGUE_STEPS[run.playing]!.name).toBe("building_big_gun");

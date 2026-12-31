@@ -734,16 +734,13 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "learning_raiders_gun",
         skips: (player, _, went) => !went("outlasting_raider") || !gunLearnt(player),
-        says: ["That's the gun off, and I think I see how it works."],
-        goal: () => true,
-    },
-    {
-        name: "stripping_raider",
-        skips: (player, seen, went) => !went("learning_raiders_gun") || hasGunMetal(player, seen, 0),
-        says: ["Hold on here while I get the metal for a gun of our own."],
-        asks: "Stay on the raider until there is metal enough for a gun",
+        says: [
+            "That's the gun off, and I think I see how it works. Design a hull gun on, please, and I'll build it.",
+            "If we stay connected to the raider, I can get more metal off it for a bigger one.",
+        ],
+        asks: "Redesign your ship with a hull gun",
         job: true,
-        goal: hasGunMetal,
+        goal: has("hullGun"),
     },
     {
         name: "still_unarmed",
@@ -783,7 +780,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "building_gun",
-        skips: isUnarmed,
+        skips: (_, __, went) => went("outlasting_raider"),
         says: ["We've metal enough. Design a hull gun on, please, and quickly."],
         asks: "Redesign your ship with a hull gun",
         job: true,
@@ -918,6 +915,7 @@ const PLAYTHROUGH: Script = {
             .map((ship) => tell({ kind: "flee", target: ship.ship! })),
     taking_wrecks_gun: (_, seen) => withGuns(seen).map((ship) => tell({ kind: "scavenge", target: ship })),
     taking_raiders_gun: (_, seen) => withGuns(seen).map((ship) => tell({ kind: "scavenge", target: ship })),
+    learning_raiders_gun: () => [build(ARMED)],
     building_gun: () => [{ kind: "stop", ships: [PLAYER] }, build(ARMED)],
     fighting_back: fight,
     building_big_gun: () => [build(TWO_GUNS)],
