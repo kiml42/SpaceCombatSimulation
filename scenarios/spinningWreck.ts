@@ -48,6 +48,24 @@ function without(name: string, lost: (angle: number) => boolean): Blueprint {
     };
 }
 
+/** The prologue's ship with its claw at a corner of its bow, and the bow engine that was there moved in beside it. */
+const OFF_CENTRE: Blueprint = {
+    ...PLAYER_SHIP,
+    name: "Off-Centre Claw",
+    modules: PLAYER_SHIP.modules.map((m) => {
+        if (!("kind" in m) || m.x < 2) return m;
+        if (m.kind === "claw") return { ...m, y: 1.5 };
+        return m.kind === "engine" && m.y > 0 ? { ...m, y: 0.5 } : m;
+    }),
+};
+
+/** All that is left of a raider once its other parts are shot off: too small to reach across a ship's bow. */
+const BARE_CORE_WRECK: Blueprint = {
+    ...RAIDER_SHIP,
+    name: "Raider's Core",
+    modules: RAIDER_SHIP.modules.filter((m) => "kind" in m && m.kind === "core"),
+};
+
 const PLAYER = "Prologue ship";
 const CATCHERS: Record<string, Blueprint> = {
     [PLAYER]: PLAYER_SHIP,
@@ -56,10 +74,16 @@ const CATCHERS: Record<string, Blueprint> = {
     "No reverse engines": without("No Reverse Engines", (angle) => math.cos(angle) > 0.5),
     // Nothing pushes it the way its claw points.
     "No forward engines": without("No Forward Engines", (angle) => math.cos(angle) < -0.5),
+    "Off-centre claw": OFF_CENTRE,
     Scavenger: SCAVENGER,
     Salvager: SALVAGER,
 };
-const WRECKS: Record<string, Blueprint> = { raider: RAIDER_SHIP, "gun wreck": FULL_GUN_WRECK, Corvette: CORVETTE };
+const WRECKS: Record<string, Blueprint> = {
+    raider: RAIDER_SHIP,
+    "raider's core": BARE_CORE_WRECK,
+    "gun wreck": FULL_GUN_WRECK,
+    Corvette: CORVETTE,
+};
 
 /** Each ship, what it goes for, and the spins it is tried at. */
 const TRIALS: readonly (readonly [catcher: string, wreck: string, spins: readonly number[]])[] = [
@@ -69,6 +93,10 @@ const TRIALS: readonly (readonly [catcher: string, wreck: string, spins: readonl
     ["No sideways engines", "gun wreck", [0, 0.5]],
     ["No reverse engines", "gun wreck", [0, 0.5]],
     ["No forward engines", "gun wreck", [0, 0.5]],
+    [PLAYER, "raider's core", [0, 2.5]],
+    ["Off-centre claw", "raider's core", [0, 2.5]],
+    ["Off-centre claw", "raider", [0, 2.5]],
+    ["Off-centre claw", "gun wreck", [0, 0.5]],
     ["Scavenger", "raider", [2.5]],
     ["Scavenger", "Corvette", [0, 0.3, 0.5, 2.5]],
     ["Salvager", "raider", [2.5]],

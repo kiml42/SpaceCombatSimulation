@@ -155,6 +155,10 @@ describe("a claw ship closing on a source", () => {
         expect(caughtOf("No sideways engines, gun wreck still").caught).toBeGreaterThanOrEqual(6);
     });
 
+    it("brings its claw to a small wreck, not its middle, with the claw off to one side", () => {
+        expect(caughtOf("Off-centre claw, raider's core still").caught).toBe(8);
+    });
+
     it("with nothing to push it on towards its claw, turns to burn up to speed, and back to take hold", () => {
         const [core, claw] = ["core", "claw"].map((kind) => CLAWED.modules.find((m) => "kind" in m && m.kind === kind)!);
         const engine = (x: number, y: number, angle: number): ModuleSpec => ({
@@ -183,7 +187,7 @@ describe("a claw ship closing on a source", () => {
             const w = ships.spawn(world, { design: wreck, x: 0, y: 0, angle: 2, team: 1 });
             for (const c of wreck.cores)
                 ships.damage.absorb(world.bodies.indexOf(ships.body(w)), c, wreck.modules[c]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
-            return { w, s: ships.spawn(world, { design: compileBlueprint(design), x: -150, y: 0, angle: 0.5, team: 0 }) };
+            return { w, s: ships.spawn(world, { design: compileBlueprint(design), x: -200, y: 200, angle: 0.5, team: 0 }) };
         });
         give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.w }, append: false });
         for (let t = 0; t < 120 * 60 && run.ships.body(run.s) !== run.ships.body(run.w); t++) run.step();

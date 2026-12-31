@@ -549,6 +549,15 @@ export function battleView(
         stepped(battle);
     };
 
+    /**
+     * World point `x`, `y` as the overlays are found by: on screen, as the 2D view lays the battle out, which in 3D is
+     * not where it lands on the deck.
+     */
+    const overlaid = (x: number, y: number): { sx: number; sy: number } => {
+        const p = canvasAt(canvas, camera, x, y);
+        return { sx: camera.x + p.px / camera.scale, sy: camera.y - p.py / camera.scale };
+    };
+
     viewGestures(
         canvas,
         camera,
@@ -556,11 +565,7 @@ export function battleView(
             autoFrame = false;
         },
         (x, y, reach, shift, queue) => {
-            // The overlays are found on screen as the 2D view lays the battle out, so the point is
-            // handed to them as that view would have it, which in 3D is not where it lands on the deck.
-            const p = canvasAt(canvas, camera, x, y);
-            const sx = camera.x + p.px / camera.scale;
-            const sy = camera.y - p.py / camera.scale;
+            const { sx, sy } = overlaid(x, y);
             // Shift on a tile adds its ships to the selection, or lets them go.
             const shiftedTile =
                 shift && armed === null ? overlayTileAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy) : null;
@@ -612,7 +617,11 @@ export function battleView(
         },
         {
             commanded(x, y, reach, queue) {
-                const ship = shipViewAt(snapshot, x, y, reach);
+                // As for a click, a tile or close-up before what it covers.
+                const { sx, sy } = overlaid(x, y);
+                const shown = overlayAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy);
+                if (shown === PROBE_COMING) return;
+                const ship = shown >= 0 ? viewByBody(snapshot, shown) : shipViewAt(snapshot, x, y, reach);
                 const side = orderSide(snapshot);
                 // A companion adrift, or on a piece that came away, is nobody's ship, but its own can go for it.
                 const adrift = snapshot.ships
@@ -624,7 +633,7 @@ export function battleView(
                             Math.hypot(leap.x - x, leap.y - y) <= Math.max(reach, ADRIFT_REACH),
                     );
                 // An armed verb goes to a ship there first: the companion may be on the very piece to be scavenged.
-                if (adrift !== undefined && side !== null && ordersAllowed && (armed === null || ship === null)) {
+                if (shown < 0 && adrift !== undefined && side !== null && ordersAllowed && (armed === null || ship === null)) {
                     issue({ kind: "order", ships: [adrift.ship!], order: { kind: "recover", target: NO_TARGET }, append: false });
                     armed = null;
                     return;

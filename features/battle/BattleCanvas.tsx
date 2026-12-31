@@ -27,6 +27,9 @@ const Canvas = styled.canvas`
     }
 `;
 
+/** Whether the browser's own menu and middle-click are of use on `target`: what is typed in, or a link. */
+const isBrowsers = (target: EventTarget): boolean => target instanceof Element && target.closest("input, textarea, a") !== null;
+
 export interface BattleCanvasProps {
     readonly id?: string;
     /** The view once it exists, and null once it is gone. */
@@ -67,7 +70,16 @@ export function BattleCanvas({ id, onView, onStepped, onDrawn, onRunningChanged,
     }, []);
 
     return (
-        <Stage>
+        <Stage
+            // Over what is drawn on the battle too: a right-click gives orders and a middle-drag pans, which may end anywhere.
+            onContextMenu={(event) => {
+                if (!isBrowsers(event.target)) event.preventDefault();
+            }}
+            // The browser's scrolling starts with this, not with the pointer event the canvas takes.
+            onMouseDown={(event) => {
+                if (event.button === 1 && !isBrowsers(event.target)) event.preventDefault();
+            }}
+        >
             <Canvas ref={canvas} id={id} aria-label="Battle" />
             {children}
         </Stage>

@@ -79,7 +79,7 @@ exports[`Spinning Wreck > No sideways engines, gun wreck at 0.5 rad/s 1`] = `
     "0": "held at 31.80 s, turning at 0.50 rad/s, dry 63.8 t of 64.4 t",
     "1": "not by 120 s",
     "2": "held at 56.13 s, turning at 0.17 rad/s, dry 63.8 t of 64.4 t",
-    "3": "held at 54.50 s, turning at 0.04 rad/s, dry 60.1 t of 64.4 t",
+    "3": "held at 55.32 s, turning at 0.02 rad/s, dry 60.1 t of 64.4 t",
     "4": "held at 49.62 s, turning at 0.12 rad/s, dry 63.8 t of 64.4 t",
     "5": "held at 54.92 s, turning at 0.30 rad/s, dry 63.8 t of 64.4 t",
     "6": "held at 79.45 s, turning at 0.07 rad/s, dry 60.2 t of 64.4 t",
@@ -92,18 +92,126 @@ exports[`Spinning Wreck > No sideways engines, gun wreck at 0.5 rad/s 1`] = `
 
 exports[`Spinning Wreck > No sideways engines, gun wreck still 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "6 of 8",
   "each": {
-    "0": "held at 59.13 s, turning at 0.13 rad/s, dry 53.5 t of 64.4 t",
+    "0": "held at 60.65 s, turning at 0.13 rad/s, dry 53.5 t of 64.4 t",
     "1": "held at 50.95 s, turning at 0.18 rad/s, dry 60.2 t of 64.4 t",
-    "2": "held at 111.57 s, turning at 0.01 rad/s, dry 60.2 t of 64.4 t",
+    "2": "not by 120 s",
     "3": "held at 32.17 s, turning at 0.39 rad/s, dry 63.8 t of 64.4 t",
     "4": "held at 63.98 s, turning at 0.11 rad/s, dry 59.9 t of 64.4 t",
-    "5": "held at 75.58 s, turning at 0.20 rad/s, dry 59.9 t of 64.4 t",
-    "6": "held at 53.58 s, turning at 0.35 rad/s, dry 53.3 t of 64.4 t",
+    "5": "not by 120 s",
+    "6": "held at 52.75 s, turning at 0.25 rad/s, dry 53.3 t of 64.4 t",
     "7": "held at 32.80 s, turning at 0.52 rad/s, dry 63.5 t of 64.4 t",
   },
   "hardest": "5.7 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > Off-centre claw, gun wreck at 0.5 rad/s 1`] = `
+{
+  "caught": "7 of 8",
+  "each": {
+    "0": "held at 67.38 s, turning at 0.10 rad/s, dry 60.9 t of 65.1 t",
+    "1": "held at 102.27 s, turning at 0.15 rad/s, dry 50.8 t of 65.1 t",
+    "2": "held at 57.22 s, turning at 0.19 rad/s, dry 64.4 t of 65.1 t",
+    "3": "held at 42.85 s, turning at 0.07 rad/s, dry 64.4 t of 65.1 t",
+    "4": "held at 35.97 s, turning at 0.10 rad/s, dry 64.5 t of 65.1 t",
+    "5": "held at 36.33 s, turning at 0.03 rad/s, dry 64.5 t of 65.1 t",
+    "6": "not by 120 s",
+    "7": "held at 49.75 s, turning at 0.07 rad/s, dry 60.6 t of 65.1 t",
+  },
+  "hardest": "4.0 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > Off-centre claw, gun wreck still 1`] = `
+{
+  "caught": "7 of 8",
+  "each": {
+    "0": "held at 57.05 s, turning at 0.19 rad/s, dry 64.4 t of 65.1 t",
+    "1": "not by 120 s",
+    "2": "held at 37.30 s, turning at 0.11 rad/s, dry 64.4 t of 65.1 t",
+    "3": "held at 72.57 s, turning at 0.10 rad/s, dry 64.4 t of 65.1 t",
+    "4": "held at 40.40 s, turning at 0.10 rad/s, dry 64.4 t of 65.1 t",
+    "5": "held at 50.67 s, turning at 0.09 rad/s, dry 64.4 t of 65.1 t",
+    "6": "held at 47.68 s, turning at 0.09 rad/s, dry 64.4 t of 65.1 t",
+    "7": "held at 55.95 s, turning at 0.18 rad/s, dry 64.4 t of 65.1 t",
+  },
+  "hardest": "7.8 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > Off-centre claw, raider at 2.5 rad/s 1`] = `
+{
+  "caught": "8 of 8",
+  "each": {
+    "0": "held at 62.33 s, turning at 0.11 rad/s, dry 45.5 t of 46.5 t",
+    "1": "held at 34.62 s, turning at 0.11 rad/s, dry 46.1 t of 46.5 t",
+    "2": "held at 40.02 s, turning at 0.05 rad/s, dry 45.3 t of 46.5 t",
+    "3": "held at 49.38 s, turning at 0.17 rad/s, dry 45.3 t of 46.5 t",
+    "4": "held at 75.32 s, turning at 0.20 rad/s, dry 45.1 t of 46.5 t",
+    "5": "held at 53.15 s, turning at 0.05 rad/s, dry 45.3 t of 46.5 t",
+    "6": "held at 41.43 s, turning at 0.05 rad/s, dry 45.5 t of 46.5 t",
+    "7": "held at 56.60 s, turning at 0.15 rad/s, dry 44.9 t of 46.5 t",
+  },
+  "hardest": "3.3 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > Off-centre claw, raider still 1`] = `
+{
+  "caught": "8 of 8",
+  "each": {
+    "0": "held at 50.53 s, turning at 0.19 rad/s, dry 46.1 t of 46.5 t",
+    "1": "held at 45.60 s, turning at 0.09 rad/s, dry 46.1 t of 46.5 t",
+    "2": "held at 37.55 s, turning at 0.20 rad/s, dry 46.1 t of 46.5 t",
+    "3": "held at 37.07 s, turning at 0.00 rad/s, dry 46.1 t of 46.5 t",
+    "4": "held at 69.55 s, turning at 0.03 rad/s, dry 44.8 t of 46.5 t",
+    "5": "held at 58.90 s, turning at 0.04 rad/s, dry 45.3 t of 46.5 t",
+    "6": "held at 63.73 s, turning at 0.16 rad/s, dry 46.1 t of 46.5 t",
+    "7": "held at 94.50 s, turning at 0.08 rad/s, dry 44.9 t of 46.5 t",
+  },
+  "hardest": "3.3 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > Off-centre claw, raider's core at 2.5 rad/s 1`] = `
+{
+  "caught": "8 of 8",
+  "each": {
+    "0": "held at 39.08 s, turning at 0.08 rad/s, dry 44.4 t of 44.8 t",
+    "1": "held at 34.78 s, turning at 0.11 rad/s, dry 44.4 t of 44.8 t",
+    "2": "held at 39.08 s, turning at 0.08 rad/s, dry 44.4 t of 44.8 t",
+    "3": "held at 34.78 s, turning at 0.11 rad/s, dry 44.4 t of 44.8 t",
+    "4": "held at 39.08 s, turning at 0.08 rad/s, dry 44.4 t of 44.8 t",
+    "5": "held at 34.78 s, turning at 0.11 rad/s, dry 44.4 t of 44.8 t",
+    "6": "held at 39.08 s, turning at 0.08 rad/s, dry 44.4 t of 44.8 t",
+    "7": "held at 34.78 s, turning at 0.11 rad/s, dry 44.4 t of 44.8 t",
+  },
+  "hardest": "1.5 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > Off-centre claw, raider's core still 1`] = `
+{
+  "caught": "8 of 8",
+  "each": {
+    "0": "held at 34.47 s, turning at 0.03 rad/s, dry 44.4 t of 44.8 t",
+    "1": "held at 34.82 s, turning at 0.02 rad/s, dry 44.4 t of 44.8 t",
+    "2": "held at 34.47 s, turning at 0.03 rad/s, dry 44.4 t of 44.8 t",
+    "3": "held at 34.82 s, turning at 0.02 rad/s, dry 44.4 t of 44.8 t",
+    "4": "held at 34.47 s, turning at 0.03 rad/s, dry 44.4 t of 44.8 t",
+    "5": "held at 34.82 s, turning at 0.02 rad/s, dry 44.4 t of 44.8 t",
+    "6": "held at 34.47 s, turning at 0.03 rad/s, dry 44.4 t of 44.8 t",
+    "7": "held at 34.82 s, turning at 0.02 rad/s, dry 44.4 t of 44.8 t",
+  },
+  "hardest": "1.5 m/s",
   "welded": "0 of 8",
 }
 `;
@@ -115,7 +223,7 @@ exports[`Spinning Wreck > Prologue ship, Corvette at 0.1 rad/s 1`] = `
     "0": "held at 50.47 s, turning at 0.13 rad/s, dry 280.8 t of 284.2 t",
     "1": "held at 40.93 s, turning at 0.13 rad/s, dry 280.7 t of 284.2 t",
     "2": "held at 46.37 s, turning at 0.16 rad/s, dry 281.1 t of 284.2 t",
-    "3": "held at 53.32 s, turning at 0.14 rad/s, dry 280.8 t of 284.2 t",
+    "3": "held at 53.28 s, turning at 0.14 rad/s, dry 280.8 t of 284.2 t",
     "4": "held at 44.22 s, turning at 0.10 rad/s, dry 281.1 t of 284.2 t",
     "5": "held at 44.92 s, turning at 0.10 rad/s, dry 281.2 t of 284.2 t",
     "6": "held at 34.40 s, turning at 0.12 rad/s, dry 281.1 t of 284.2 t",
@@ -128,14 +236,14 @@ exports[`Spinning Wreck > Prologue ship, Corvette at 0.1 rad/s 1`] = `
 
 exports[`Spinning Wreck > Prologue ship, Corvette at 0.5 rad/s 1`] = `
 {
-  "caught": "6 of 8",
+  "caught": "5 of 8",
   "each": {
-    "0": "held at 54.30 s, turning at 0.14 rad/s, dry 280.4 t of 284.2 t",
-    "1": "held at 69.87 s, turning at 0.11 rad/s, dry 280.3 t of 284.2 t",
+    "0": "not by 120 s",
+    "1": "held at 77.63 s, turning at 0.14 rad/s, dry 280.3 t of 284.2 t",
     "2": "not by 120 s",
-    "3": "held at 73.23 s, turning at 0.10 rad/s, dry 280.0 t of 284.2 t",
-    "4": "held at 75.18 s, turning at 0.11 rad/s, dry 280.0 t of 284.2 t",
-    "5": "held at 81.12 s, turning at 0.09 rad/s, dry 280.1 t of 284.2 t",
+    "3": "held at 66.80 s, turning at 0.13 rad/s, dry 280.0 t of 284.2 t",
+    "4": "held at 81.43 s, turning at 0.11 rad/s, dry 280.0 t of 284.2 t",
+    "5": "held at 76.88 s, turning at 0.13 rad/s, dry 280.1 t of 284.2 t",
     "6": "not by 120 s",
     "7": "held at 58.17 s, turning at 0.12 rad/s, dry 280.4 t of 284.2 t",
   },
@@ -148,14 +256,14 @@ exports[`Spinning Wreck > Prologue ship, Corvette at 0.25 rad/s 1`] = `
 {
   "caught": "8 of 8",
   "each": {
-    "0": "held at 50.52 s, turning at 0.15 rad/s, dry 280.8 t of 284.2 t",
+    "0": "held at 50.53 s, turning at 0.15 rad/s, dry 280.8 t of 284.2 t",
     "1": "held at 35.02 s, turning at 0.12 rad/s, dry 280.7 t of 284.2 t",
-    "2": "held at 67.87 s, turning at 0.15 rad/s, dry 280.8 t of 284.2 t",
+    "2": "held at 49.10 s, turning at 0.15 rad/s, dry 280.8 t of 284.2 t",
     "3": "held at 38.87 s, turning at 0.17 rad/s, dry 281.1 t of 284.2 t",
-    "4": "held at 56.40 s, turning at 0.10 rad/s, dry 280.8 t of 284.2 t",
+    "4": "held at 61.42 s, turning at 0.09 rad/s, dry 280.8 t of 284.2 t",
     "5": "held at 55.53 s, turning at 0.09 rad/s, dry 280.8 t of 284.2 t",
-    "6": "held at 67.17 s, turning at 0.07 rad/s, dry 280.7 t of 284.2 t",
-    "7": "held at 54.02 s, turning at 0.06 rad/s, dry 280.5 t of 284.2 t",
+    "6": "held at 67.12 s, turning at 0.07 rad/s, dry 280.7 t of 284.2 t",
+    "7": "held at 53.52 s, turning at 0.05 rad/s, dry 280.5 t of 284.2 t",
   },
   "hardest": "4.6 m/s",
   "welded": "0 of 8",
@@ -205,8 +313,8 @@ exports[`Spinning Wreck > Prologue ship, gun wreck at 0.2 rad/s 1`] = `
     "0": "held at 67.93 s, turning at 0.05 rad/s, dry 64.4 t of 65.1 t",
     "1": "held at 52.40 s, turning at 0.22 rad/s, dry 64.1 t of 65.1 t",
     "2": "held at 35.20 s, turning at 0.17 rad/s, dry 64.4 t of 65.1 t",
-    "3": "held at 74.67 s, turning at 0.22 rad/s, dry 57.5 t of 65.1 t",
-    "4": "held at 43.25 s, turning at 0.11 rad/s, dry 63.8 t of 65.1 t",
+    "3": "held at 74.68 s, turning at 0.22 rad/s, dry 57.5 t of 65.1 t",
+    "4": "held at 43.23 s, turning at 0.11 rad/s, dry 63.8 t of 65.1 t",
     "5": "held at 67.43 s, turning at 0.18 rad/s, dry 64.4 t of 65.1 t",
     "6": "held at 63.25 s, turning at 0.18 rad/s, dry 64.4 t of 65.1 t",
     "7": "held at 82.53 s, turning at 0.20 rad/s, dry 64.4 t of 65.1 t",
@@ -238,12 +346,12 @@ exports[`Spinning Wreck > Prologue ship, gun wreck at 0.5 rad/s 1`] = `
 {
   "caught": "8 of 8",
   "each": {
-    "0": "held at 41.23 s, turning at 0.26 rad/s, dry 54.3 t of 65.1 t",
-    "1": "held at 57.72 s, turning at 0.10 rad/s, dry 61.0 t of 65.1 t",
+    "0": "held at 41.22 s, turning at 0.26 rad/s, dry 54.3 t of 65.1 t",
+    "1": "held at 57.80 s, turning at 0.12 rad/s, dry 61.0 t of 65.1 t",
     "2": "held at 36.73 s, turning at 0.09 rad/s, dry 64.4 t of 65.1 t",
-    "3": "held at 53.48 s, turning at 0.17 rad/s, dry 60.6 t of 65.1 t",
+    "3": "held at 53.72 s, turning at 0.20 rad/s, dry 60.6 t of 65.1 t",
     "4": "held at 47.82 s, turning at 0.12 rad/s, dry 64.4 t of 65.1 t",
-    "5": "held at 101.52 s, turning at 0.15 rad/s, dry 60.4 t of 65.1 t",
+    "5": "held at 101.48 s, turning at 0.14 rad/s, dry 60.4 t of 65.1 t",
     "6": "held at 60.38 s, turning at 0.19 rad/s, dry 64.4 t of 65.1 t",
     "7": "held at 44.45 s, turning at 0.33 rad/s, dry 60.5 t of 65.1 t",
   },
@@ -257,11 +365,11 @@ exports[`Spinning Wreck > Prologue ship, gun wreck at 1 rad/s 1`] = `
   "caught": "8 of 8",
   "each": {
     "0": "held at 36.62 s, turning at 0.16 rad/s, dry 64.4 t of 65.1 t",
-    "1": "held at 45.37 s, turning at 0.14 rad/s, dry 54.3 t of 65.1 t",
+    "1": "held at 45.37 s, turning at 0.15 rad/s, dry 54.3 t of 65.1 t",
     "2": "held at 55.63 s, turning at 0.08 rad/s, dry 60.9 t of 65.1 t",
     "3": "held at 51.27 s, turning at 0.24 rad/s, dry 60.6 t of 65.1 t",
-    "4": "held at 58.98 s, turning at 0.15 rad/s, dry 53.5 t of 65.1 t",
-    "5": "held at 54.42 s, turning at 0.13 rad/s, dry 59.9 t of 65.1 t",
+    "4": "held at 58.97 s, turning at 0.15 rad/s, dry 53.5 t of 65.1 t",
+    "5": "held at 54.40 s, turning at 0.13 rad/s, dry 59.9 t of 65.1 t",
     "6": "held at 67.10 s, turning at 0.06 rad/s, dry 60.7 t of 65.1 t",
     "7": "held at 38.75 s, turning at 0.12 rad/s, dry 63.5 t of 65.1 t",
   },
@@ -272,9 +380,9 @@ exports[`Spinning Wreck > Prologue ship, gun wreck at 1 rad/s 1`] = `
 
 exports[`Spinning Wreck > Prologue ship, gun wreck at 2.5 rad/s 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "7 of 8",
   "each": {
-    "0": "held at 114.62 s, turning at 0.02 rad/s, dry 51.2 t of 65.1 t",
+    "0": "not by 120 s",
     "1": "held at 62.77 s, turning at 0.05 rad/s, dry 54.6 t of 65.1 t",
     "2": "held at 65.17 s, turning at 0.04 rad/s, dry 57.1 t of 65.1 t",
     "3": "held at 64.40 s, turning at 0.14 rad/s, dry 54.6 t of 65.1 t",
@@ -410,6 +518,42 @@ exports[`Spinning Wreck > Prologue ship, raider still 1`] = `
     "7": "held at 37.23 s, turning at 0.17 rad/s, dry 46.1 t of 46.5 t",
   },
   "hardest": "3.2 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > Prologue ship, raider's core at 2.5 rad/s 1`] = `
+{
+  "caught": "8 of 8",
+  "each": {
+    "0": "held at 34.33 s, turning at 0.19 rad/s, dry 44.4 t of 44.8 t",
+    "1": "held at 34.43 s, turning at 0.20 rad/s, dry 44.4 t of 44.8 t",
+    "2": "held at 34.33 s, turning at 0.19 rad/s, dry 44.4 t of 44.8 t",
+    "3": "held at 34.43 s, turning at 0.20 rad/s, dry 44.4 t of 44.8 t",
+    "4": "held at 34.33 s, turning at 0.19 rad/s, dry 44.4 t of 44.8 t",
+    "5": "held at 34.43 s, turning at 0.20 rad/s, dry 44.4 t of 44.8 t",
+    "6": "held at 34.33 s, turning at 0.19 rad/s, dry 44.4 t of 44.8 t",
+    "7": "held at 34.43 s, turning at 0.20 rad/s, dry 44.4 t of 44.8 t",
+  },
+  "hardest": "1.5 m/s",
+  "welded": "0 of 8",
+}
+`;
+
+exports[`Spinning Wreck > Prologue ship, raider's core still 1`] = `
+{
+  "caught": "8 of 8",
+  "each": {
+    "0": "held at 34.15 s, turning at 0.03 rad/s, dry 44.4 t of 44.8 t",
+    "1": "held at 34.15 s, turning at 0.00 rad/s, dry 44.4 t of 44.8 t",
+    "2": "held at 34.15 s, turning at 0.03 rad/s, dry 44.4 t of 44.8 t",
+    "3": "held at 34.15 s, turning at 0.00 rad/s, dry 44.4 t of 44.8 t",
+    "4": "held at 34.15 s, turning at 0.03 rad/s, dry 44.4 t of 44.8 t",
+    "5": "held at 34.15 s, turning at 0.00 rad/s, dry 44.4 t of 44.8 t",
+    "6": "held at 34.15 s, turning at 0.03 rad/s, dry 44.4 t of 44.8 t",
+    "7": "held at 34.15 s, turning at 0.00 rad/s, dry 44.4 t of 44.8 t",
+  },
+  "hardest": "1.5 m/s",
   "welded": "0 of 8",
 }
 `;
