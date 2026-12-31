@@ -509,6 +509,10 @@ rule RaiderRunsDry {
     when: prologue: Prologue.raider_run_dry
     ensures: StepReached(prologue: prologue, next: taking_raiders_gun)
     ensures: prologue.campaign.companion.scripted_job = strip_raider
+
+    @guidance
+        -- Knocked out before it runs dry, it is stripped all the same, in other words.
+        -- With its gun lost by then, RaidersGunLost follows at once.
 }
 
 -- That raider is beaten already.

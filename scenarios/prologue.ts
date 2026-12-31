@@ -297,6 +297,17 @@ const pointsToGun = (player: ShipView, seen: Snapshot, otherwise?: string): stri
     // One has been taken apart to the last, to no use.
     return (player.takenApart?.hullGun?.parts ?? 0) > 0.99 ? OTHER_GUN : otherwise;
 };
+/** Whether a raider with a gun is still flown, its tanks empty. */
+const hasRunDry = (seen: Snapshot): boolean =>
+    withGuns(seen)
+        .map((ship) => shipIn(seen, ship)!)
+        .some(({ team, hasControl, fuel, currentStructure: { modules } }) => {
+            const isEmpty = modules.every(({ stats }, m) => stats.fuel === 0 || fuel![m]! < 0.02);
+            return team === RAIDERS && hasControl && isEmpty;
+        });
+/** Whether the raider's gun has been learnt from, with the metal to build one too if there is any more to be had, or is lost. */
+const gunWon: Goal = (player, seen) =>
+    gunsGone(player, seen) || (gunLearnt(player) && (metal(player) >= ENOUGH_METAL || player.orders === undefined));
 /** How long the companion's words on having no gun are left to sink in before anything comes of it, s. */
 const SINKS_IN = 4;
 const GENTLY = "I guess we should have come in a bit more gently, so I could have salvaged more of the guns.";
@@ -640,6 +651,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         shows: withGuns,
         says: ["Got it. It's just the gun, and that's the part we want. I'll take it apart."],
         remarks: (player, seen) => pointsToGun(player, seen, LET_GO),
+        remarksAgain: true,
         asks: "Keep hold of the gun while the companion takes it apart",
         job: true,
         goal: (player, seen) => gunLearnt(player) || gunsGone(player, seen),
@@ -652,6 +664,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "Got it. This one has two guns on it, and I only need one to learn from, if it's in good shape. I'll go across and take it apart.",
         ],
         remarks: (player, seen) => pointsToGun(player, seen, LET_GO),
+        remarksAgain: true,
         asks: "Keep hold of the wreck while the companion takes a gun off it",
         job: true,
         goal: (player, seen) => gunLearnt(player) || gunsGone(player, seen),
@@ -691,8 +704,18 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         goal: allStranded,
     },
     {
+        // Rammed, say, before it could run dry.
+        name: "taking_wrecks_gun",
+        skips: (player, seen, went) => !went("outlasting_raider") || hasRunDry(seen) || gunsGone(player, seen),
+        says: ["Well, that's stopped it! And there's still a gun on it. Right-click it to grab it, gently this time."],
+        asks: "Grab the raider, and keep hold while the companion takes its gun off",
+        shows: withGuns,
+        job: true,
+        goal: gunWon,
+    },
+    {
         name: "taking_raiders_gun",
-        skips: (_, __, went) => !went("outlasting_raider"),
+        skips: (player, seen, went) => !went("outlasting_raider") || went("taking_wrecks_gun") || gunsGone(player, seen),
         says: [
             "It's out of fuel! It's not going anywhere now, and it's got a gun on it.",
             "Let's take it. Right-click it to grab it, gently this time. It can still shoot, but only until its charge runs out.",
@@ -700,9 +723,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         asks: "Grab the raider, and keep hold while the companion takes its gun off",
         shows: withGuns,
         job: true,
-        // With the metal to build one too, if there is any more to be had.
-        goal: (player, seen) =>
-            gunsGone(player, seen) || (gunLearnt(player) && (metal(player) >= ENOUGH_METAL || player.orders === undefined)),
+        goal: gunWon,
     },
     {
         name: "still_unarmed",
@@ -882,6 +903,7 @@ const PLAYTHROUGH: Script = {
         raiders(seen)
             .slice(0, 1)
             .map((ship) => tell({ kind: "flee", target: ship.ship! })),
+    taking_wrecks_gun: (_, seen) => withGuns(seen).map((ship) => tell({ kind: "scavenge", target: ship })),
     taking_raiders_gun: (_, seen) => withGuns(seen).map((ship) => tell({ kind: "scavenge", target: ship })),
     building_gun: () => [{ kind: "stop", ships: [PLAYER] }, build(ARMED)],
     fighting_back: fight,
