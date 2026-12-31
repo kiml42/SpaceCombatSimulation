@@ -1,3 +1,4 @@
+import { TubeFlow } from "./clawTubes.js";
 import { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { DOCK_HOLD, JOINT_IMPULSE_PER_AREA, seamThickness, weldFactor } from "./connectivity.js";
@@ -788,6 +789,8 @@ export function heatAcross(ships: Ships, bodies: Bodies, fb: number, claw: numbe
     let fuel = min(CLAW_HEAT_RATE * dt, ships.fuel.pieceRoom(fb, claw), left * ice);
     fuel = min(fuel, ships.power.pieceHeld(fb, claw) / CLAW_HEAT_ENERGY);
     if (!(fuel > ROBOT_SPENT)) return false;
+    if (!ships.clawTubes.ready(fb, claw)) return true;
+    ships.clawTubes.carry(fb, claw, TubeFlow.Ice);
     ships.power.drain(fb, claw, fuel * CLAW_HEAT_ENERGY);
     ships.damage.unfit(cb, held, fuel / ice);
     ships.fuel.add(fb, claw, fuel);

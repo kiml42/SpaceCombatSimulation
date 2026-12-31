@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { clawReach, compileBlueprint, type ModuleSpec, type ShipView } from "../sim/index.js";
+import { clawReach, compileBlueprint, TubeFlow, type ModuleSpec, type ShipView } from "../sim/index.js";
+import { tubeNozzle, tubeRadius, tubeSurges } from "../render/clawTube.js";
 import { armThickness, clawFront, openArm } from "../render/clawArms.js";
-import { type Battle, bendTo, clawPose, hasArms, poseClawsIn, surfaceAhead } from "../render/clawPose.js";
+import { type Battle, bendTo, clawPose, hasArms, poseClawsIn, surfaceAhead, tubeTipAt } from "../render/clawPose.js";
 import { shipIn } from "../render/frame.js";
 import { previewSnapshot } from "../editor/preview.js";
 
@@ -265,5 +266,74 @@ describe("a claw's arms in a battle", () => {
         const last = spread.length - 1;
         expect(moved[last]).toBeLessThan(spread[last]!);
         expect(moved[last]).toBeGreaterThan(settled[last]!);
+    });
+});
+
+describe("a claw's fuel tube", () => {
+    const REACH = 2;
+    const scene = (): { grabber: ShipView; target: ShipView; at: Battle; tip: () => number } => {
+        const grabber = ship(REACH);
+        const target = wall(FRONT + 1.2);
+        const at = battle([grabber, target]);
+        poseClawsIn(at);
+        const tip = (): number => {
+            at.time += 1 / 60;
+            return clawPose(grabber, CLAW).tube.tip;
+        };
+        return { grabber, target, at, tip };
+    };
+    const spec = ship(REACH).currentStructure.modules[CLAW]!.spec;
+
+    it("is in its nozzle until it goes out to the surface, and sinks in as it cuts", () => {
+        const { grabber, tip } = scene();
+        expect(tip()).toBe(tubeNozzle(spec));
+        grabber.clawTube = [0, 0.5];
+        const half = tip();
+        expect(half).toBeGreaterThan(tubeNozzle(spec));
+        expect(half).toBeLessThan(1.2);
+        grabber.clawTube = [0, 1];
+        expect(tip()).toBeCloseTo(1.2, 6);
+        expect(tubeTipAt(grabber, CLAW).x).toBeCloseTo(FRONT + 1.2, 6);
+        grabber.clawTube = [0, 1.5];
+        expect(tip()).toBeGreaterThan(1.2);
+        expect(clawPose(grabber, CLAW).tube.cutting).toBe(true);
+    });
+
+    it("does not stretch after what it lets go of, and is in once destroyed", () => {
+        const { grabber, target, tip } = scene();
+        grabber.clawTube = [0, 2];
+        const out = tip();
+        target.x += 10;
+        grabber.clawTube = [0, 1];
+        expect(tip()).toBeLessThan(out);
+        grabber.integrity![CLAW] = 0;
+        expect(tip()).toBe(tubeNozzle(spec));
+    });
+
+    it("passes between the arms' points", () => {
+        const { grabber, tip } = scene();
+        grabber.clawTube = [0, 2];
+        for (let k = 0; k < 120; k++) tip();
+        const { plus } = clawPose(grabber, CLAW);
+        expect(plus[plus.length - 1]! - armThickness(spec)).toBeGreaterThan(tubeRadius(spec));
+    });
+
+    it("shows fuel only while it flows, moving towards the block", () => {
+        const surges = (time: number, flow: TubeFlow): [number, number][] => {
+            const out: [number, number][] = [];
+            tubeSurges(spec, { tip: 1.2, cutting: false, flow, time }, (x0, x1) => out.push([x0, x1]));
+            return out;
+        };
+        expect(surges(0, TubeFlow.None)).toEqual([]);
+        for (let time = 0; time < 1; time += 0.05) {
+            const now = surges(time, TubeFlow.Fuel);
+            expect(now.length).toBeGreaterThan(0);
+            for (const [x0, x1] of now) {
+                expect(x0).toBeGreaterThanOrEqual(tubeNozzle(spec));
+                expect(x1).toBeLessThanOrEqual(1.2);
+            }
+        }
+        const start = (time: number): number => surges(time, TubeFlow.Fuel).at(-1)![0];
+        expect(start(0.01)).toBeLessThan(start(0));
     });
 });

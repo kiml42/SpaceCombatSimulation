@@ -9,6 +9,11 @@ import {
     JOINT_IMPULSE_PER_AREA,
     moduleStats,
     CLAW_PUMP_PER_METRE,
+    CLAW_TUBE_CUT_TIME,
+    CLAW_TUBE_REACH_TIME,
+    capture,
+    Snapshot,
+    TubeFlow,
     type Blueprint,
     type Ships,
     weldFactor,
@@ -34,6 +39,8 @@ const LEECH: Blueprint = {
         { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 2 },
     ],
 };
+/** Steps from a claw taking hold to its tube being through. */
+const THROUGH = (CLAW_TUBE_REACH_TIME + CLAW_TUBE_CUT_TIME) * 60;
 const TANK = 1;
 const CLAW = 2;
 /** What the leech's tanks have room for, kg. */
@@ -130,8 +137,7 @@ describe("gripping a wreck", () => {
         const own = (): number => run.ships.fuel.pieceHeld(body(), CLAW);
         const mass = run.world.bodies.mass[body()]!;
         const held = own();
-        run.step();
-        run.step();
+        for (let s = 0; s < THROUGH + 2; s++) run.step();
         expect(own()).toBeGreaterThan(held);
         expect(run.world.bodies.mass[body()]!).toBeCloseTo(mass, 3);
         runUntil(run, () => run.ships.body(run.a) !== run.ships.body(run.b));
@@ -175,8 +181,58 @@ describe("gripping a live enemy", () => {
         expect(run.ships.isAlive(run.b)).toBe(true);
         const body = run.world.bodies.indexOf(run.ships.body(run.a));
         const held = run.ships.fuel.pieceHeld(body, CLAW);
-        run.step();
+        for (let s = 0; s < THROUGH + 2; s++) run.step();
         expect(run.ships.fuel.pieceHeld(body, CLAW)).toBeGreaterThan(held);
+    });
+});
+
+describe("a claw's fuel tube", () => {
+    const tube = (run: ReturnType<typeof approach>): { stage: number; flow: TubeFlow } => {
+        const snapshot = new Snapshot();
+        capture(snapshot, run.world, run.ships, run.projectiles, run.beams);
+        const view = snapshot.ships.slice(0, snapshot.shipCount).find((s) => s.ship === run.a)!;
+        const claw = view.currentStructure.modules.findIndex((m) => m.spec.kind === "claw");
+        return { stage: view.clawTube![claw]!, flow: view.clawFlow![claw]! };
+    };
+    const own = (run: ReturnType<typeof approach>): number =>
+        run.ships.fuel.pieceHeld(run.world.bodies.indexOf(run.ships.body(run.a)), CLAW);
+
+    it("goes out and cuts in before any fuel comes, and comes back in once let go", () => {
+        const run = approach(3);
+        runUntil(run, () => run.totalWelded > 0);
+        const held = own(run);
+        let last = tube(run).stage;
+        expect(last).toBeLessThan(0.1);
+        for (let s = 0; s < THROUGH - 2; s++) {
+            run.step();
+            expect(tube(run).stage).toBeGreaterThanOrEqual(last);
+            last = tube(run).stage;
+            expect(tube(run).flow).toBe(TubeFlow.None);
+            expect(own(run)).toBe(held);
+        }
+        expect(last).toBeGreaterThan(1.9);
+        for (let s = 0; s < 4; s++) run.step();
+        expect(tube(run)).toEqual({ stage: 2, flow: TubeFlow.Fuel });
+        expect(own(run)).toBeGreaterThan(held);
+        runUntil(run, () => !holding(run));
+        // Still out, as the hull it was on comes apart, and then drawn in.
+        expect(tube(run).stage).toBeGreaterThan(1.9);
+        for (let s = 0; s < THROUGH + 2; s++) run.step();
+        expect(tube(run)).toEqual({ stage: 0, flow: TubeFlow.None });
+    });
+
+    it("stays in with no fuel to be had", () => {
+        const run = approach(3);
+        runUntil(run, () => run.totalWelded > 0);
+        const body = run.world.bodies.indexOf(run.ships.body(run.a));
+        const seam = run.ships.currentStructure(run.a).seams!.find((s) => s.dock === "claw")!;
+        run.ships.fuel.drain(body, seam.b, 1e9);
+        // What it set out in the step before the wreck was drained, it takes back.
+        run.step();
+        for (let s = 0; s < 30; s++) {
+            run.step();
+            expect(tube(run).stage).toBe(0);
+        }
     });
 });
 

@@ -1,3 +1,4 @@
+import { TubeFlow } from "./clawTubes.js";
 import type { Approach } from "./doctrine.js";
 import { Bodies } from "./bodies.js";
 import { originOf, type Seam, type ShipDesign } from "./blueprint.js";
@@ -40,6 +41,7 @@ export function pump(ships: Ships, world: World): number {
     ships.tick = world.tick;
     const bodies = world.bodies;
     ships.bodyStore = bodies;
+    ships.clawTubes.step(world.dt);
     let released = 0;
     for (let i = 0; i < ships.alive.length; i++) {
         if (ships.alive[i] === 0) continue;
@@ -102,7 +104,14 @@ export function pump(ships: Ships, world: World): number {
                     const kept =
                         holder >= 0 && source >= 0 && !shipForage.drinkable(ships, holder, source) ? fuelReserve(ships, b, seam.b) : 0;
                     const offered = ships.fuel.pieceHeld(b, seam.b) - kept;
-                    if (offered > 0 && ships.fuel.transfer(b, seam.b, seam.a, rate < offered ? rate : offered) > 0) moved = true;
+                    // Its tube goes in only for fuel it has room for, but stays in once there while any is left.
+                    if (offered > 0 && (ships.fuel.pieceRoom(b, seam.a) > 0 || ships.clawTubes.outFor(b, seam.a) > 0)) {
+                        const through = ships.clawTubes.ready(b, seam.a);
+                        if (through && ships.fuel.transfer(b, seam.b, seam.a, rate < offered ? rate : offered) > 0) {
+                            moved = true;
+                            ships.clawTubes.carry(b, seam.a, TubeFlow.Fuel);
+                        }
+                    }
                     if (ships.fuel.pieceRoom(b, seam.a) > 0 && ships.fuel.pieceHeld(b, seam.b) > kept) continue;
                     if (
                         holder >= 0 &&
