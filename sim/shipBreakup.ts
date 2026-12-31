@@ -1105,7 +1105,7 @@ export function detach(ships: Ships, world: World, i: number, design: ShipDesign
         chunk,
         keep.map((m) => ships.power.held(b, m)),
     );
-    ships.clawTubes.register(chunkBody, chunk, (m) => ships.clawTubes.outFor(b, keep[m]!));
+    ships.clawTubes.register(chunkBody, chunk, (m) => ({ body: b, module: keep[m]! }));
     const kept = new Int32Array(design.modules.length).fill(-1);
     for (let k = 0; k < keep.length; k++) kept[keep[k]!] = k;
     const madeBefore = ships.robots.buildingOn(b);
@@ -1204,7 +1204,6 @@ export function adopt(
     const metal: number[] = [];
     const loaded: number[] = [];
     const charge: number[] = [];
-    const tubes: number[] = [];
     const unbuilt: number[] = [];
     const marks: (Float64Array | null)[] = [];
     for (let m = 0; m < design.modules.length; m++) {
@@ -1216,7 +1215,6 @@ export function adopt(
         metal.push(was < 0 ? 0 : ships.metal.held(from, was));
         loaded.push(was < 0 ? 0 : ships.metal.loadedAt(from, was));
         charge.push(was < 0 ? 0 : ships.power.held(from, was));
-        tubes.push(was < 0 ? 0 : ships.clawTubes.outFor(from, was));
         unbuilt.push(was < 0 ? 0 : ships.damage.unbuiltAt(from, was));
     }
     // A weld half sawn through stays half sawn through; a seam is new.
@@ -1314,7 +1312,7 @@ export function adopt(
     ships.fuel.register(b, design, fuel, leaks);
     ships.metal.register(b, design, metal, loaded);
     ships.power.register(b, design, charge);
-    ships.clawTubes.register(b, design, (m) => tubes[m]!);
+    ships.clawTubes.register(b, design, (m) => ({ body: bodyOf(shipOf(m)), module: moduleOf(m) }));
     // Grown in place, every robot is where it was and about what it was about.
     // The robots each bay was building, wherever the bay came from.
     const made = (m: number): readonly number[] => {

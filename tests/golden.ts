@@ -134,8 +134,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     refitting: "8761e37c",
     // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=145.0t · 67.5 µs/step
     catamaranRefits: "785603c7",
-    // ships=5 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=455 bumps=6 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=107.9t · 82.9 µs/step
-    scavenge: "744c8d40",
+    // ships=5 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=455 bumps=6 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=107.9t · 69.6 µs/step
+    scavenge: "16012114",
     // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.0t · 76.5 µs/step
     padRebuild: "fe61cff2",
     // ships=4 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.4t · 26.6 µs/step

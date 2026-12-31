@@ -410,7 +410,7 @@ function tubedClaw(snapshot: Snapshot, y: number, t: number, flow: TubeFlow): vo
     const through = CLAW_TUBE_REACH_TIME + CLAW_TUBE_CUT_TIME;
     const left = since - through - TUBE_DRINKS;
     // Out, held out while it drinks, and back in.
-    const out = Math.max(0, left > 0 ? through - left : Math.min(through, since));
+    const out = Math.max(0, left > 0 ? CLAW_TUBE_REACH_TIME - left : Math.min(through, since));
     const stage = out <= CLAW_TUBE_REACH_TIME ? out / CLAW_TUBE_REACH_TIME : 1 + (out - CLAW_TUBE_REACH_TIME) / CLAW_TUBE_CUT_TIME;
     ship.clawTube = [0, stage];
     ship.clawFlow = [TubeFlow.None, stage >= 2 ? flow : TubeFlow.None];
@@ -874,7 +874,7 @@ export const EFFECTS_SCENES: readonly EffectsScene[] = [
     {
         name: "Claw tube",
         about: `Two claws ${TUBE_WIDE} m wide holding hulls. The tube down the middle of each goes out to what it holds in ${CLAW_TUBE_REACH_TIME} s and cuts through in ${CLAW_TUBE_CUT_TIME} s more, throwing sparks; only then does fuel come, seen going down the tube into the claw. The upper one drinks from a tank; the lower melts the ice out of rock, its tip staying hot. After ${TUBE_DRINKS} s both have done, and the tubes go back in.`,
-        loop: TUBE_GRIPS + 2 * (CLAW_TUBE_REACH_TIME + CLAW_TUBE_CUT_TIME) + TUBE_DRINKS + 0.5,
+        loop: TUBE_GRIPS + 2 * CLAW_TUBE_REACH_TIME + CLAW_TUBE_CUT_TIME + TUBE_DRINKS + 0.5,
         build(t, snapshot, flashes) {
             begin(snapshot, flashes, t, -3, -11, 13, 11);
             tubedClaw(snapshot, 5, t, TubeFlow.Fuel);

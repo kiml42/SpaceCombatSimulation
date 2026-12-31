@@ -54,7 +54,7 @@ export function tubeTip(spec: ModuleSpec, stage: number, ahead: number): number 
     const out = Math.min(1, Math.max(0, stage));
     // Easing off as it comes up to the surface, then sinking in as it cuts.
     const eased = out * (2 - out);
-    const sunk = Math.max(0, stage - 1) * tubeRadius(spec);
+    const sunk = Math.max(0, stage - 1) * 0.5 * tubeRadius(spec);
     return Math.max(nozzle, nozzle + (Math.min(ahead, reach) - nozzle) * eased + sunk);
 }
 

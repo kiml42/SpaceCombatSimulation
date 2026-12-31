@@ -95,7 +95,8 @@ export function pump(ships: Ships, world: World): number {
             if (holding >= 0 && ships.lettingGo[holding] === 1 && shipOrders.holdOrder(ships, holding) >= 0) ships.lettingGo[holding] = 0;
             const toldTo = holding >= 0 && ships.lettingGo[holding] === 1;
             // A ship that minds danger lets go the moment an armed enemy is in reach.
-            if (!toldTo && seam.dock !== "slipway" && !threatenedAt(ships, bodies, b, seam)) {
+            const leaving = seam.dock === "claw" && ships.clawTubes.isLeaving(b, seam.a);
+            if (!toldTo && !leaving && seam.dock !== "slipway" && !threatenedAt(ships, bodies, b, seam)) {
                 if (seam.dock === "claw") {
                     // A claw drinks what it holds, and holds on while its robots can take it apart.
                     const holder = ships.pilotAt(b, seam.a);
@@ -167,6 +168,8 @@ export function pump(ships: Ships, world: World): number {
             }
             // Never without a companion still across it.
             if (shipRobots.awaitsCompanion(ships, bodies, b, design, ships.pilotAt(b, seam.a), ships.pilotAt(b, seam.b))) continue;
+            // Nor with a claw's tube still in it.
+            if (seam.dock === "claw" && ships.clawTubes.drawIn(b, seam.a)) continue;
             // Done: the dock lets go, which `sever` reads as the seam cut through.
             if (seam.dock === "slipway") {
                 // What it built holds its engines until it is clear (`pushOff`).
