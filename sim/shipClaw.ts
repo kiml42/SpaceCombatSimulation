@@ -297,8 +297,10 @@ export function turnToBurn(
     if (!(push > 0)) return NaN;
     const mass = movable(bodies.mass[b]!);
     const turn = shipFlight.halfTurnTime(ships, bodies, i, b);
-    const ux = dx / range;
-    const uy = dy / range;
+    const aside = clamp(jawsAside(ships, i, claw) / range, -1, 1);
+    const ahead = sqrt(1 - aside * aside);
+    const ux = (dx * ahead + dy * aside) / range;
+    const uy = (dy * ahead - dx * aside) / range;
     const closing = (bodies.vx[b]! - bodies.vx[tb]!) * ux + (bodies.vy[b]! - bodies.vy[tb]!) * uy;
     const across = abs(ex * uy - ey * ux);
     if (on) {
@@ -865,6 +867,24 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
     return closing;
 }
 
+/** How far claw `claw` of ship `i` is off its middle, to the left as its jaws point, m. */
+function jawsAside(ships: Ships, i: number, claw: number): number {
+    const module = ships.designs[i]!.modules[claw]!;
+    const jaws = module.spec.angle ?? 0;
+    return module.y * cos(jaws) - module.x * sin(jaws);
+}
+
+/**
+ * The way for ship `i` to point claw `claw`, and to go, to bring its jaws
+ * rather than its middle on to the middle of body `tb`.
+ */
+export function jawsBearing(ships: Ships, bodies: Bodies, i: number, b: number, tb: number, claw: number): number {
+    const dx = bodies.x[tb]! - bodies.x[b]!;
+    const dy = bodies.y[tb]! - bodies.y[b]!;
+    const range = length(dx, dy);
+    return atan2(dy, dx) - (range > 0 ? asin(jawsAside(ships, i, claw) / range) : 0);
+}
+
 /**
  * Close on a source jaws first: down a stopping curve onto its edge that
  * stops not at nothing but at `clawArrival`, so the claw arrives inside
@@ -891,14 +911,17 @@ export function grapple(
     let ax = 0;
     let ay = 0;
     if (range > 0) {
-        const ux = dx / range;
-        const uy = dy / range;
+        // To one side of its middle by as much as the jaws are off this ship's own (`jawsBearing`).
+        const aside = clamp(jawsAside(ships, i, claw) / range, -1, 1);
+        const ahead = sqrt(1 - aside * aside);
+        const ux = (dx * ahead + dy * aside) / range;
+        const uy = (dy * ahead - dx * aside) / range;
         const design = ships.designs[i]!;
         const module = design.modules[claw]!;
         const turned = module.spec.angle ?? 0;
         // How far ahead of the centre of mass its jaws reach.
         const jaws = module.x * cos(turned) + module.y * sin(turned) + module.spec.length / 2;
-        const gap = max(0, range - bodies.radius[tb]! - jaws);
+        const gap = max(0, range * ahead - bodies.radius[tb]! - jaws);
         const approach = ships.doctrines[i]!.approach;
         // Planned on what it really has astern with its jaws held on, with no
         // floor: a claw has to arrive slowly, so a craft that cannot brake
