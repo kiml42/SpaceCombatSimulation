@@ -1783,8 +1783,10 @@ inside any one file is not contiguous.
   touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): 1.5 m/s
   for a light ship that can brake and push sideways, so as to crush little of what it takes hold of, the middle of the
   claw's band for one that cannot, and slower for a heavy one, whose claw was otherwise driven
-  home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push
-  sideways with** (`burnAcross`), which first turns to burn off its way across while there is time to turn back. While it brings
+  home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push it
+  sideways, or on the way its claw points** (`turnToBurn`), which first turns to burn while there is time to turn back. With
+  nothing to push it on, it gathers only the speed it can turn back and brake from, burns off all its drift in the same turn,
+  coasts in jaws first, and if it misses backs off for another run (`backsOff`). While it brings
   its claw to a source, none of the rest of it catches on a torn edge, so an engine that knocks against the source does not
   hold it there, and a hulk the far side of that source is not in its way. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
@@ -1968,7 +1970,7 @@ so decisions are never under time pressure.
 **The campaign** (§8 step 18, begun: its prologue plays to the end, in the bubble of the FTL probe the player gets away in) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was, one no worse than a claw's bite leaves it counting as untouched. Each kind takes its own
-number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. A gun knocked off whole is circled and can be grabbed by itself. A player who gets too little from them meets a raider low on fuel, to be outlasted and its gun taken; without that one either, the story goes on past the fights to the FTL probe (`SceneStep.skips`). The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
+number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. A gun knocked off whole is circled and can be grabbed by itself. A player who gets too little from them meets a raider low on fuel, to be outlasted and its gun taken; without that one either, the last two raiders come regardless, and whoever outlives them goes on to the FTL probe (`SceneStep.skips` leaves out the steps between). The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
 the companion, a ship out of control for a minute with an enemy still about, or an FTL probe that leaves without them, and can wind the battle back at any time, to the start of any
 step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
 and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
