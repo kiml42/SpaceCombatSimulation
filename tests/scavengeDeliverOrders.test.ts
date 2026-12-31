@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, DAMAGE_ENERGY_PER_KG, type ShipDesign } from "../sim/index.js";
+import { compileBlueprint, DAMAGE_ENERGY_PER_KG, type Placement, type ShipDesign } from "../sim/index.js";
 import { NO_TARGET } from "../sim/ships.js";
 import { makeBattle } from "../scenarios/battle.js";
-import { CORVETTE, GUNSHIP, SCAVENGER, TANKER } from "../scenarios/blueprints.js";
+import { CORVETTE, GUNSHIP, SALVAGER, SCAVENGER, TANKER } from "../scenarios/blueprints.js";
 import { give } from "../scenarios/commands.js";
+import { RAIDER_SHIP } from "../scenarios/prologue.js";
 import { PICKET } from "../scenarios/tanker.js";
 
 /** Ships told to fill their claws, or to give a friend what they can spare (ROADMAP.md §8 step 14, slice 2). */
@@ -54,6 +55,31 @@ describe("a ship told to scavenge", () => {
         expect(run.ships.orderCount(run.s)).toBe(0);
         expect(fuelOf(run, run.w)).toBeLessThan(before);
         expect(fuelOf(run, run.other)).toBeCloseTo(untouched, 3);
+    });
+
+    it.each([1, 0])("takes apart a ship out of fuel that a core still flies, if it is an enemy: team %i", (team) => {
+        const dry = { ...RAIDER_SHIP, modules: [{ ...RAIDER_SHIP.modules[0]!, fill: 0 } as Placement, ...RAIDER_SHIP.modules.slice(1)] };
+        const run = makeBattle({ seed: 3 }, (ships, world) => {
+            const s = ships.spawn(world, { design: compileBlueprint(SALVAGER), x: -150, y: 0, angle: 0 });
+            const w = ships.spawn(world, { design: compileBlueprint(dry), x: 0, y: 60, angle: 1, team });
+            return { s, w };
+        });
+        const { ships } = run;
+        expect(ships.hasControl(run.w)).toBe(true);
+        expect(ships.isStranded(run.w)).toBe(true);
+        give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.w }, append: false });
+        const learns = (): boolean => (ships.takenApart[run.s]!.hullGun?.parts ?? 0) > 0.9;
+        runUntil(run, learns, 240);
+        expect(learns()).toBe(team === 1);
+    });
+
+    it("does not count a gun platform built without engines as out of fuel", () => {
+        const fixed = { ...RAIDER_SHIP, modules: RAIDER_SHIP.modules.filter((m) => !("kind" in m && m.kind === "engine")) };
+        const run = makeBattle({ seed: 3 }, (ships, world) => ({
+            w: ships.spawn(world, { design: compileBlueprint(fixed), x: 0, y: 0, angle: 0, team: 1 }),
+        }));
+        expect(run.ships.canShoot(run.w)).toBe(true);
+        expect(run.ships.isStranded(run.w)).toBe(false);
     });
 
     it("says what it is doing, told or of its own accord, for the view to draw", () => {

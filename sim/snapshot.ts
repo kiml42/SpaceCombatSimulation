@@ -450,6 +450,8 @@ export interface ShipView {
     isMissionKilled: boolean;
     /** Whether it has no main weapon it can fire (`Ships.isDisarmed`). Optional, as a view built by hand has none. */
     disarmed?: boolean;
+    /** Whether it has no engine that can burn, though still flown (`Ships.isStranded`). Optional, as `disarmed` is. */
+    stranded?: boolean;
     /** Whether it is still being rebuilt to a design it was told to take on (`Ships.isRefitting`). Optional, as `disarmed` is. */
     refitting?: boolean;
     /**
@@ -985,6 +987,7 @@ export function capture(
         view.isDerelict = ships.isDerelict(i);
         view.isMissionKilled = ships.isMissionKilled(i);
         view.disarmed = ships.isDisarmed(i);
+        view.stranded = ships.isStranded(i);
         view.refitting = ships.isRefitting(i);
         if (ships.isAsteroid(i) && i !== probe?.ship) ships.rockLeft(i, (view.rock ??= { rock: 0, ore: 0, ice: 0 }));
         else delete view.rock;

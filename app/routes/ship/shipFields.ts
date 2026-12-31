@@ -136,9 +136,9 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     railGun: { kind: "railGun", angle: 0, length: 4, width: 3, barrels: 1, barrelCalibres: 10 },
     hullBeam: { kind: "hullBeam", angle: 0, length: 4, width: 3, barrels: 1 },
     plasmaLance: { kind: "plasmaLance", angle: 0, length: 4, width: 3 },
-    claw: { kind: "claw", angle: 0, length: 1, width: 2 },
+    claw: { kind: "claw", angle: 0, length: 2, width: 4 },
     // A torpedo's nose, throwing its fragments ahead of it.
-    warhead: { kind: "warhead", angle: 0, length: 1, width: 0.4 },
+    warhead: { kind: "warhead", angle: 0, length: 2, width: 0.8 },
     // Room for a fighter to sit on, wholly inside it.
     pad: { kind: "pad", length: 12, width: 10 },
     // Facing out of the hull it is bolted to, its face the side that mates.

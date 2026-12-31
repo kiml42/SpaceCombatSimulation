@@ -489,15 +489,15 @@ describe("the handles on a selected module", () => {
     });
 
     it("leaves only the turn arrow on a module too small on screen to grab apart from its handles", () => {
-        // 4 m across: 48 px at 12 px a metre, 44 px at 11.
-        expect(handlesFor(box, 12)).toHaveLength(9);
-        expect(handlesFor(box, 11).map((handle) => handle.kind)).toEqual(["rotate"]);
+        // 4 m across: 36 px at 9 px a metre, 32 px at 8.
+        expect(handlesFor(box, 9)).toHaveLength(9);
+        expect(handlesFor(box, 8).map((handle) => handle.kind)).toEqual(["rotate"]);
         const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: Math.PI, length: 3, width: 2, nozzle: 0.5 };
-        expect(handlesFor(engine, 23).map((handle) => handle.kind)).toEqual(["rotate"]);
+        expect(handlesFor(engine, 17).map((handle) => handle.kind)).toEqual(["rotate"]);
         const wedge: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 4, width: 4, vertices: [2, 0, -1, 2, -1, -2] };
         // 3 m from its back to its point.
-        expect(handlesFor(wedge, 16).filter((handle) => handle.kind === "vertex")).toHaveLength(3);
-        expect(handlesFor(wedge, 15).map((handle) => handle.kind)).toEqual(["rotate"]);
+        expect(handlesFor(wedge, 12).filter((handle) => handle.kind === "vertex")).toHaveLength(3);
+        expect(handlesFor(wedge, 11).map((handle) => handle.kind)).toEqual(["rotate"]);
     });
 
     it("points each size handle's arrow out of the module, and gives it the pointer that drags that way", () => {
@@ -3209,18 +3209,18 @@ describe("a module being added", () => {
     const turret: ModuleSpec = { kind: "turret", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1 };
 
     it("arrives at the origin while the origin is on screen", () => {
-        const added = arrivingModule(tank, { x: 10, y: -5, width: 100, height: 60 }, 0.5, [core(7)]);
+        const added = arrivingModule(tank, { x: 10, y: -5, width: 100, height: 60 }, 0.5, [core(14)]);
         expect([added.x, added.y]).toEqual([0, 0]);
     });
 
     it("arrives in the middle of the view, on the grid, when the origin is off it", () => {
-        const added = arrivingModule(tank, { x: 412.3, y: -87.6, width: 100, height: 60 }, 0.5, [core(7)]);
+        const added = arrivingModule(tank, { x: 412.3, y: -87.6, width: 100, height: 60 }, 0.5, [core(14)]);
         expect([added.x, added.y]).toEqual([412.5, -87.5]);
         expect([added.length, added.width]).toEqual([6, 4]);
     });
 
     it("is the same size at any zoom", () => {
-        const ship = [core(35)];
+        const ship = [core(70)];
         const near = arrivingModule(tank, { x: 0, y: 0, width: 4, height: 3 }, 0.01, ship);
         const far = arrivingModule(tank, { x: 0, y: 0, width: 2000, height: 1200 }, 10, ship);
         expect([near.length, near.width]).toEqual([30, 20]);
@@ -3232,9 +3232,20 @@ describe("a module being added", () => {
     });
 
     it("comes smaller than a bare core, as though the ship were finished but for it", () => {
-        // Half of 4 × 3, its 1.5 m side made 1.6 so both edges land on the grid it is placed on.
         const sized = sizedToShip(turret, [core(3)]);
-        expect([sized.length, sized.width]).toEqual([2, 1.6]);
+        expect([sized.length, sized.width]).toEqual([0.8, 0.6]);
+    });
+
+    it("comes about as big as the campaign's own engines on its bare core", () => {
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: Math.PI, length: 1.5, width: 3 };
+        const sized = sizedToShip(engine, [core(4)]);
+        expect([sized.length, sized.width]).toEqual([0.3, 0.6]);
+    });
+
+    it("leaves a robot bay room for a robot", () => {
+        const sized = sizedToShip({ kind: "robotBay", x: 0, y: 0, length: 4, width: 4 }, [core(3)]);
+        expect([sized.length, sized.width]).toEqual([2, 2]);
+        expect(moduleStats(sized).robots).toBe(1);
     });
 
     it("has sides that land on every grid it is placed on by hand", () => {
@@ -3248,8 +3259,8 @@ describe("a module being added", () => {
     it("comes bigger on a ship built out with structure and tanks", () => {
         const sized = sizedToShip(turret, [
             core(3),
-            { ...tank, length: 12, width: 8 },
-            { kind: "structure", x: 0, y: 0, length: 16, width: 10 },
+            { ...tank, length: 24, width: 16 },
+            { kind: "structure", x: 0, y: 0, length: 32, width: 20 },
         ]);
         expect([sized.length, sized.width]).toEqual([8, 6]);
     });
@@ -3274,8 +3285,8 @@ describe("a module being added", () => {
     });
 
     it("measures the ship by its modules' area", () => {
-        expect(shipScale([core(7)])).toBe(1);
-        expect(shipScale([core(3), { kind: "structure", x: 0, y: 0, length: 8, width: 5 }])).toBe(1);
+        expect(shipScale([core(14)])).toBe(1);
+        expect(shipScale([core(6), { kind: "structure", x: 0, y: 0, length: 16, width: 10 }])).toBe(1);
         expect(shipScale([])).toBe(1);
     });
 

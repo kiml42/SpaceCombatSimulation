@@ -350,7 +350,7 @@ export function grips(
     const heats = ice > 0 && ships.fuel.pieceRoom(b, m) > 0 && ships.power.pieceHeld(b, m) > 0;
     const strips =
         (ships.metal.pieceRoom(b, m) > 0 || (ice > 0 && ships.fuel.pieceRoom(b, m) > 0)) &&
-        (ships.derelict[held] === 1 || (!ships.hasControl(held) && !shipRebuild.hasRobots(ships, o, held))) &&
+        shipForage.strippableWreck(ships, holder, held) &&
         shipRebuild.canStrip(ships, b, holder, m, world.dt);
     if (!drinks && !strips && !heats && !shipBuild.wantsAnchor(ships, bodies, holder)) return false;
     // One anchoring to build holds its ground: let go, it would only come back to the rock.

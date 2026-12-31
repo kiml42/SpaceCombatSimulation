@@ -163,7 +163,7 @@ export const MIN_SIZE = 0.01;
  * on itself. Smaller, they would cover it, so a press meant to move it would
  * resize it instead; its turn arrow, off the module, stays.
  */
-export const HANDLES_HIDDEN_BELOW_PX = 48;
+export const HANDLES_HIDDEN_BELOW_PX = 36;
 
 /**
  * The handles for a module, in the blueprint's frame.

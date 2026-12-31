@@ -19,10 +19,12 @@ const run = (play: ScenePlay, steps: number): ScenePlay => {
     return play;
 };
 const playing = prologue();
-const begun = PROLOGUE.steps.slice(0, -1).map(({ name }) => {
-    while (PROLOGUE.steps[playing.playing]!.name !== name) playing.step();
-    return { name, play: cloneBattle(playing) };
-});
+const begun: { name: string; play: ScenePlay }[] = [];
+while (playing.playing < PROLOGUE.steps.length - 1) {
+    const { name } = PROLOGUE.steps[playing.playing]!;
+    if (begun.at(-1)?.name !== name) begun.push({ name, play: cloneBattle(playing) });
+    playing.step();
+}
 /** The prologue playing itself, as step `name` begins. */
 const at = (name: string): ScenePlay => cloneBattle(begun.find((step) => step.name === name)!.play);
 const form = formOf(prologue());
