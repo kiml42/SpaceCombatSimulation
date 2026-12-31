@@ -119,6 +119,8 @@ export function handlingOf(was: Handling | null, player: ShipView, spent: number
     if (speed > STEERS && speed > now.low + FASTER) verdict = heading === was.way ? "faster" : "reversed";
     // Too slow for that, but going round and round all the same.
     else if (isRound && circling.way !== was.way) verdict = "reversed";
+    // Still creeping up, it has not stopped getting worse.
+    else if (isRound && verdict === null && speed > now.low + SLOWER) verdict = "faster";
     else if (isRound) verdict = verdict === "slower" || verdict === null ? "same" : verdict;
     else if (speed < now.high - SLOWER && now.high > STEERS && verdict !== "reversed") verdict = "slower";
     else if (verdict === null && watched > NO_DIFFERENCE && speed > STILL && now.high - now.low < SLIGHT) verdict = "same";

@@ -98,6 +98,7 @@ export function refit(ships: Ships, world: World, i: number, to: ShipDesign): st
     );
     for (const r of ships.ridersOf(bodies, b)) if (r !== p) ships.board(r, p);
     ships.launched[i] = to;
+    takeUpLaid(ships, bodies, b, i);
     ships.rebuilds[i] = null;
     // What its robots were building is numbered by the design it no longer has.
     for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) robot.build = -1;
@@ -845,4 +846,17 @@ export function wantsAnchor(ships: Ships, bodies: Bodies, i: number): boolean {
         if (fielded(ships, bodies, i, brood.fighters[k]!) < ships.keepFor(i, order.pad, order.keep)) return true;
     }
     return false;
+}
+
+/** Put the metal ship `i`'s robots had laid towards walls it is no longer to build back in its holds, what they have no room for lost. */
+function takeUpLaid(ships: Ships, bodies: Bodies, b: number, i: number): void {
+    let kg = 0;
+    for (const laid of ships.rebuilds[i]?.laid ?? NONE) kg += laid;
+    const into = ships.hullDesign[b]!.modules.findIndex((_, m) => ships.ownsAt(i, b, m));
+    if (!(kg > 0) || into < 0) return;
+    const mass = bodies.mass[b]!;
+    const inertia = bodies.inertia[b]!;
+    ships.metal.add(b, into, kg);
+    shipBreakup.settleMass(ships, bodies, b);
+    shipBreakup.discardFrom(ships, bodies, b, mass, inertia);
 }

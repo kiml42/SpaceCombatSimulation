@@ -77,9 +77,9 @@ describe("a ship moored to an asteroid", () => {
         const { run, miner } = moored();
         const b = () => run.world.bodies.indexOf(run.ships.body(miner));
         const robots = () =>
-            (run.ships as unknown as { robots: { on(b: number): { mode: number; refill: number; brought: number }[] } }).robots.on(b());
+            (run.ships as unknown as { robots: { on(b: number): { mode: number; metal: number; handling: number }[] } }).robots.on(b());
         // The first robot berthed with something it brought home, still unloading.
-        const unloading = (): number => robots().findIndex((r) => r.mode === 0 && r.refill > 0 && r.brought > 0);
+        const unloading = (): number => robots().findIndex((r) => r.mode === 0 && r.handling === 2 && r.metal > 500);
         for (let t = 0; t < 240 * 60 && unloading() < 0; t++) run.step();
         const r = unloading();
         expect(r).toBeGreaterThanOrEqual(0);
