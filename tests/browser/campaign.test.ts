@@ -14,7 +14,8 @@ const menu = `${pathToFileURL(join(root, "dist", "index.html")).href}#/`;
 
 interface Viewer {
     readonly at: number;
-    readonly orders: readonly { readonly command: { readonly order?: { readonly kind: string } } }[];
+    readonly picked: readonly number[];
+    readonly orders: readonly { readonly command: { readonly ships?: readonly number[]; readonly order?: { readonly kind: string } } }[];
     readonly battle: {
         readonly playing: number;
         readonly ships: {
@@ -58,8 +59,8 @@ const reached = async (page: Page, name: string): Promise<void> => {
     }
 };
 
-/** Right-click the nearer wreck, wherever it is on screen. */
-const toWreck = async (page: Page): Promise<void> => {
+/** Right-click the nearer wreck, or click it, wherever it is on screen. */
+const toWreck = async (page: Page, button: "left" | "right" = "right"): Promise<void> => {
     const wreck = await page.evaluate(() => {
         const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
         const { bodies } = battle!.world;
@@ -68,7 +69,7 @@ const toWreck = async (page: Page): Promise<void> => {
         const view = document.getElementById("view")!.getBoundingClientRect();
         return { x: view.left + left, y: view.top + top };
     });
-    await page.mouse.click(wreck.x, wreck.y, { button: "right" });
+    await page.mouse.click(wreck.x, wreck.y, { button });
 };
 
 it("plays from waking in the dark to the companion bringing back a claw", async () => {
@@ -114,9 +115,11 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
 
     // Sent to the ringed wreck, it goes nowhere until it has an engine, and then spins.
     await page.waitForSelector("[data-ship]:not([hidden])");
-    // With nothing picked, the view stays on the ship.
-    await page.keyboard.press("Escape");
+    // Nothing lets go of the player's ship, and the view stays on it.
+    const picked = () => page.evaluate(() => [...(window as unknown as { viewer: Viewer }).viewer.picked]);
+    await page.mouse.click(900, 650);
     await page.waitForTimeout(1000);
+    expect(await picked()).toEqual([0]);
     expect(await page.locator("#continue").count()).toBe(1);
     const [ship, room] = await page.evaluate(() => {
         const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
@@ -126,10 +129,21 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
         return [placeOf(bodies.x[b]!, bodies.y[b]!), { width: view.width, height: view.height }] as const;
     });
     expect(ship.left > 0 && ship.left < room.width && ship.top > 0 && ship.top < room.height).toBe(true);
-    await page.click("#myShip");
-    await page.waitForTimeout(1000);
     expect(await page.locator("#redesign").count()).toBe(0);
+    // The wreck may be looked at, and Escape goes back to the ship.
+    await toWreck(page, "left");
+    await page.waitForTimeout(300);
+    expect(await picked()).toEqual([1]);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    expect(await picked()).toEqual([0]);
+    // An order given while looking at it still goes to the ship.
+    await toWreck(page, "left");
+    await page.waitForTimeout(1000);
+    expect(await page.locator("#orderBar").count()).toBe(1);
     await toWreck(page);
+    expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders.at(-1)!.command.ships)).toEqual([0]);
+    await page.keyboard.press("Escape");
     await reached(page, "redesigning");
     // A wreck is gone to, or scavenged by a ship with a claw, rather than attacked.
     expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders.at(-1)!.command.order?.kind)).toBe("waypoint");

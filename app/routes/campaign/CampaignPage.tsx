@@ -19,7 +19,7 @@ import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
 import { ExportKept } from "~/features/campaign/ExportKept";
 import type { BattleView } from "~/host/battleView";
-import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
+import { ORDER_KEYS, PLAYED_KEYS } from "~/host/keyHelp";
 import { CoreLights } from "~/host/coreLights";
 import { Sight } from "~/host/sight";
 import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
@@ -320,6 +320,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         if (hasDone) readAsked();
     }, [hasDone]);
 
+    // Picked whenever nothing else is, so the view never frames everything, which would show what the player has yet to find.
     useEffect(() => view?.playAs(PLAYER), [view]);
     const isDark = step?.sight === 0;
     /** Whether there is anything to look at yet. */
@@ -327,11 +328,6 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     // Nothing to order while all there is to see is the ship itself. Once it is over, the player may stay and play on.
     const isSensing = step?.sight === undefined;
     const ordering = view !== null && isSensing && (at.ended === null || at.ended === "over");
-    useEffect(() => {
-        // While it is still dark, so that the view is where it will be by the first light. Whatever is picked: framing everything would show what the player has yet to find.
-        view?.frameOn([PLAYER]);
-        view?.pick([PLAYER]);
-    }, [view]);
     useEffect(() => view?.allowOrders(isSensing ? OWN_SIDE : false), [view, isSensing]);
     // The long-range sensors find them.
     useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
@@ -423,7 +419,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                         { id: "menuRestart", label: "New campaign", onSelect: onAgain },
                     ]}
                     settings={view === null ? undefined : <LookFields view={view} />}
-                    keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
+                    keys={[...PLAYED_KEYS, ...ORDER_KEYS]}
                 />
                 <FullScreenButton />
                 <Button id="play" onClick={() => (talk.isHeld ? talk.play() : view?.setRunning(!running))}>
@@ -432,7 +428,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>
                     My ship
                 </Button>
-                <Button id="fit" title="Show what is picked again, or your ship" disabled={!awake} onClick={() => view?.fit()}>
+                <Button id="fit" title="Show what is picked again" disabled={!awake} onClick={() => view?.fit()}>
                     Fit
                 </Button>
                 <Playback>

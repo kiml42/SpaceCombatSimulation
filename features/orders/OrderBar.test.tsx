@@ -19,7 +19,7 @@ function bar(state: OrderState): void {
 const coreOut = (mendable: boolean): OrderState => ({
     ...NO_ORDERS,
     side: 0,
-    picked: [0],
+    told: [0],
     queue: { ship: 0, orders: ["attack Green 1"], held: true, mendable },
 });
 
