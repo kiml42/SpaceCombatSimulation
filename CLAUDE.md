@@ -143,6 +143,10 @@ CI to say which goldens moved. It writes the new checksums into `tests/golden.ts
 battle's outcome and time per step against the baseline recorded beside its checksum, which shows what the change
 did to the battles and to performance. Read that before committing what it wrote.
 
+**A change may break existing campaign saves until the prologue is finished.** Write no fix or upgrade for one, and
+raise none in a review. When it is finished, remove this or narrow it to the scene being built next
+([SCS-496](https://linear.app/space-combat-simulation/issue/SCS-496)).
+
 Don't make comments too verbose, make sure they're short enough that people will actually read them, 
 or leave them out entirely if the name is sufficient, or the code easy to read.
 
