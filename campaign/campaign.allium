@@ -86,7 +86,7 @@ enum ModuleKind {
 
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
-    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | second_engine | both_engines | redesigning | taking_claw | bringing_claw | fitting_claw
+    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | taking_claw | bringing_claw | fitting_claw
     | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
 
@@ -181,6 +181,7 @@ entity Prologue {
     first_engine_built: step = first_engine and player_ship.engine_count >= 1
     -- Right round about once.
     spin_seen: step = setting_off_again and player_ship.is_spinning
+    has_heard_of_spin: step = spinning and step_age >= config.spin_heard
     second_engine_built: step = second_engine and player_ship.engine_count >= 2
     has_seen_worse: step = both_engines and step_age >= config.worse_seen
     redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning
@@ -243,6 +244,7 @@ config {
     generator_comes_up: Duration = 2.7.seconds
     battery_seen: Duration = 9.seconds
     control_seen: Duration = 0.5.seconds
+    spin_heard: Duration = 2.5.seconds
     worse_seen: Duration = 7.seconds
 
     -- No defaults: set by play-testing.
@@ -381,6 +383,11 @@ rule FirstEngineShown {
 
 rule FirstEngineSpins {
     when: prologue: Prologue.spin_seen
+    ensures: StepReached(prologue: prologue, next: spinning)
+}
+
+rule PairSuggested {
+    when: prologue: Prologue.has_heard_of_spin
     ensures: StepReached(prologue: prologue, next: second_engine)
     ensures: prologue.campaign.companion.scripted_job = build_second_engine
 

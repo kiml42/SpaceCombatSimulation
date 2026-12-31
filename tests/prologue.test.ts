@@ -31,6 +31,7 @@ const LIMITS: Record<string, number> = {
     setting_off_again: 12,
     first_move: 1,
     setting_off: 6,
+    spinning: 3,
     second_engine: 15,
     both_engines: 8,
     redesigning: 62,
@@ -210,9 +211,9 @@ describe("the prologue", () => {
         for (let i = 0; i < 6; i++) run.step();
         playTo(run, stepAt("first_engine"));
         expect([bodies.vx[b], bodies.vy[b], bodies.angularVel[b]]).toEqual([0, 0, 0]);
-        // Right round once, or about that, before another is thought of.
+        // Right round once, or about that, before anything is said of it.
         let turned = 0;
-        while (run.playing < stepAt("second_engine") && turned < 20) {
+        while (run.playing < stepAt("spinning") && turned < 20) {
             run.step();
             turned += bodies.angularVel[b]! * run.dt;
         }

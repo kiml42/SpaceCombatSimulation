@@ -453,6 +453,12 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         goal: (player) => spin(player) > SPINNING,
     },
     {
+        name: "spinning",
+        shows: () => [CLAW_DERELICT],
+        remarks: () => "Oh, but we're spinning.",
+        goal: (_player, _seen, spent) => spent > 2.5,
+    },
+    {
         name: "second_engine",
         shows: () => [CLAW_DERELICT],
         says: ["I've heard about pairs of engines, so let's try that."],
@@ -465,7 +471,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "both_engines",
         shows: () => [CLAW_DERELICT],
         remarks: (_player, _seen, spent) => (spent < 3.5 ? "Done, let's see if that helps." : "If anything, that's just making it worse."),
-        // Long enough to see it spin faster, and to read that. A second more has it drift into the wreck and knock the claw off.
+        // Long enough to see it spin faster, and to read that. A second more, and left alone it drifts into the wreck and knocks the claw off.
         goal: (_player, _seen, spent) => spent > 7,
     },
     {
