@@ -1,6 +1,15 @@
 import { Debris } from "./debris.js";
 import { Bodies, type BodyId } from "./bodies.js";
-import { aboardPose, padHolds, radiusOf, sameOrigin, slipwayHolds, type DesignTurret, type ShipDesign } from "./blueprint.js";
+import {
+    aboardPose,
+    expectedToFight,
+    padHolds,
+    radiusOf,
+    sameOrigin,
+    slipwayHolds,
+    type DesignTurret,
+    type ShipDesign,
+} from "./blueprint.js";
 import { FULLY_READY, readied, type Ready } from "./readying.js";
 import { billOf } from "./bill.js";
 import { components, joints } from "./connectivity.js";
@@ -638,7 +647,7 @@ export class Ships {
      * drawn, hit and severed by the code that already does those.
      */
     readonly derelict: number[] = [];
-    /** Whether each ship set out with a gun or an engine to lose; a piece takes its ship's. */
+    /** Whether each ship is out with no gun or engine left (`expectedToFight`); a piece takes its ship's. */
     readonly couldFight: number[] = [];
     /** 1 for a fighter its doctrine has taken down into the hull layer as well. */
     readonly committed: number[] = [];
@@ -1604,7 +1613,8 @@ export class Ships {
 
     /**
      * Whether a ship still flown has lost all it had to fight with: disabled,
-     * having set out able to shoot or move. One built with neither is not.
+     * having set out able to shoot or move. One built with neither is not, nor
+     * is the player's in the campaign, which starts as a bare core.
      */
     isMissionKilled(i: number): boolean {
         return this.couldFight[i] === 1 && this.hasControl(i) && this.isDisabled(i);
@@ -1816,7 +1826,7 @@ export class Ships {
         this.names.push(spec.name ?? `${serial}`);
         this.paint[bodyIdx] = design.modules.map((_, m) => this.painted(i, design, m));
         this.derelict.push(0);
-        this.couldFight.push(design.turrets.some((t) => t.main) || design.engines.length > 0 ? 1 : 0);
+        this.couldFight.push(expectedToFight(design) ? 1 : 0);
         this.committed.push(0);
         this.ramPart.push(WHOLE_SHIP);
         this.burning.push(0);
