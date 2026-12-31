@@ -32,6 +32,7 @@ import { Modal } from "~/ui/dialogs/Modal";
 import { useRefit } from "../ship/useRefit";
 import { Card } from "./Card";
 import { Companion } from "./Companion";
+import { GoBack } from "./GoBack";
 import { Ending, type Ended } from "./Ending";
 import { newPrologue } from "./saver";
 import { useCampaign, type OpenCampaign } from "./useCampaign";
@@ -108,13 +109,26 @@ interface At {
     readonly shows: readonly number[];
     /** Whether the companion is adrift or on a piece that came away, to be pointed out too. */
     readonly adrift: boolean;
+    /** What has gone badly wrong, by name (`Scene.mishaps`). */
+    readonly mishaps: readonly string[];
     readonly ended: Ended | null;
 }
 
 /** Where the scene is: at step `first` until it is on screen. */
 function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
     if (play === null || seen === null)
-        return { step: first, remark: "", hints: [], call: null, learnt: null, learning: {}, shows: [], adrift: false, ended: null };
+        return {
+            step: first,
+            remark: "",
+            hints: [],
+            call: null,
+            learnt: null,
+            learning: {},
+            shows: [],
+            adrift: false,
+            mishaps: [],
+            ended: null,
+        };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
@@ -126,6 +140,10 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     const learnt = player === undefined ? null : learntBy(player);
     const learning = player === undefined ? {} : learningBy(player);
     const adrift = isAstray(player);
+    const mishaps =
+        player === undefined || ended !== null
+            ? []
+            : (PROLOGUE.mishaps ?? []).filter(({ when }) => when(player, seen)).map(({ name }) => name);
     return {
         step: play.playing,
         remark: remark ?? "",
@@ -135,6 +153,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
         learning,
         shows: step?.shows?.(seen) ?? [],
         adrift,
+        mishaps,
         ended,
     };
 }
@@ -436,6 +455,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
                     <SoundToggle view={view} />
                 </Playback>
+                <GoBack mishaps={at.mishaps} />
                 {!campaign.saving && (
                     <NotSaving id="notSaving" role="status">
                         Your progress isn't being saved: this browser's storage is full or turned off.

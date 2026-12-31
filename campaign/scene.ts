@@ -34,6 +34,8 @@ export interface Scene {
     readonly crash?: { readonly says: string; readonly until: string };
     /** Said in turn while the player's ship goes round and round and the companion has nothing to do, from step `from` until step `until`. */
     readonly circling?: { readonly says: readonly string[]; readonly from: string; readonly until: string };
+    /** What can go badly wrong short of losing, for the page to say then that the player can go back: nobody in the story knows of that. */
+    readonly mishaps?: readonly { readonly name: string; readonly when: (player: ShipView, seen: Snapshot) => boolean }[];
     /** The step from which the player may redesign their ship, by name. */
     readonly redesignsFrom?: string;
     /** The kinds whose learning its own words tell of, so it is no news. */
@@ -53,6 +55,8 @@ export interface SceneStep {
     readonly runsOn?: true;
     /** What it says of how the player is getting on, each time that changes, the battle going on; nothing where it has nothing to add. */
     readonly remarks?: (player: ShipView, seen: Snapshot, spent: number, handling?: Handling | null) => string | undefined;
+    /** Whether a remark is made again when what it is about has passed and come back, rather than once. */
+    readonly remarksAgain?: true;
     /** Whether how the player's ship handles is watched through it, for what is asked and said of that. */
     readonly watchesHandling?: true;
     /** Nudges for a player who is stuck, each said once at most. */
