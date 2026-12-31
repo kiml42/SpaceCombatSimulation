@@ -103,7 +103,7 @@ export interface CompanionProps {
     readonly isBlank?: boolean;
     /** What the player is waited for, if anything. */
     readonly waits?: Waits;
-    /** Whether an order given to the battle behind reads the line and is given too: it may be what the line asks for. */
+    /** Whether an order given to the battle behind, or its Redesign button, reads the line and is acted on too: it may be what the line asks for. */
     readonly passes?: boolean;
     /** The player read the last line, or did something where anything will do. */
     readonly onAnswer: () => void;
@@ -114,6 +114,13 @@ const dragsAt = (press: { pointerType: string }): number => (press.pointerType =
 
 const battleUnder = ({ clientX, clientY }: { clientX: number; clientY: number }): Element | undefined =>
     document.elementsFromPoint(clientX, clientY).find((each) => each instanceof HTMLCanvasElement);
+
+/** The button to redesign the ship, where that is what was clicked through the veil: it may be what the line asks for. */
+const redesignUnder = ({ clientX, clientY }: { clientX: number; clientY: number }): HTMLElement | null =>
+    document
+        .elementsFromPoint(clientX, clientY)
+        .map((each) => each.closest<HTMLElement>("#redesign:not(:disabled)"))
+        .find((each) => each !== null) ?? null;
 
 /** Presses on the veil that turn out to be a drag or a pinch, given to the battle behind to pan and zoom by. */
 function useDragsBehind() {
@@ -226,8 +233,11 @@ export function Companion({
                 <Veil
                     id="veil"
                     ref={veil}
-                    onClick={() => {
-                        if (!drags.isDrag()) act();
+                    onClick={(event) => {
+                        if (drags.isDrag()) return;
+                        const redesign = passes ? redesignUnder(event) : null;
+                        if (redesign === null) act();
+                        else redesign.click();
                     }}
                     onPointerDown={press}
                     onPointerMove={drags.move}

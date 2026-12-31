@@ -10,6 +10,7 @@ import {
     type ShipModuleKind,
     type ShipView,
 } from "../sim/index.js";
+import { handlingOf, type Handling } from "./handling.js";
 import { canFight } from "./ship.js";
 import { give, type Command } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
@@ -29,6 +30,8 @@ export interface Scene {
     readonly calls?: readonly Call[];
     /** Said whatever step is being played, as a step's own are. */
     readonly hints?: readonly Hint[];
+    /** Said as a hint is when the player's ship crashes into anything it was not ramming, until step `until`. */
+    readonly crash?: { readonly says: string; readonly until: string };
     /** The step from which the player may redesign their ship, by name. */
     readonly redesignsFrom?: string;
     /** The kinds whose learning its own words tell of, so it is no news. */
@@ -47,7 +50,9 @@ export interface SceneStep {
     /** Whether the battle goes on while that is read, for a step the player reads on from (`goal`) with nothing in it to miss. */
     readonly runsOn?: true;
     /** What it says of how the player is getting on, each time that changes, the battle going on; nothing where it has nothing to add. */
-    readonly remarks?: (player: ShipView, seen: Snapshot, spent: number) => string | undefined;
+    readonly remarks?: (player: ShipView, seen: Snapshot, spent: number, handling?: Handling | null) => string | undefined;
+    /** Whether how the player's ship handles is watched through it, for what is asked and said of that. */
+    readonly watchesHandling?: true;
     /** Nudges for a player who is stuck, each said once at most. */
     readonly hints?: readonly Hint[];
     /** What the player is asked to do, kept in view until the step is over. */
@@ -79,7 +84,7 @@ export interface Call {
 /** Said `after` seconds of the step while `when` holds, the battle going on: it should nudge or warn, and never give the answer. */
 export interface Hint {
     readonly after: number;
-    readonly when: (player: ShipView, seen: Snapshot) => boolean;
+    readonly when: (player: ShipView, seen: Snapshot, spent: number, handling?: Handling | null) => boolean;
     readonly says: string;
 }
 
@@ -87,7 +92,7 @@ export interface Hint {
  * What ends a step: something true of the battle while the player's ship is
  * in it, `spent` seconds after the step began, or the player reading on (the `readOn` command).
  */
-export type Goal = ((player: ShipView, seen: Snapshot, spent: number) => boolean) | "readOn";
+export type Goal = ((player: ShipView, seen: Snapshot, spent: number, handling?: Handling | null) => boolean) | "readOn";
 
 export type Orders = (player: ShipView, seen: Snapshot) => readonly Command[];
 
@@ -119,6 +124,10 @@ export interface ScenePlay extends Battle {
     down: number;
     /** Whether a scene playing itself has sent the player's ship for a companion off it. */
     recovering: boolean;
+    /** How the player's ship has handled in a step that watches it, once looked at. */
+    handling: Handling | null;
+    /** When the player's ship last crashed into something it was not ramming, in steps of the battle. */
+    crashedAt: number | null;
     /** Do what the step being played does as it begins: called as it is reached, and for one a save did not have. */
     begin(): void;
 }
@@ -127,10 +136,38 @@ export interface ScenePlay extends Battle {
 export const spentOn = ({ ran, finished, dt }: ScenePlay): number => (ran - (finished.at(-1) ?? 0)) * dt;
 
 /** The hints now due, `spent` seconds into `step`: the step's own before the scene's. */
-export const hintsDue = (scene: Scene, step: SceneStep | undefined, player: ShipView, seen: Snapshot, spent: number): readonly string[] =>
+export const hintsDue = (
+    scene: Scene,
+    step: SceneStep | undefined,
+    player: ShipView,
+    seen: Snapshot,
+    spent: number,
+    handling: Handling | null = null,
+): readonly string[] =>
     [...(step?.hints ?? []), ...(scene.hints ?? [])]
-        .filter(({ after, when }) => spent > after && when(player, seen))
+        .filter(({ after, when }) => spent > after && when(player, seen, spent, handling))
         .map(({ says }) => says);
+
+/** How long after a crash it is still worth a word, s. */
+const CRASH_NEWS = 5;
+
+/** What is to be said of a crash just had, if anything. */
+export const crashNews = ({ crash, steps }: Scene, { crashedAt, ran, dt, playing }: ScenePlay): readonly string[] =>
+    crash !== undefined &&
+    crashedAt !== null &&
+    (ran - crashedAt) * dt < CRASH_NEWS &&
+    playing < steps.findIndex(({ name }) => name === crash.until)
+        ? [crash.says]
+        : [];
+
+/** Crashes so far that nothing in them meant. */
+const crashesIn = ({ contactGrades }: Battle): number => contactGrades.crashes + contactGrades.crippledCrashes;
+
+/** Whether body `b` touched anything in the last step. */
+function touched({ collisions: { contacts } }: Battle, b: number): boolean {
+    for (let k = 0; k < contacts.count; k++) if (contacts.a[k] === b || contacts.b[k] === b) return true;
+    return false;
+}
 
 /** Steps of the battle between looks at it for a goal: a snapshot costs about as much as a step. */
 const LOOK_EVERY = 6;
@@ -181,12 +218,13 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         if (goal === "readOn") return play.readOn && look(play) !== undefined;
         if (play.ran % LOOK_EVERY !== 0) return false;
         const player = look(play);
-        return player !== undefined && goal(player, seen, spentOn(play));
+        return player !== undefined && goal(player, seen, spentOn(play), play.handling);
     };
     const isScripted = Object.keys(script).length > 0;
     const begin = (play: ScenePlay): void => {
         const step = scene.steps[play.playing];
         play.readOn = false;
+        play.handling = null;
         // Its orders may take the place of the one to fetch the companion, which is then given again.
         play.recovering = false;
         give(play, {
@@ -196,6 +234,11 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
             ...(step?.fetch === undefined ? {} : { fetch: step.fetch }),
         });
         const orders = step === undefined ? undefined : script[step.name];
+        if (step?.watchesHandling === true) {
+            const player = look(play);
+            // Before anything is done to it, to be judged against.
+            if (player !== undefined) play.handling = handlingOf(null, player, 0);
+        }
         if (step === undefined || (step.arrives ?? step.begins ?? orders) === undefined) return;
         const at = look(play);
         if (at === undefined) return;
@@ -233,18 +276,25 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         lost: null,
         down: 0,
         recovering: false,
+        handling: null,
+        crashedAt: null,
         begin(this: ScenePlay): void {
             begin(this);
         },
         // Through `this`, so a copy of the battle plays its own (`clone.ts`).
         step(this: ScenePlay): void {
+            const crashes = crashesIn(this);
+            // Before the step, as the crash may hook it into one with what it hit.
+            const body = this.ships.isAlive(scene.player) ? this.world.bodies.indexOf(this.ships.body(scene.player)) : -1;
             advance.call(this);
             this.ran++;
+            if (crashesIn(this) > crashes && touched(this, body)) this.crashedAt = this.ran;
             const step = scene.steps[this.playing];
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) {
                 const player = look(this);
                 this.down = isDown(player, seen) ? this.down + LOOK_EVERY : 0;
                 const isBehind = this.probe.state === ProbeState.Gone && !this.probe.along;
+                if (step.watchesHandling === true && player !== undefined) this.handling = handlingOf(this.handling, player, spentOn(this));
                 this.lost = lossOf(player) ?? (isBehind ? "behind" : this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
             }
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) fetchBack(this);

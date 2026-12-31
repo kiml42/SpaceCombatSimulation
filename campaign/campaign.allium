@@ -184,7 +184,7 @@ entity Prologue {
     has_heard_of_spin: step = spinning and step_age >= config.spin_heard
     second_engine_built: step = second_engine and player_ship.engine_count >= 2
     has_seen_worse: step = both_engines and step_age >= config.worse_seen
-    redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning
+    redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning -- and has not for a while
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
     companion_home: step = bringing_claw and campaign.companion.status = berthed
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
@@ -412,6 +412,9 @@ rule SpinWorsens {
     @guidance
         -- The engines are left burning: they are the player's to command, and the spin levels off
         -- where it can still be stopped.
+        -- Whatever the player makes of it, the companion says how the ship then moves, once it has
+        -- watched for a few seconds: no better, worse, slowing, or stopped only to spin the other way.
+        -- Told to leave it no engines, it first asks whether they are sure, the battle held.
 }
 
 rule RedesignSteadies {

@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { hintsDue, lossOf, playScene, shipIn, spentOn, type ScenePlay, type Script } from "../campaign/scene.js";
+import { crashNews, hintsDue, lossOf, playScene, shipIn, spentOn, type ScenePlay, type Script } from "../campaign/scene.js";
 import {
     blueprintOf,
     capture,
     DAMAGE_ENERGY_PER_KG,
     isCompanionCore,
-    settleIds,
     Snapshot,
     subDesign,
     type ModuleSpec,
@@ -248,7 +247,7 @@ describe("the prologue", () => {
         expect(run.ships.currentStructure(PLAYER).engines).toHaveLength(4);
     });
 
-    it.each([5, 15])("never goes on from the claw without claws learnt, rammed at %i m/s", (speed) => {
+    it.each([5, 20])("never goes on from the claw without claws learnt, rammed at %i m/s", (speed) => {
         const run = prologue(31);
         const taking = stepAt("taking_claw");
         playTo(run, taking);
@@ -269,10 +268,10 @@ describe("the prologue", () => {
             run.step();
             if (run.ran % 30 > 0) continue;
             capture(seen, run.world, run.ships, run.projectiles, run.beams, run.wells);
-            told = hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen));
+            told = hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen, 60));
         }
         const learnt = learntBy({ takenApart: run.ships.takenApart[PLAYER]! }).includes("claw");
-        expect([run.playing > taking, learnt, told]).toEqual(speed === 15 ? [false, false, true] : [true, true, false]);
+        expect([run.playing > taking, learnt, told]).toEqual(speed === 20 ? [false, false, true] : [true, true, false]);
     });
 
     it("rings the guns wherever they are, and says to go back once both are gone and nothing learnt", () => {
@@ -281,7 +280,7 @@ describe("the prologue", () => {
         const { hints, shows } = PROLOGUE_STEPS[STRIPPING]!;
         const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
         const says = (): boolean =>
-            hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen));
+            hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen, 60));
         expect(shows!(seen)).toEqual([GUN_DERELICT]);
         expect(says()).toBe(false);
         seen.shipCount--;
@@ -326,33 +325,75 @@ describe("the prologue", () => {
         expect(run.lost).toBe("core");
     });
 
-    it("says when a redesign still spins, and waits for another, with a nudge in time", () => {
-        const at = stepAt("redesigning");
-        // Three engines turning it the same way.
-        const more: Script = {
+    /** What the companion says of a first redesign with `engines`, until the step is over or `seconds` are. */
+    const saidOf = (engines: readonly (readonly [x: number, y: number, angle: number])[], seconds: number) => {
+        const redesigned: Script = {
             ...READS_ON,
             first_move: () => [{ kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false }],
             redesigning: (player) => {
-                const from = settleIds(blueprintOf(player.blueprint!)!);
-                const { id: _, ...third } = { ...(from.modules[1] as ModuleSpec), y: -0.75 };
-                return [{ kind: "remodel", ships: [PLAYER], blueprint: { ...from, modules: [...from.modules, third] } }];
+                const from = blueprintOf(player.blueprint!)!;
+                const placed = engines.map(([x, y, angle], k): ModuleSpec => {
+                    return { kind: "engine", x, y, angle, length: 0.5, width: 0.5, nozzle: 0.5, id: 200 + k };
+                });
+                return [{ kind: "remodel", ships: [PLAYER], blueprint: { ...from, modules: [from.modules[0]!, ...placed] } }];
             },
         };
-        const run = playScene(PROLOGUE, 1, more);
-        playTo(run, at);
+        const at = stepAt("redesigning");
+        const run = playScene(PROLOGUE, 1, redesigned);
+        while (run.playing < at) run.step();
         const { remarks, hints } = PROLOGUE_STEPS[at]!;
-        const said: (string | undefined)[] = [];
-        while (spentOn(run) < 60 && !said.at(-1)?.includes("another go")) {
+        const said: string[] = [];
+        const say = (line: string | undefined): void => {
+            if (line !== undefined && said.at(-1) !== line) said.push(line);
+        };
+        while (run.playing === at && spentOn(run) < seconds) {
             for (let i = 0; i < 6; i++) run.step();
+            if (run.playing !== at) break;
             const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
             const player = shipIn(seen, PLAYER)!;
-            said.push(remarks!(player, seen, spentOn(run)));
-            // Not while what was asked for is still being built.
-            expect(hints![0]!.when(player, seen)).toBe(player.refitting !== true);
+            for (const { when, says } of PROLOGUE.calls!) if (when(player, seen) && !said.includes(says[0]!)) say(says[0]);
+            say(remarks!(player, seen, spentOn(run), run.handling));
+            const nudges = hints![0]!.when(player, seen, spentOn(run), run.handling);
+            // Not while what was asked for is being built, or seems to be working.
+            if (nudges) expect([player.refitting, run.handling!.verdict]).not.toEqual([true, "slower"]);
         }
-        expect(said).toContain("On it. Give me a minute.");
-        expect(said.at(-1)).toContain("another go");
-        expect(run.playing).toBe(at);
+        return { said: said.map((line) => line.split(/[.,]/)[0]), isDone: run.playing > at };
+    };
+    const TRYING = "Okay";
+    const WORKING = "That seems to be working";
+
+    it.each([
+        ["no engines", [], ["We're definitely going to need some engines", TRYING, "It's stopped getting worse"]],
+        ["one through the middle", [[-2.25, 0, Math.PI]], [TRYING, "It's stopped getting worse"]],
+        [
+            "more turning it the same way",
+            [-1.75, -1.25, -0.75].map((y) => [-2.25, y, Math.PI]),
+            [TRYING, "That doesn't seem to have helped"],
+        ],
+        ["one turning it the other way", [[-2.25, 1.75, Math.PI]], [TRYING, WORKING, "Oh"]],
+    ] as const)("judges a redesign with %s by how the ship then moves, and waits for another", (_, engines, lines) => {
+        expect(saidOf(engines as Parameters<typeof saidOf>[0], 70)).toEqual({ said: lines, isDone: false });
+    });
+
+    it("owns up to hitting a wreck, until there are enemies to worry about", () => {
+        const run = playScene(PROLOGUE, 1, READS_ON);
+        playTo(run, stepAt("first_move"));
+        const { bodies } = run.world;
+        const at = (ship: number): number => bodies.indexOf(run.ships.body(ship));
+        expect(crashNews(PROLOGUE, run)).toEqual([]);
+        bodies.x[at(PLAYER)] = bodies.x[at(CLAW_DERELICT)]! - 12;
+        bodies.y[at(PLAYER)] = bodies.y[at(CLAW_DERELICT)]!;
+        bodies.vx[at(PLAYER)] = 6;
+        for (let i = 0; i < 60 * 3 && run.crashedAt === null; i++) run.step();
+        expect(crashNews(PROLOGUE, run).join()).toContain("we hit the wreck");
+        expect(crashNews(PROLOGUE, Object.assign(Object.create(run), { playing: stepAt("stripping_on") }))).toEqual([]);
+        for (let i = 0; i < 60 * 6; i++) run.step();
+        expect(crashNews(PROLOGUE, run)).toEqual([]);
+    });
+
+    it("goes on from a redesign that can stop the ship and keep it stopped", () => {
+        const pair = [-1.75, 1.75].map((y) => [-2.25, y, Math.PI] as const);
+        expect(saidOf(pair, 75)).toEqual({ said: [TRYING, WORKING], isDone: true });
     });
 
     it("warns of a spinning wreck the ship is sent after, and of none it is not", () => {

@@ -33,6 +33,7 @@ import {
     type Script,
     shipIn,
 } from "../campaign/scene.js";
+import { isStopped, type Handling, type Verdict } from "../campaign/handling.js";
 import { experienceOf } from "../campaign/experience.js";
 import { canFight, holdsStill, turnsBothWays, working } from "../campaign/ship.js";
 
@@ -277,8 +278,6 @@ const closest = (player: ShipView, seen: Snapshot): number =>
 
 /** What one engine off to the side has a ship at by the time it has turned right round, rad/s. */
 const SPINNING = 1.5;
-/** Slower than anyone would call spinning, rad/s. */
-const STILL = 0.1;
 const spin = (ship: ShipView): number => math.abs(ship.angularVel!);
 
 /** The player's own design, told to resist spinning now that it can: what every later one they make of it starts with. */
@@ -290,26 +289,19 @@ const steadied = ({ blueprint, currentStructure }: ShipView): Command[] => {
     return [build({ ...own, doctrine: { ...rest, approach: { ...approach, spinResist, stripPriority } } })];
 };
 
-/** The ship as the player is handed it to redesign. */
-const HANDED_OVER = compileBlueprint(SECOND_ENGINE).modules;
-const isUntouched = ({ blueprint, currentStructure }: ShipView): boolean => {
-    const { modules } = blueprint ?? currentStructure;
-    return (
-        modules.length === HANDED_OVER.length &&
-        modules.every(({ spec }, m) => {
-            const was = HANDED_OVER[m]!.spec;
-            return spec.kind === was.kind && spec.x === was.x && spec.y === was.y && spec.angle === was.angle;
-        })
-    );
+/** What the companion makes of how a redesign has the ship moving. */
+const VERDICTS: Readonly<Record<Verdict, string>> = {
+    same: "It's stopped getting worse, but it's not getting any better. Try something different.",
+    faster: "That doesn't seem to have helped. Try something different.",
+    slower: "That seems to be working, the spin is slowing down.",
+    reversed: "Oh, now we're spinning the other way. Maybe you should combine the two.",
 };
-
-/** What the companion makes of a redesign that is to stop the spin, without saying what is wrong with one that will not. */
-const judged = (player: ShipView): string | undefined => {
-    if (player.refitting === true) return "On it. Give me a minute.";
-    if (isUntouched(player)) return undefined;
-    if (turnsBothWays(player)) return "Oh, that's doing something. Let it slow down.";
-    return "Built just as you drew it. Still spinning, though. Want another go? Press Redesign.";
+const judged = (player: ShipView, _seen: Snapshot, _spent: number, handling?: Handling | null): string | undefined => {
+    if (handling?.isChanged !== true) return player.refitting === true ? "On it. Give me a minute." : undefined;
+    return handling.builtAt === null ? "Okay, let's try that." : handling.verdict === null ? undefined : VERDICTS[handling.verdict];
 };
+/** How long the companion leaves a player to try again before it nudges them, s. */
+const NUDGES_AFTER = 15;
 
 /** Slower than this past the wreck, a ship told to hold by it is as near still as it will get, m/s. */
 const SETTLED = 0.5;
@@ -484,23 +476,30 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "Maybe you'd do a better job. Press Redesign at the bottom of your screen. Move the engines to the right places, and I'll take apart the old ones and build new ones for you.",
         ],
         // Its engines are left burning, as they are the player's to command. The spin levels off, and can always be stopped.
+        watchesHandling: true,
         remarks: judged,
         hints: [
             {
                 after: 45,
-                when: (player) => player.refitting !== true && !turnsBothWays(player),
+                when: (player, _seen, spent, handling) =>
+                    player.refitting !== true &&
+                    !turnsBothWays(player) &&
+                    (handling?.isChanged !== true ||
+                        (handling.verdict !== null && handling.verdict !== "slower" && spent - handling.judgedAt > NUDGES_AFTER)),
                 says: "I'm sure I've heard people talk about balanced thrust. Maybe try that?",
             },
         ],
         asks: "Redesign your ship so that it stops spinning",
-        goal: (player) => player.refitting !== true && spin(player) < STILL && turnsBothWays(player),
+        // However still it is, one that could not stop another spin is not done with.
+        goal: (player, _seen, spent, handling) =>
+            player.refitting !== true && turnsBothWays(player) && handling != null && isStopped(handling, spent),
     },
     {
         name: "taking_claw",
         shows: () => [CLAW_DERELICT],
         begins: steadied,
         says: [
-            "We've stopped! I can see straight again.",
+            "It looks like you have a bit more control now, good job.",
             "Now, that wreck used to have a claw. It's smashed to bits, but the bits might show me how it went together.",
             "It's a jump, with nothing to hold on to on the way. Bring us in close and hold still, and I'll go.",
         ],
@@ -737,6 +736,11 @@ export const PROLOGUE_NAME = "prologue";
 /** What the companion calls out for whenever it happens. */
 const CALLS: readonly Call[] = [
     {
+        when: ({ refitting, blueprint, currentStructure }) =>
+            refitting === true && blueprint !== undefined && blueprint.engines.length === 0 && currentStructure.engines.length > 0,
+        says: ["We're definitely going to need some engines. Are you sure you want me to remove them all?"],
+    },
+    {
         when: ({ leap }) => leap?.at === "stranded",
         says: [
             "Um. This bit has come off, and I'm on it.",
@@ -762,6 +766,10 @@ export const PROLOGUE: Scene = {
     steps: PROLOGUE_STEPS,
     calls: CALLS,
     hints: HINTS,
+    crash: {
+        says: "Oops, we hit the wreck! I'll fix the damage, but you really need to work on getting full control with your engines.",
+        until: "stripping_on",
+    },
     redesignsFrom: "redesigning",
     tellsOf: ["engine", "claw", "hullGun"],
 };
