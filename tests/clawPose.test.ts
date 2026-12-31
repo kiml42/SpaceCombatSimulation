@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clawReach, compileBlueprint, type ModuleSpec, type ShipView } from "../sim/index.js";
 import { armThickness, clawFront, openArm } from "../render/clawArms.js";
-import { type Battle, bendTo, clawPose, poseClawsIn, surfaceAhead } from "../render/clawPose.js";
+import { type Battle, bendTo, clawPose, hasArms, poseClawsIn, surfaceAhead } from "../render/clawPose.js";
 import { shipIn } from "../render/frame.js";
 import { previewSnapshot } from "../editor/preview.js";
 
@@ -117,6 +117,26 @@ describe("a claw's arms in a battle", () => {
             clawPose(grabber, CLAW);
         }
         expect(clawPose(grabber, CLAW).plus[spread.length - 1]).toBeLessThan(moved);
+    });
+
+    it("hang slack once the claw is destroyed, reaching for nothing", () => {
+        const grabber = ship(1);
+        const target = wall(FRONT + 0.6);
+        const scene = battle([grabber, target]);
+        poseClawsIn(scene);
+        clawPose(grabber, CLAW);
+        grabber.integrity![CLAW] = 0;
+        expect(hasArms(grabber, CLAW, 100)).toBe(true);
+        for (let k = 1; k < 120; k++) {
+            scene.time = k / 60;
+            clawPose(grabber, CLAW);
+        }
+        const { plus, minus } = clawPose(grabber, CLAW);
+        const hung = [...plus];
+        expect(hung).not.toEqual([...minus]);
+        target.x += 50;
+        scene.time += 1;
+        clawPose(grabber, CLAW).plus.forEach((v, k) => expect(v).toBeCloseTo(hung[k]!, 2));
     });
 
     it("follow a design as it is edited, in the one snapshot an editor keeps", () => {

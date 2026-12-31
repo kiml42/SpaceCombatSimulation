@@ -11,7 +11,8 @@ import { isFighterModule, isFitted } from "./moduleFills.js";
  *
  * What is ahead is measured once a claw, as how far off it is at `SAMPLES`
  * places across it; each arm picks its point from those, and its joints
- * follow from where its point is.
+ * follow from where its point is. A destroyed claw's arms reach for nothing,
+ * and hang slack.
  */
 
 /** How many places across the claw the surface ahead is measured at, and how far out the last is, in half widths. */
@@ -25,6 +26,9 @@ const SPREAD = 0.8;
 const GATHERED = 0.4;
 /** How far into the surface a point digs, in reaches. */
 const DIG = 0.08;
+/** Where a destroyed claw's arms hang, one fallen in and the other out, so it looks broken: how far along, in reaches, and out, in half widths. */
+const SLACK_IN = [0.62, 0.05] as const;
+const SLACK_OUT = [0.75, 1] as const;
 /** How fast a point makes for where it should be, a second: this share of what is left. */
 const EASE = 9;
 /** A gap in time past which the arms are put where they should be, not moved there, seconds. */
@@ -127,10 +131,11 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
     held.time = time;
     // Time gone back, or on by a jump, puts them straight where they should be.
     const share = !still && elapsed >= 0 && elapsed <= JUMP ? 1 - Math.exp(-EASE * elapsed) : 1;
-    surfaceAhead(all.snapshot, ship, i, profile);
-    move(spec, held.points, 0, 1, share, held.plus);
-    move(spec, held.points, 2, -1, share, held.minus);
-    move(spec, held.points, 4, 0, share, held.upright);
+    const broken = isBroken(ship, i);
+    if (!broken) surfaceAhead(all.snapshot, ship, i, profile);
+    move(spec, held.points, 0, 1, share, held.plus, broken);
+    move(spec, held.points, 2, -1, share, held.minus, broken);
+    move(spec, held.points, 4, 0, share, held.upright, broken);
     return held;
 }
 
@@ -152,16 +157,20 @@ function openPose(spec: ModuleSpec): ClawPose {
 /** Arms reaching less than this on screen are not drawn. */
 const MIN_ARMS_PX = 1.5;
 
-/** Whether claw `i` of `ship` has arms to draw: they go when it is destroyed, are not on until it is fitted, and may be too small to see. */
+/** Whether claw `i` of `ship` is destroyed, its arms still on it. */
+const isBroken = (ship: ShipView, i: number): boolean => (ship.integrity?.[i] ?? 1) <= 0;
+
+/** Whether claw `i` of `ship` has arms to draw: they are not on until it is fitted, and may be too small to see. */
 export function hasArms(ship: ShipView, i: number, metresToPx: number): boolean {
     if (clawReach(ship.currentStructure.modules[i]!.spec) * metresToPx < MIN_ARMS_PX) return false;
-    return (ship.integrity?.[i] ?? 1) > 0 && isFitted(ship, i);
+    return isFitted(ship, i);
 }
 
 /** Move the point at `at` of `points`, an arm's on `side` of the claw, `share` of the way to where it should be, and its joints with it into `arm`. */
-function move(spec: ModuleSpec, points: Float64Array, at: number, side: number, share: number, arm: Float64Array): void {
+function move(spec: ModuleSpec, points: Float64Array, at: number, side: number, share: number, arm: Float64Array, broken: boolean): void {
     const reach = clawReach(spec);
-    reachFor(spec, side);
+    if (broken) hangSlack(spec, side);
+    else reachFor(spec, side);
     const was = points[at]!;
     if (Number.isNaN(was)) {
         points[at] = goal.along;
@@ -176,6 +185,14 @@ function move(spec: ModuleSpec, points: Float64Array, at: number, side: number, 
 }
 
 const goal = { along: 0, out: 0, met: false };
+
+/** Where a destroyed claw's arm on `side` hangs, into `goal`. */
+function hangSlack(spec: ModuleSpec, side: number): void {
+    const [along, out] = side > 0 ? SLACK_OUT : SLACK_IN;
+    goal.met = false;
+    goal.along = along * clawReach(spec);
+    goal.out = (out * spec.width) / 2;
+}
 
 /** Where the arm on `side` of a claw should have its point, from `profile`, into `goal`; `side` 0 for one above or below it. */
 function reachFor(spec: ModuleSpec, side: number): void {
