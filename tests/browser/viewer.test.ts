@@ -234,8 +234,8 @@ describe("the viewer in a browser", () => {
 
     it("holds the battle while the scrub bar is held, and resumes on letting go", async () => {
         await advanced(page, 30);
-        const box = (await page.locator("#scrub").boundingBox())!;
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        // Near its left end, which stays put: the bar narrows as the readout beside it catches up with the view being shown again.
+        await page.hover("#scrub", { position: { x: 20, y: 8 } });
         await page.mouse.down();
         expect(await page.textContent("#play")).toBe("Play");
         await painted(page);
