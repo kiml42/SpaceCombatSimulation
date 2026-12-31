@@ -46,8 +46,10 @@ const reached = async (page: Page, name: string): Promise<void> => {
             (window as unknown as { viewer: Viewer }).viewer.battle?.playing ?? 0,
             document.getElementById("continue") !== null,
         ]);
+        // A short step may be over already, and what is being said the next one's.
+        if (playing > at) return;
         if (reading) await page.keyboard.press("Enter");
-        else if (playing >= at) {
+        else if (playing === at) {
             // The page is told ten times a second.
             await page.waitForTimeout(300);
             if ((await page.locator("#continue").count()) === 0) return;
