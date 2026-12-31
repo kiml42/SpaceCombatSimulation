@@ -2,7 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef } from "react";
 import { drawCentred } from "~/host/fleetPicture";
 import { previewSnapshot } from "~/editor/preview";
-import { compileDraft, math, moduleCentre, shapeOf, Snapshot, triangleBounds, type ModuleSpec } from "~/sim/index";
+import { compileDraft, math, moduleOutline, moduleStats, Snapshot, type ModuleSpec } from "~/sim/index";
 
 /** A thumbnail's side, CSS pixels. */
 export const THUMB_PX = 56;
@@ -13,9 +13,35 @@ const FLOOR_PX = 14;
 /** What the largest part's longer side fills, CSS pixels. */
 const FILL_PX = THUMB_PX * 0.9;
 
+/** The box a part is drawn in: its block with its bell or barrel, not the block alone. */
+export function drawnBox(spec: ModuleSpec): { x: number; y: number; length: number; width: number } {
+    const outline: number[] = [];
+    moduleOutline(spec, outline);
+    // A turret's barrel reaches out from its middle, over the edge of its block.
+    if (spec.kind === "turret" || spec.kind === "beamTurret") {
+        const reach = moduleStats(spec).gun?.barrelLength ?? 0;
+        const angle = spec.angle ?? 0;
+        outline.push(spec.x + math.cos(angle) * reach, spec.y + math.sin(angle) * reach);
+    }
+    let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < outline.length; k += 2) {
+        minX = Math.min(minX, outline[k]!);
+        maxX = Math.max(maxX, outline[k]!);
+        minY = Math.min(minY, outline[k + 1]!);
+        maxY = Math.max(maxY, outline[k + 1]!);
+    }
+    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, length: maxX - minX, width: maxY - minY };
+}
+
+/** The longer side of the box a part is drawn in, metres. */
+function longerSide(spec: ModuleSpec): number {
+    const { length, width } = drawnBox(spec);
+    return Math.max(1e-6, length, width);
+}
+
 /** The longest side among the parts shown, metres, which fills its tile. */
 export function largestSide(specs: readonly ModuleSpec[]): number {
-    return Math.max(1e-6, ...specs.map((spec) => Math.max(spec.length, spec.width)));
+    return Math.max(1e-6, ...specs.map(longerSide));
 }
 
 /**
@@ -24,7 +50,7 @@ export function largestSide(specs: readonly ModuleSpec[]): number {
  * part always looks bigger but a small one is still made out.
  */
 export function thumbScale(spec: ModuleSpec, largest: number): number {
-    const side = Math.max(1e-6, spec.length, spec.width);
+    const side = longerSide(spec);
     return (FLOOR_PX + (FILL_PX - FLOOR_PX) * Math.sqrt(Math.min(1, side / largest))) / side;
 }
 
@@ -37,18 +63,6 @@ const Canvas = styled.canvas`
     height: ${THUMB_PX}px;
     margin: 0 auto;
 `;
-
-/** The middle of the box a part is drawn in. */
-function boxMiddle(part: ModuleSpec): { x: number; y: number } {
-    const centre = moduleCentre(part);
-    const triangle = shapeOf(part);
-    if (triangle === null) return centre;
-    const bounds = triangleBounds(triangle);
-    const angle = part.angle ?? 0;
-    const c = math.cos(angle);
-    const s = math.sin(angle);
-    return { x: centre.x + bounds.x * c - bounds.y * s, y: centre.y + bounds.x * s + bounds.y * c };
-}
 
 /** One part alone, drawn as the editor draws it, at `scale` pixels a metre. */
 export function PartThumb({ spec, scale }: { readonly spec: ModuleSpec; readonly scale: number }) {
@@ -68,19 +82,18 @@ export function PartThumb({ spec, scale }: { readonly spec: ModuleSpec; readonly
         } catch {
             return;
         }
-        const radius = Math.max(part.length, part.width);
-        // The middle of its box, which for an engine or a triangle is not where it is placed.
-        const middle = boxMiddle(part);
+        const box = drawnBox(part);
+        const radius = Math.max(box.length, box.width) / 2;
         drawCentred(
             into,
             // Its own snapshot, not the one handed over, which the fleet pictures fill with ships of another shape.
             () => {
                 const shot = previewSnapshot(design, thumbShot);
-                // Centred on the part's box, not its centre of mass.
-                shot.minX = middle.x - radius;
-                shot.maxX = middle.x + radius;
-                shot.minY = middle.y - radius;
-                shot.maxY = middle.y + radius;
+                // Centred on the box it is drawn in, not where it is placed or its centre of mass.
+                shot.minX = box.x - radius;
+                shot.maxX = box.x + radius;
+                shot.minY = box.y - radius;
+                shot.maxY = box.y + radius;
                 return shot;
             },
             scale * ratio,

@@ -1,4 +1,5 @@
 import {
+    ROBOT_BERTH_PITCH,
     blockCentre,
     bodySpec,
     compileDraft,
@@ -336,10 +337,10 @@ const SHIP_SCALES = [1, 2, 5];
 
 /**
  * How much module a ship holds, m², for which every module's usual size is
- * the right one: about five usual cores. What is added to a bare core comes at
- * half its usual length and width.
+ * the right one: about a stock corvette, which has room for several of each.
+ * What is added to a bare core comes at a fifth of its usual length and width.
  */
-const USUAL_SHIP_AREA = 49;
+const USUAL_SHIP_AREA = 196;
 
 /**
  * The share of the view's narrower side a module must fill across its own
@@ -423,7 +424,10 @@ export function sizedToShip(spec: ModuleSpec, modules: readonly ModuleSpec[], pi
     if (like !== undefined) return { ...spec, length: like.length, width: like.width };
     if (modules.length === 0 || SIZED_FOR_CRAFT.has(spec.kind)) return neatSides(spec);
     const k = roundScale(shipScale(modules));
-    return neatSides({ ...spec, length: tidy(spec.length * k), width: tidy(spec.width * k) });
+    // A robot bay any smaller berths no robot.
+    const least = spec.kind === "robotBay" ? ROBOT_BERTH_PITCH : 0;
+    const side = (usual: number): number => Math.max(least, tidy(usual * k));
+    return neatSides({ ...spec, length: side(spec.length), width: side(spec.width) });
 }
 
 /** Rid of the floating-point dust a product of round numbers picks up. */
