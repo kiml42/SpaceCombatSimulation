@@ -533,15 +533,18 @@ export const PICK_PX = 16;
 /** The same for a tap, which a fingertip makes far less precise. */
 export const TOUCH_PICK_PX = 28;
 
-/** `bounds`, wide enough to take in the circle of an FTL probe coming, here or that the battle left with as well. */
-export function withProbe(bounds: Bounds, { probe, jump }: Pick<Snapshot, "probe" | "jump">): Bounds {
-    const circle = probe ?? (jump !== null && jump.along ? jump : null);
-    if (circle === null) return bounds;
+/**
+ * `bounds`, wide enough for the circle of an FTL probe coming or here as well, while any of `ships` is carrying
+ * out an order to approach or flee it. Never for a bubble, which may be far bigger than what goes on in it.
+ */
+export function withProbe(bounds: Bounds, { probe }: Pick<Snapshot, "probe">, ships: readonly Pick<ShipView, "orders">[]): Bounds {
+    const isMinding = ships.some(({ orders }) => orders?.[0]?.kind === "approachProbe" || orders?.[0]?.kind === "fleeProbe");
+    if (probe === null || !isMinding) return bounds;
     return {
-        minX: Math.min(bounds.minX, circle.x - circle.radius),
-        minY: Math.min(bounds.minY, circle.y - circle.radius),
-        maxX: Math.max(bounds.maxX, circle.x + circle.radius),
-        maxY: Math.max(bounds.maxY, circle.y + circle.radius),
+        minX: Math.min(bounds.minX, probe.x - probe.radius),
+        minY: Math.min(bounds.minY, probe.y - probe.radius),
+        maxX: Math.max(bounds.maxX, probe.x + probe.radius),
+        maxY: Math.max(bounds.maxY, probe.y + probe.radius),
     };
 }
 

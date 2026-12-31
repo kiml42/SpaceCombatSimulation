@@ -975,19 +975,13 @@ export function battleView(
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
             if (followed.length > 0) framePicked = true;
             if (!framed) {
-                frameClear(camera, withProbe(view, view), canvas.width, canvas.height, clear, 1);
+                frameClear(camera, view, canvas.width, canvas.height, clear, 1);
                 framed = true;
             }
-            const bounds = (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view;
+            const around = framePicked ? pickedBounds(view, [...followed, ...included]) : null;
+            const framing = around === null ? view.ships.slice(0, view.shipCount) : followed.flatMap((i) => viewOf(view, i) ?? []);
             // Framed exactly across a jump, rather than eased there in real time.
-            frameClear(
-                camera,
-                picked.length > 0 && !isYou() ? bounds : withProbe(bounds, view),
-                canvas.width,
-                canvas.height,
-                clear,
-                jumped ? 1 : undefined,
-            );
+            frameClear(camera, withProbe(around ?? view, view, framing), canvas.width, canvas.height, clear, jumped ? 1 : undefined);
         }
 
         // Flashes fade on the battle's clock, so a paused battle holds them.
