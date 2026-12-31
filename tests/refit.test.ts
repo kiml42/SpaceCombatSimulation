@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, expandBlueprint, refitPlan, settleIds, subDesign, type Blueprint } from "../sim/index.js";
+import { RobotMode } from "../sim/robots.js";
 import { EditorDocument } from "../editor/document.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { catamaranRefits, MENDER, REBUILDER, REFITTED, refitting } from "../scenarios/mending.js";
@@ -158,6 +159,47 @@ describe("a refit planned in the editor", () => {
 });
 
 describe("a refit taking a tank down", () => {
+    it("finishes one gun before it starts the next, however often a robot goes home from it", { timeout: 60_000 }, () => {
+        const from: Blueprint = settleIds({
+            name: "Unarmed",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                { kind: "robotBay", x: 2.5, y: 0, length: 2, width: 2 },
+                { kind: "hold", x: -4, y: 0, length: 5, width: 3 },
+                { kind: "generator", x: -9, y: 0, length: 5, width: 3 },
+            ],
+        });
+        const gun = { kind: "hullGun", x: -8, angle: Math.PI, length: 3, width: 1 } as const;
+        const to: Blueprint = {
+            ...from,
+            name: "Armed",
+            modules: [...from.modules, { ...gun, y: 2, id: 100 }, { ...gun, y: -2, id: 101 }],
+        };
+        const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => ({
+            a: ships.spawn(world, { design: compileBlueprint(from), x: 0, y: 0 }),
+        }));
+        expect(run.ships.refit(run.world, run.a, compileBlueprint(to))).toBeNull();
+        const b = run.world.bodies.indexOf(run.ships.body(run.a));
+        const robots = run.ships.robots.on(b)!;
+        let trips = 0;
+        let was = -1;
+        let working = 0;
+        for (let s = 0; s < 600 * 60 && working < 1; s++) {
+            run.step();
+            const guns = run.ships
+                .currentStructure(run.a)
+                .modules.flatMap((m, k) => (m.shell !== undefined || m.spec.kind === "hullGun" ? [k] : []));
+            const { modules } = run.ships.currentStructure(run.a);
+            working = guns.filter((k) => modules[k]!.shell === undefined && run.ships.damage.unbuiltAt(b, k) === 0).length;
+            if (working === 0) expect(guns.length).toBeLessThan(2);
+            const mode = robots[0]!.mode;
+            if (mode !== was && mode === RobotMode.Home) trips++;
+            was = mode;
+        }
+        expect(working).toBe(1);
+        expect(trips).toBeGreaterThan(1);
+    });
+
     it("pours what it holds into the rest of the ship first", () => {
         // A Mender with an empty tank and a full one beside it, refitted without the full one.
         const tanked: Blueprint = settleIds({
