@@ -34,6 +34,8 @@ export interface Scene {
     readonly crash?: { readonly says: string; readonly until: string };
     /** Said in turn while the player's ship goes round and round and the companion has nothing to do, from step `from` until step `until`. */
     readonly circling?: { readonly says: readonly string[]; readonly from: string; readonly until: string };
+    /** What can go badly wrong short of losing, for the page to say then that the player can go back: nobody in the story knows of that. */
+    readonly mishaps?: readonly { readonly name: string; readonly when: (player: ShipView, seen: Snapshot) => boolean }[];
     /** The step from which the player may redesign their ship, by name. */
     readonly redesignsFrom?: string;
     /** The kinds whose learning its own words tell of, so it is no news. */

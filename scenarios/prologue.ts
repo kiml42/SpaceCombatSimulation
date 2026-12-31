@@ -274,13 +274,12 @@ const GUNS_LOST: readonly Hint[] = [
     {
         after: 1,
         when: (player, seen) => withGuns(seen).length === 0 && experienceOf(player, "hullGun") === 0,
-        says: "That's both guns gone, and I didn't get to learn anything from either.",
+        says: "Looks like we destroyed the guns in our approach. There's nothing left for me to salvage.",
     },
-    // The story goes no further without a gun.
     {
         after: 1,
         when: (player, seen) => withGuns(seen).length === 0 && !gunLearnt(player),
-        says: "If you'd rather have a gun, wind the timeline back, and let's be gentler with them.",
+        says: "I guess we should have come in a bit more gently, so I could have salvaged more of the guns.",
     },
 ];
 
@@ -366,7 +365,7 @@ const isClose = (player: ShipView, seen: Snapshot): boolean => near(player, ship
 const CLAW_LOST: Hint = {
     after: 1,
     when: clawGone,
-    says: "That's knocked the claw clean off, and I can't learn it from what's left. Wind the timeline back, and let's go in slower.",
+    says: "That's knocked the claw clean off, and I can't learn it from what's left. I guess we should have gone in slower.",
 };
 
 /** The spec's steps, as far as the gunship. Some are parts of its `first_move`, `claiming_gun_derelict`, `attacked` and `leaving`. */
@@ -848,6 +847,11 @@ export const PROLOGUE: Scene = {
         says: "Oops, we hit the wreck! I'll fix the damage, but you really need to work on getting full control with your engines.",
         until: "stripping_on",
     },
+    mishaps: [
+        { name: "claw", when: (player, seen) => clawGone(player, seen) && experienceOf(player, "claw") < 1 },
+        { name: "guns", when: (player, seen) => withGuns(seen).length === 0 && !gunLearnt(player) },
+        { name: "companion", when: ({ leap }) => leap?.at === "adrift" || leap?.at === "stranded" },
+    ],
     redesignsFrom: "redesigning",
     tellsOf: ["engine", "claw", "hullGun"],
 };

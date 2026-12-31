@@ -472,8 +472,8 @@ rule WreckGrabbed {
     ensures: prologue.campaign.companion.scripted_job = strip_gun_derelict
 
     @guidance
-        -- With both guns gone and too little learnt from them, the companion says so, and that
-        -- the timeline can be wound back: the story goes no further without a gun.
+        -- With both guns gone and too little learnt from them, the companion says so. The
+        -- page, not the companion, says that the player can go back: nobody in the story knows of it.
         -- The claw drains the derelict's fuel, and the companion walks across. What is left of
         -- the first derelict is there for the taking.
 }

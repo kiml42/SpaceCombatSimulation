@@ -379,7 +379,7 @@ describe("the prologue", () => {
             run.step();
             if (run.ran % 30 > 0) continue;
             capture(seen, run.world, run.ships, run.projectiles, run.beams, run.wells);
-            told = hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen, 60));
+            told = hints!.some(({ when, says }) => says.includes("knocked the claw clean off") && when(shipIn(seen, PLAYER)!, seen, 60));
         }
         const learnt = learntBy({ takenApart: run.ships.takenApart[PLAYER]! }).includes("claw");
         expect([run.playing > taking, learnt, told]).toEqual(speed === 18 ? [false, false, true] : [true, true, false]);
@@ -398,9 +398,27 @@ describe("the prologue", () => {
         expect(said(0, 0)).toEqual([]);
         seen.shipCount--;
         expect(shows!(seen)).toEqual([]);
-        expect(said(0, 0)).toEqual(["That's both guns gone", "If you'd rather have a gun"]);
-        expect(said(1, 0)).toEqual(["I've taken the guns apart completely", "If you'd rather have a gun"]);
+        const GENTLY = "I guess we should have come in a bit more gently";
+        expect(said(0, 0)).toEqual(["Looks like we destroyed the guns in our approach", GENTLY]);
+        expect(said(1, 0)).toEqual(["I've taken the guns apart completely", GENTLY]);
         expect(said(1, 1)).toEqual([]);
+    });
+
+    it("has the page tell of going back once something has gone badly wrong, and nobody in it speak of that", () => {
+        const run = prologue(31);
+        playTo(run, stepAt("first_move"));
+        const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+        const player = shipIn(seen, PLAYER)!;
+        const wrong = (ship: ShipView = player): string[] =>
+            PROLOGUE.mishaps!.filter(({ when }) => when(ship, seen)).map(({ name }) => name);
+        expect(wrong()).toEqual([]);
+        expect(wrong({ ...player, leap: { at: "adrift", x: 0, y: 0 } as NonNullable<ShipView["leap"]> })).toEqual(["companion"]);
+        seen.shipCount = 1;
+        expect(wrong()).toEqual(["claw", "guns"]);
+        const takenApart = { claw: { parts: 9, sound: 0 }, hullGun: { parts: 1, sound: 1 } };
+        expect(wrong({ ...player, takenApart })).toEqual([]);
+        const lines = PROLOGUE_STEPS.flatMap(({ says = [], hints = [] }) => [...says, ...hints.map((hint) => hint.says)]);
+        expect(lines.filter((line) => /timeline|wind back/i.test(line))).toEqual([]);
     });
 
     it("is lost with the core, worn down or cut away, or with the companion", () => {
