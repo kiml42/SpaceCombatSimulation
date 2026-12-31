@@ -5,6 +5,7 @@ import {
     circlingNews,
     crashNews,
     hintsDue,
+    isNews,
     lossOf,
     playScene,
     shipIn,
@@ -70,6 +71,8 @@ const LIMITS: Record<string, number> = {
     outlasting_raider: 190,
     taking_wrecks_gun: 330,
     taking_raiders_gun: 330,
+    learning_raiders_gun: 1,
+    stripping_raider: 115,
     still_unarmed: 425,
     company: 1,
     stripping_on: 115,
@@ -479,6 +482,8 @@ describe("the prologue", () => {
             "guns_wasted",
             "outlasting_raider",
             "taking_raiders_gun",
+            "learning_raiders_gun",
+            "stripping_raider",
             "building_gun",
         ]);
         // That raider is beaten already, so the story goes on to the next two.
@@ -533,6 +538,11 @@ describe("the prologue", () => {
         expect(wentThrough(run, "taking_raiders_gun")).toEqual(["taking_raiders_gun", "still_unarmed"]);
         for (let i = 0; i < 60; i++) run.step();
         expect(run.probe.coming).toBe(true);
+        // A gun learnt from what is left of them comes as news, having been given up on.
+        const skipped = run.finished.map((_, i) => i).filter((i) => wasSkipped(run, i));
+        expect(isNews(PROLOGUE, "hullGun", run.playing, skipped)).toBe(true);
+        expect(isNews(PROLOGUE, "hullGun", run.playing, [...skipped, stepAt("still_unarmed")])).toBe(false);
+        expect(isNews(PROLOGUE, "claw", run.playing, skipped)).toBe(false);
     });
 
     it("has the page tell of going back once something has gone badly wrong, and nobody in it speak of that", () => {
