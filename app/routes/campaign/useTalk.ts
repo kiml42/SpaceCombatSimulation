@@ -60,6 +60,8 @@ export interface Talking {
     readonly isStuck: boolean;
     /** Read on, or answer. */
     readonly answer: () => void;
+    /** Let a held battle go on, whatever is still to be read all put up at once. */
+    readonly play: () => void;
     /** Told of each step of the battle, to hold it as the companion starts to speak. */
     readonly stepped: (battle: Battle) => void;
 }
@@ -134,6 +136,8 @@ export function useTalk(
         setTalk({ ...talk, step: at.step, remark: "", said, read: isReading ? talk.read : talk.said.length + old, tries: 0 });
     } else if (at.remark !== "" && at.remark !== talk.remark && !isReading) {
         setTalk({ ...talk, remark: at.remark, said: [...talk.said, at.remark], read: talk.said.length + 1 });
+    } else if (at.remark === "" && talk.remark !== "" && steps[at.step]?.remarksAgain === true) {
+        setTalk({ ...talk, remark: "" });
     }
 
     const hint = at.hints.find((line) => !talk.said.includes(line));
@@ -173,8 +177,13 @@ export function useTalk(
     const isTyping = isWaiting && talk.tries >= 2 && !talk.isWhole;
     const heardWhole = useEffectEvent(() => {
         setTalk((now) => ({ ...now, isWhole: true }));
-        if (talk.isStirred) readOn();
     });
+    // Whichever of the two comes last, and however close together.
+    const isAnswered = isWaiting && talk.isWhole && talk.isStirred;
+    const onAnswered = useEffectEvent(readOn);
+    useEffect(() => {
+        if (isAnswered) onAnswered();
+    }, [isAnswered]);
     const lineTakes = isTyping ? (repeats?.(1) ?? "").length * LETTER_MS + READ_MS : 0;
     useEffect(() => {
         if (!isTyping) return;
@@ -189,22 +198,19 @@ export function useTalk(
         if (isHeld && running) view?.setRunning(false);
     }, [view, isHeld, running]);
 
+    const readTo = (read: number): void => {
+        const isDone = read >= talk.said.length;
+        setTalk({ ...talk, read, heard: isDone ? Math.max(talk.heard, talk.step + 1) : talk.heard });
+        if (isDone && runsOn) readOn();
+        else if (isDone) view?.setRunning(true);
+    };
     const waits: Waits = isReading ? "reading" : isWaiting ? "anything" : null;
     const answer = (): void => {
         if (waits === "anything") {
-            if (talk.isWhole) readOn();
-            else {
-                // The next try only comes while the battle runs.
-                setTalk({ ...talk, isStirred: true });
-                view?.setRunning(true);
-            }
-        } else if (waits === "reading") {
-            const read = talk.read + 1;
-            const isDone = read >= talk.said.length;
-            setTalk({ ...talk, read, heard: isDone ? Math.max(talk.heard, talk.step + 1) : talk.heard });
-            if (isDone && runsOn) readOn();
-            else if (isDone) view?.setRunning(true);
-        }
+            setTalk((now) => ({ ...now, isStirred: true }));
+            // The next try only comes while the battle runs.
+            view?.setRunning(true);
+        } else if (waits === "reading") readTo(talk.read + 1);
     };
 
     const stepped = (battle: Battle): void => {
@@ -224,20 +230,27 @@ export function useTalk(
         isLast: isReading && talk.read === talk.said.length - 1,
         isStuck: isWaiting && talk.tries > TRIES_ALONE,
         answer,
+        play: () => readTo(talk.said.length),
         stepped,
     };
 }
 
-/** Call `answer` for a key pressed anywhere while the companion `waits`, ahead of the battle's own keys. */
-export function useAnswerKeys(waits: Waits, answer: () => void): void {
+/**
+ * Call `answer` for a key pressed anywhere while the companion `waits`, ahead of the battle's own keys: Enter for a
+ * line to be read, and Space, as ever, for `play` where the battle is held for it.
+ */
+export function useAnswerKeys(waits: Waits, answer: () => void, play: (() => void) | null): void {
     const onKey = useEffectEvent((event: KeyboardEvent) => {
         if (modalOpen() || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (waits === "reading" ? event.key !== " " && event.key !== "Enter" : !isAnswer(event)) return;
+        const plays = waits === "reading" && event.key === " " && play !== null;
+        if (!plays && (waits === "reading" ? event.key !== "Enter" : !isAnswer(event))) return;
         if (event.target instanceof Element && event.target.closest(CONTROLS) !== null) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         // Held down, it would read on through everything there is.
-        if (!event.repeat) answer();
+        if (event.repeat) return;
+        if (plays) play();
+        else answer();
     });
     useEffect(() => {
         if (waits === null) return;

@@ -13,11 +13,13 @@ import {
     Matrix4,
     Mesh,
     MeshLambertMaterial,
+    type MeshLambertMaterialParameters,
     NoColorSpace,
     PCFShadowMap,
     Quaternion,
     RepeatWrapping,
     Scene,
+    SphereGeometry,
     Vector3,
     type WebGLRenderer,
 } from "three";
@@ -42,6 +44,7 @@ import {
     type ShipDesign,
     type ShipView,
     type Snapshot,
+    TubeFlow,
 } from "../../sim/index.js";
 import { BEVEL_OF_RADIUS, BEVEL_STRIDE, bevelQuad, drawnBevels, drawnMounts, isBevelled } from "../bevels.js";
 import { barrelLines } from "../barrels.js";
@@ -65,6 +68,19 @@ import {
 } from "../moduleFills.js";
 import { armKnuckles, armLinks, clawFront } from "../clawArms.js";
 import { clawPose, hasArms, poseClawsIn } from "../clawPose.js";
+import {
+    TUBE_BORE,
+    TUBE_COLLAR,
+    TUBE_FUEL,
+    TUBE_GLASS,
+    TUBE_GLASS_SHOWS,
+    TUBE_FLECK_DARK,
+    TUBE_FLECK_LIGHT,
+    TUBE_TIP,
+    tubeNozzle,
+    tubeRadius,
+    tubeFlecks,
+} from "../clawTube.js";
 import { parseColour } from "../pixiCanvas.js";
 import { fighterColours, shipColours, teamLivery } from "../teams.js";
 import { patternColour, patternTile, patternTransform, tileKey, type Affine } from "../livery.js";
@@ -1291,7 +1307,7 @@ class Rods {
         private readonly scene: Scene,
         private readonly material: MeshLambertMaterial,
         taper: number,
-        private readonly shape = new CylinderGeometry(taper, 1, 1, ARM_ROUND, 1),
+        private readonly shape: BufferGeometry = new CylinderGeometry(taper, 1, 1, ARM_ROUND, 1),
     ) {
         this.mesh = this.make();
     }
@@ -1389,12 +1405,28 @@ export class Ships3D {
     private readonly links: Rods;
     private readonly points: Rods;
     private readonly knuckles: Rods;
+    /** Their fuel tubes' clear walls, and the fuel in them and its flecks. */
+    private readonly glass: Rods;
+    private readonly fuel: Rods;
+    private readonly lightFlecks: Rods;
+    private readonly darkFlecks: Rods;
 
     constructor(renderer: WebGLRenderer) {
         const steel = (): MeshLambertMaterial => this.dynamic.light(new MeshLambertMaterial({ color: CLAW_ARM }));
         this.links = new Rods(this.scene, steel(), LINK_TAPER);
         this.points = new Rods(this.scene, steel(), 0);
         this.knuckles = new Rods(this.scene, this.dynamic.light(new MeshLambertMaterial({ color: CLAW_KNUCKLE })), 1);
+        const flat = (options: MeshLambertMaterialParameters): Rods =>
+            new Rods(this.scene, this.dynamic.light(new MeshLambertMaterial(options)), 1);
+        this.glass = flat({ color: TUBE_GLASS, transparent: true, opacity: TUBE_GLASS_SHOWS, depthWrite: false });
+        // Lit a little from within, as they would be dark in the wall's shadow.
+        this.fuel = flat({ color: TUBE_FUEL, emissive: TUBE_FUEL, emissiveIntensity: 0.35 });
+        const flecks = (color: string): Rods => {
+            const material = this.dynamic.light(new MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
+            return new Rods(this.scene, material, 1, new SphereGeometry(1, ARM_ROUND, 6).scale(1, 0.5, 1));
+        };
+        this.lightFlecks = flecks(TUBE_FLECK_LIGHT);
+        this.darkFlecks = flecks(TUBE_FLECK_DARK);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = PCFShadowMap;
         this.sun.castShadow = true;
@@ -1476,6 +1508,33 @@ export class Ships3D {
             const y = dy + m.x * s + m.y * c + front * uy;
             const mid = z + moduleMiddle(design, i);
             const squash = clawSquash(design, i);
+            const tube = (rods: Rods, x0: number, x1: number, radius: number): void =>
+                rods.add(x + x0 * ux, y + x0 * uy, mid, x + x1 * ux, y + x1 * uy, mid, radius);
+            const { tip, flow } = pose.tube;
+            const radius = tubeRadius(spec);
+            const nozzle = tubeNozzle(spec);
+            tube(this.knuckles, 0, nozzle, TUBE_COLLAR * radius);
+            if (tip > nozzle) {
+                tube(this.glass, nozzle, tip, radius);
+                tube(this.knuckles, Math.max(nozzle, tip - TUBE_TIP * radius), tip, TUBE_COLLAR * radius);
+                if (flow !== TubeFlow.None) tube(this.fuel, nozzle, tip, TUBE_BORE * radius);
+                // Over the top half of the fuel, which is all that is seen.
+                tubeFlecks(spec, pose.tube, (x0, x1, round, thick, lighter) => {
+                    // Only a little of it stands out of the fuel, or it would look like beads.
+                    const deep = TUBE_BORE * radius - 0.85 * thick;
+                    const out = Math.sin(round) * deep;
+                    const z0 = mid + Math.cos(round) * deep;
+                    (lighter ? this.lightFlecks : this.darkFlecks).add(
+                        x + x0 * ux - out * uy,
+                        y + x0 * uy + out * ux,
+                        z0,
+                        x + x1 * ux - out * uy,
+                        y + x1 * uy + out * ux,
+                        z0,
+                        thick,
+                    );
+                });
+            }
             for (const [side, rise] of CLAW_ARMS) {
                 const arm = side > 0 ? pose.plus : side < 0 ? pose.minus : pose.upright;
                 const up = rise * squash;
@@ -1504,6 +1563,10 @@ export class Ships3D {
         }
     }
 
+    private rods(): Rods[] {
+        return [this.links, this.points, this.knuckles, this.glass, this.fuel, this.lightFlecks, this.darkFlecks];
+    }
+
     /** How many barrels the instanced mesh has room for, whatever it is drawing this frame. */
     private barrelRoom = 0;
 
@@ -1521,7 +1584,7 @@ export class Ships3D {
     update(snapshot: Snapshot, camera: Camera, seen: DeckBox, light: Light = DEFAULT_LIGHT): void {
         this.light(light, seen);
         poseClawsIn(snapshot);
-        for (const rods of [this.links, this.points, this.knuckles]) rods.begin();
+        for (const rods of this.rods()) rods.begin();
         const shown = new Set<number>();
         let barrels = 0;
         let leaves = 0;
@@ -1622,7 +1685,7 @@ export class Ships3D {
         }
         this.companions.update(snapshot, camera, light, (x, y) => surfaceAt(snapshot, x, y));
         this.robots.update(snapshot, camera, light, (x, y) => surfaceAt(snapshot, x, y), moduleTop);
-        for (const rods of [this.links, this.points, this.knuckles]) rods.end();
+        for (const rods of this.rods()) rods.end();
         this.barrels.count = barrels;
         this.barrels.instanceMatrix.needsUpdate = true;
         this.leaves.count = leaves;
@@ -1783,7 +1846,7 @@ export class Ships3D {
         }
         this.markMaterial.dispose();
         this.kept.clear();
-        for (const rods of [this.links, this.points, this.knuckles]) rods.dispose();
+        for (const rods of this.rods()) rods.dispose();
         this.barrels.dispose();
         this.leaves.dispose();
         this.leafMaterial.dispose();

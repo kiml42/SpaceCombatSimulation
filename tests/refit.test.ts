@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, expandBlueprint, refitPlan, settleIds, subDesign, type Blueprint } from "../sim/index.js";
+import { RobotMode } from "../sim/robots.js";
 import { EditorDocument } from "../editor/document.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { catamaranRefits, MENDER, REBUILDER, REFITTED, refitting } from "../scenarios/mending.js";
@@ -119,6 +120,88 @@ describe("a refit", () => {
         expect(run.ships.refit(run.world, run.a, compileBlueprint({ ...FROM, name: "Same" }))).toBeNull();
         expect(run.ships.isRefitting(run.a)).toBe(false);
         expect(run.ships.currentStructure(run.a).modules.map((m) => m.spec)).toEqual(before.modules.map((m) => m.spec));
+    });
+
+    it("finishes one gun before it starts the next, however often a robot goes home from it", { timeout: 60_000 }, () => {
+        const from: Blueprint = settleIds({
+            name: "Unarmed",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                { kind: "robotBay", x: 2.5, y: 0, length: 2, width: 2 },
+                { kind: "hold", x: -4, y: 0, length: 5, width: 3 },
+                { kind: "generator", x: -9, y: 0, length: 5, width: 3 },
+            ],
+        });
+        const gun = { kind: "hullGun", x: -8, angle: Math.PI, length: 3, width: 1 } as const;
+        const to: Blueprint = {
+            ...from,
+            name: "Armed",
+            modules: [...from.modules, { ...gun, y: 2, id: 100 }, { ...gun, y: -2, id: 101 }],
+        };
+        const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => ({
+            a: ships.spawn(world, { design: compileBlueprint(from), x: 0, y: 0 }),
+        }));
+        expect(run.ships.refit(run.world, run.a, compileBlueprint(to))).toBeNull();
+        const b = run.world.bodies.indexOf(run.ships.body(run.a));
+        const robots = run.ships.robots.on(b)!;
+        let trips = 0;
+        let was = -1;
+        let working = 0;
+        for (let s = 0; s < 600 * 60 && working < 1; s++) {
+            run.step();
+            const guns = run.ships
+                .currentStructure(run.a)
+                .modules.flatMap((m, k) => (m.shell !== undefined || m.spec.kind === "hullGun" ? [k] : []));
+            const { modules } = run.ships.currentStructure(run.a);
+            working = guns.filter((k) => modules[k]!.shell === undefined && run.ships.damage.unbuiltAt(b, k) === 0).length;
+            if (working === 0) expect(guns.length).toBeLessThan(2);
+            const mode = robots[0]!.mode;
+            if (mode !== was && mode === RobotMode.Home) trips++;
+            was = mode;
+        }
+        expect(working).toBe(1);
+        expect(trips).toBeGreaterThan(1);
+    });
+
+    // A bay this size holds one robot.
+    const LONE: Blueprint = {
+        ...MENDER,
+        modules: [
+            ...MENDER.modules.filter((m) => "kind" in m && (m.kind === "core" || m.kind === "structure")),
+            { kind: "robotBay", x: 22.5, y: 0, length: 2, width: 2 },
+            { kind: "hold", x: 19, y: -3, length: 4, width: 3 },
+            { kind: "battery", x: 14, y: -3, length: 4, width: 3 },
+        ],
+    };
+
+    it.each([
+        ["several robots", MENDER],
+        ["a lone robot", LONE],
+    ])("builds what it can with %s while something is in the way of a module begun", { timeout: 60_000 }, (_, mender) => {
+        const from: Blueprint = settleIds(mender);
+        const plate = { kind: "structure", y: 3, length: 4, width: 3 } as const;
+        const to: Blueprint = {
+            ...from,
+            name: "Plated",
+            modules: [...from.modules, { ...plate, x: 14, id: 100 }, { ...plate, x: 4, id: 101 }],
+        };
+        const small: Blueprint = { name: "In the way", modules: [{ kind: "core", x: 0, y: 0, length: 1, width: 1 }] };
+        const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+            const a = ships.spawn(world, { design: compileBlueprint(from), x: 0, y: 0 });
+            const { x, y } = ships.designs[world.bodies.indexOf(ships.body(a))]!.modules[3]!.spec;
+            // Over the last of the first plate's steps, which is the nearer to the bay.
+            const hull = ships.currentStructure(a);
+            ships.spawn(world, { design: compileBlueprint(small), x: x - hull.centreOfMassX, y: y + 4.4 - hull.centreOfMassY });
+            return { a };
+        });
+        expect(run.ships.refit(run.world, run.a, compileBlueprint(to))).toBeNull();
+        const plates = () => run.ships.currentStructure(run.a).modules.filter((m) => m.spec.y > 1.5 && m.spec.x < 20);
+        let clear = -1;
+        for (let s = 0; s < 900 * 60 && clear < 0; s++) {
+            run.step();
+            if (plates().some((m) => m.shell === undefined && m.spec.x < 9)) clear = s / 60;
+        }
+        expect(clear).toBeGreaterThan(0);
     });
 });
 

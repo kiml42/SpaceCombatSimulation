@@ -1,10 +1,10 @@
 import { styled } from "@linaria/react";
 import { PICK_PX } from "~/render/camera";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
 import type { Loaded } from "~/campaign/save";
-import { hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
+import { circlingNews, crashNews, hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
@@ -19,7 +19,7 @@ import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
 import { ExportKept } from "~/features/campaign/ExportKept";
 import type { BattleView } from "~/host/battleView";
-import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
+import { ORDER_KEYS, PLAYED_KEYS } from "~/host/keyHelp";
 import { CoreLights } from "~/host/coreLights";
 import { Sight } from "~/host/sight";
 import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
@@ -32,6 +32,7 @@ import { Modal } from "~/ui/dialogs/Modal";
 import { useRefit } from "../ship/useRefit";
 import { Card } from "./Card";
 import { Companion } from "./Companion";
+import { GoBack } from "./GoBack";
 import { Ending, type Ended } from "./Ending";
 import { newPrologue } from "./saver";
 import { useCampaign, type OpenCampaign } from "./useCampaign";
@@ -108,22 +109,41 @@ interface At {
     readonly shows: readonly number[];
     /** Whether the companion is adrift or on a piece that came away, to be pointed out too. */
     readonly adrift: boolean;
+    /** What has gone badly wrong, by name (`Scene.mishaps`). */
+    readonly mishaps: readonly string[];
     readonly ended: Ended | null;
 }
 
 /** Where the scene is: at step `first` until it is on screen. */
 function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
     if (play === null || seen === null)
-        return { step: first, remark: "", hints: [], call: null, learnt: null, learning: {}, shows: [], adrift: false, ended: null };
+        return {
+            step: first,
+            remark: "",
+            hints: [],
+            call: null,
+            learnt: null,
+            learning: {},
+            shows: [],
+            adrift: false,
+            mishaps: [],
+            ended: null,
+        };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
-    const remark = player === undefined ? undefined : step?.remarks?.(player, seen, spentOn(play));
-    const hints = player === undefined ? [] : hintsDue(PROLOGUE, step, player, seen, spentOn(play));
+    const remark =
+        player === undefined ? undefined : (circlingNews(PROLOGUE, play) ?? step?.remarks?.(player, seen, spentOn(play), play.handling));
+    const hints =
+        player === undefined ? [] : [...crashNews(PROLOGUE, play), ...hintsDue(PROLOGUE, step, player, seen, spentOn(play), play.handling)];
     const call = player === undefined ? undefined : PROLOGUE.calls?.find(({ when }) => when(player, seen))?.says;
     const learnt = player === undefined ? null : learntBy(player);
     const learning = player === undefined ? {} : learningBy(player);
     const adrift = isAstray(player);
+    const mishaps =
+        player === undefined || ended !== null
+            ? []
+            : (PROLOGUE.mishaps ?? []).filter(({ when }) => when(player, seen)).map(({ name }) => name);
     return {
         step: play.playing,
         remark: remark ?? "",
@@ -133,6 +153,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
         learning,
         shows: step?.shows?.(seen) ?? [],
         adrift,
+        mishaps,
         ended,
     };
 }
@@ -307,6 +328,18 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const orders = useOrderState(view, () => shown.current);
     const { refit, redesign } = useRefit(view, () => shown.current, at.learnt ?? [], at.learning);
 
+    /** What the player has told their ship to do so far, which reads the line that asked for it. */
+    const told = useSampled(() => view?.orders.filter(({ command: { kind } }) => kind === "order" || kind === "remodel").length ?? 0);
+    const askedAt = talk.isLast && (step?.asks !== undefined || at.call !== null) ? talk.said.length : null;
+    const [toldBefore, setToldBefore] = useState({ line: askedAt, told });
+    if (toldBefore.line !== askedAt || toldBefore.told > told) setToldBefore({ line: askedAt, told });
+    const hasDone = askedAt !== null && toldBefore.line === askedAt && told > toldBefore.told;
+    const readAsked = useEffectEvent(() => talk.answer());
+    useEffect(() => {
+        if (hasDone) readAsked();
+    }, [hasDone]);
+
+    // Picked whenever nothing else is, so the view never frames everything, which would show what the player has yet to find.
     useEffect(() => view?.playAs(PLAYER), [view]);
     const isDark = step?.sight === 0;
     /** Whether there is anything to look at yet. */
@@ -314,11 +347,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     // Nothing to order while all there is to see is the ship itself. Once it is over, the player may stay and play on.
     const isSensing = step?.sight === undefined;
     const ordering = view !== null && isSensing && (at.ended === null || at.ended === "over");
-    useEffect(() => {
-        // While it is still dark, so that the view is where it will be by the first light. Whatever is picked: framing everything would show what the player has yet to find.
-        view?.frameOn([PLAYER]);
-        view?.pick([PLAYER]);
-    }, [view]);
+    useEffect(() => view?.allowOrders(isSensing ? OWN_SIDE : false), [view, isSensing]);
     // The long-range sensors find them.
     useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
     // As each step begins, and as it is paused, as someone about to leave might.
@@ -355,7 +384,6 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         Reflect.set(window, "viewer", next ?? undefined);
         if (next === null) return;
         next.keepView(PAGE);
-        next.allowOrders(OWN_SIDE);
         // Left off, it is found held, to be looked over first.
         next.show(loaded?.play ?? newPrologue(), loaded === null, true, loaded?.orders, undefined, begins, loaded?.from);
         follow(next);
@@ -410,16 +438,16 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                         { id: "menuRestart", label: "New campaign", onSelect: onAgain },
                     ]}
                     settings={view === null ? undefined : <LookFields view={view} />}
-                    keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
+                    keys={[...PLAYED_KEYS, ...ORDER_KEYS]}
                 />
                 <FullScreenButton />
-                <Button id="play" disabled={talk.isHeld} onClick={() => view?.setRunning(!running)}>
+                <Button id="play" onClick={() => (talk.isHeld ? talk.play() : view?.setRunning(!running))}>
                     {running ? "Pause" : "Play"}
                 </Button>
                 <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>
                     My ship
                 </Button>
-                <Button id="fit" title="Show what is picked again, or your ship" disabled={!awake} onClick={() => view?.fit()}>
+                <Button id="fit" title="Show what is picked again" disabled={!awake} onClick={() => view?.fit()}>
                     Fit
                 </Button>
                 <Playback>
@@ -427,6 +455,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
                     <SoundToggle view={view} />
                 </Playback>
+                <GoBack mishaps={at.mishaps} />
                 {!campaign.saving && (
                     <NotSaving id="notSaving" role="status">
                         Your progress isn't being saved: this browser's storage is full or turned off.
@@ -441,7 +470,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     ))}
                     {at.adrift && <Ringed id="adrift" hidden />}
                 </div>
-                <Dark ref={dark} id="dark" data-blind={isDark} />
+                <Dark ref={dark} id="dark" data-blind={!awake} />
                 <Lights ref={lights} id="coreLights" hidden />
                 <Companion
                     key={talk.wound}
@@ -455,10 +484,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                               : step?.asks
                     }
                     isAlone={step?.repeats !== undefined}
-                    isBlank={!awake}
                     waits={talk.waits}
-                    passes={talk.isLast && (step?.asks !== undefined || at.call !== null)}
                     onAnswer={talk.answer}
+                    onPlay={talk.isHeld ? talk.play : undefined}
                 />
                 {ordering && (
                     <OrderBar
