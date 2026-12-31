@@ -200,6 +200,38 @@ describe("a refit taking a tank down", () => {
         expect(trips).toBeGreaterThan(1);
     });
 
+    it("builds what it can while something is in the way of a module it has begun", { timeout: 60_000 }, () => {
+        const from: Blueprint = settleIds(MENDER);
+        const plate = { kind: "structure", y: 3, length: 4, width: 3 } as const;
+        const to: Blueprint = {
+            ...from,
+            name: "Plated",
+            modules: [...from.modules, { ...plate, x: 14, id: 100 }, { ...plate, x: 4, id: 101 }],
+        };
+        const small: Blueprint = { name: "In the way", modules: [{ kind: "core", x: 0, y: 0, length: 1, width: 1 }] };
+        const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+            const a = ships.spawn(world, { design: compileBlueprint(from), x: 0, y: 0 });
+            const { x, y } = ships.designs[world.bodies.indexOf(ships.body(a))]!.modules[3]!.spec;
+            // Over the last of the first plate's steps, which is the nearer to the bay.
+            const hull = ships.currentStructure(a);
+            ships.spawn(world, { design: compileBlueprint(small), x: x - hull.centreOfMassX, y: y + 4.4 - hull.centreOfMassY });
+            return { a };
+        });
+        expect(run.ships.refit(run.world, run.a, compileBlueprint(to))).toBeNull();
+        const plates = () => run.ships.currentStructure(run.a).modules.filter((m) => m.spec.y > 1.5 && m.spec.x < 20);
+        let clear = -1;
+        for (let s = 0; s < 400 * 60 && clear < 0; s++) {
+            run.step();
+            if (plates().some((m) => m.shell === undefined && m.spec.x < 9)) clear = s / 60;
+        }
+        console.log(
+            "CLEAR",
+            clear,
+            plates().map((m) => [m.spec.x, m.shell?.share]),
+        );
+        expect(clear).toBeGreaterThan(0);
+    });
+
     it("pours what it holds into the rest of the ship first", () => {
         // A Mender with an empty tank and a full one beside it, refitted without the full one.
         const tanked: Blueprint = settleIds({
