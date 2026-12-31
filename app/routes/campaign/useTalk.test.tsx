@@ -92,6 +92,16 @@ describe("what the companion says", () => {
         expect(running()).toBe(true);
     });
 
+    it("puts up all there is to read as the battle is set going", () => {
+        const { talk, running, reach } = talking(0);
+        reach(GREETING);
+        expect(talk().isHeld).toBe(true);
+        act(() => talk().play());
+        expect(talk().said).toEqual(expect.arrayContaining([...says(GREETING)]));
+        expect(talk().waits).toBeNull();
+        expect(running()).toBe(true);
+    });
+
     it("holds nothing up for a remark, nor for what was read before the scene was wound back", () => {
         const { talk, running, reach, readAll, update } = talking(0);
         reach(GREETING);

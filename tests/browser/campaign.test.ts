@@ -46,8 +46,10 @@ const reached = async (page: Page, name: string): Promise<void> => {
             (window as unknown as { viewer: Viewer }).viewer.battle?.playing ?? 0,
             document.getElementById("continue") !== null,
         ]);
+        // A short step may be over already, and what is being said the next one's.
+        if (playing > at) return;
         if (reading) await page.keyboard.press("Enter");
-        else if (playing >= at) {
+        else if (playing === at) {
             // The page is told ten times a second.
             await page.waitForTimeout(300);
             if ((await page.locator("#continue").count()) === 0) return;
@@ -85,9 +87,10 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     });
     await page.click("#veil");
     await page.waitForSelector("#continue");
-    // Held while there is something to read, whatever is pressed.
+    // Held while there is something to read, wherever is clicked.
     const held = await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at);
-    expect(await page.isDisabled("#play")).toBe(true);
+    expect(await page.textContent("#play")).toBe("Play");
+    await page.mouse.click(900, 500);
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at)).toBe(held);
     // The core's lights come on over the black.
