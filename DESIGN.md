@@ -1130,8 +1130,8 @@ inside any one file is not contiguous.
   `CLAW_PUMP_PER_METRE` for every metre of its width, and arms reaching out of its bow face, `reach` metres
   or as far as it is wide (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
   it that is solid: what stops shots, takes damage and is welded to. Shots pass between the arms, which hang
-  slack when the claw is destroyed and stay where they were when no working core reaches it. Their movement is
-  only drawn (`render/clawPose.ts`): each spreads as something
+  slack when the claw is destroyed and stay where they were when no working core reaches it or its fittings are
+  going in or out. Their movement is only drawn (`render/clawPose.ts`): each spreads as something
   comes in ahead and draws in as it sinks among them, its point kept on the surface. It closes on whatever its arms meet within 45° — a
   wreck's or an enemy's module, sound or torn, never a friend still under control — once they have sunk
   `CLAW_GRIP_DEPTH` of their reach in (§4 Collision), or have stopped short of it, so a slow or light ship takes
