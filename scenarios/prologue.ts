@@ -326,7 +326,9 @@ const fetching = (player: ShipView, seen: Snapshot, spent: number): string | und
     if (leap?.at === "across") return "Made it! I'm on. Now, how does this come apart?";
     if (leap?.at === "flying") return "Jumping!";
     if (leap?.asks === undefined || spent < SETTLES_IN || isHolding(player, seen)) return undefined;
-    return leap.asks === "closer" ? "Too far for me. Closer, please." : "Close enough, but we're moving too much. Hold still by it.";
+    return leap.asks === "closer"
+        ? "We're too far away. Right-click the wreck to approach it. Redesign the engines if we're not managing to get close."
+        : "Close enough, but we're moving too much. Hold still by it.";
 };
 /** For a ship slow to settle beside something, or to line up with it, for want of engines to do it with. */
 const LOOK_AT_OTHERS =
