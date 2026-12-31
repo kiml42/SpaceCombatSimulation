@@ -64,10 +64,11 @@ export function handlingOf(was: Handling | null, player: ShipView, spent: number
         const isChanged = was !== null;
         return { engines, isChanged, way, builtAt: null, verdict: null, judgedAt: spent, low: speed, high: speed, speed, stilledAt: null };
     }
-    if (!was.isChanged) return was;
+    const stilledAt = speed > STEERS ? null : (was.stilledAt ?? (speed < STILL ? spent : null));
+    // From a save older than this record, they may have been changed before it began.
+    if (!was.isChanged) return { ...was, stilledAt };
     if (was.builtAt === null) return player.refitting === true ? was : { ...was, builtAt: spent, low: speed, high: speed, speed };
 
-    const stilledAt = speed > STEERS ? null : (was.stilledAt ?? (speed < STILL ? spent : null));
     const change = speed - was.speed;
     const knock = math.abs(change) > KNOCK ? change : 0;
     const now = { ...was, stilledAt, speed, low: math.min(was.low + knock, speed), high: math.max(was.high + knock, speed) };

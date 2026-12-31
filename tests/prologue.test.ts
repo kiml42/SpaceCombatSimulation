@@ -326,7 +326,7 @@ describe("the prologue", () => {
     });
 
     /** What the companion says of a first redesign with `engines`, until the step is over or `seconds` are. */
-    const saidOf = (engines: readonly (readonly [x: number, y: number, angle: number])[], seconds: number) => {
+    const saidOf = (engines: readonly (readonly [x: number, y: number, angle: number])[], seconds: number, forgets = false) => {
         const redesigned: Script = {
             ...READS_ON,
             first_move: () => [{ kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false }],
@@ -346,7 +346,13 @@ describe("the prologue", () => {
         const say = (line: string | undefined): void => {
             if (line !== undefined && said.at(-1) !== line) said.push(line);
         };
+        let hasForgotten = !forgets;
         while (run.playing === at && spentOn(run) < seconds) {
+            // As a save from before it was kept has it.
+            if (!hasForgotten && run.handling!.isChanged) {
+                run.handling = null;
+                hasForgotten = true;
+            }
             for (let i = 0; i < 6; i++) run.step();
             if (run.playing !== at) break;
             const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
@@ -394,6 +400,11 @@ describe("the prologue", () => {
     it("goes on from a redesign that can stop the ship and keep it stopped", () => {
         const pair = [-1.75, 1.75].map((y) => [-2.25, y, Math.PI] as const);
         expect(saidOf(pair, 75)).toEqual({ said: [TRYING, WORKING], isDone: true });
+    });
+
+    it("goes on from a save made while such a redesign was being built, with no record of how the ship handled", () => {
+        const pair = [-1.75, 1.75].map((y) => [-2.25, y, Math.PI] as const);
+        expect(saidOf(pair, 90, true).isDone).toBe(true);
     });
 
     it("warns of a spinning wreck the ship is sent after, and of none it is not", () => {
