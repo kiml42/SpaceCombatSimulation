@@ -735,7 +735,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "learning_raiders_gun",
         skips: (player, _, went) => !went("outlasting_raider") || !gunLearnt(player),
         says: [
-            "That's the gun off, and I think I see how it works. Design a hull gun on, please, and I'll build it.",
+            "I've taken apart enough to know how to build a gun now. Press Redesign, and show me where you want it.",
             "If we stay connected to the raider, I can get more metal off it for a bigger one.",
         ],
         asks: "Redesign your ship with a hull gun",
