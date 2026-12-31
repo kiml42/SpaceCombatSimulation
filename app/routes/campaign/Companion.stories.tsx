@@ -65,6 +65,31 @@ export const Ordering: Story = {
     },
 };
 
+/** The Redesign button works through the veil while the last line is up, rather than the click only reading that. */
+export const Redesigning: Story = {
+    args: { said: redesigning.says!.slice(-1), before: 1, waits: "reading", passes: true },
+    decorators: [
+        (Shown) => (
+            <>
+                <button id="redesign" style={{ position: "absolute", right: 0, bottom: 0 }}>
+                    Redesign
+                </button>
+                <Shown />
+            </>
+        ),
+    ],
+    play: async ({ args, canvasElement }) => {
+        const redesigned = fn();
+        const button = canvasElement.querySelector("#redesign")!;
+        button.addEventListener("click", redesigned);
+        const { left, top, width, height } = button.getBoundingClientRect();
+        await fireEvent.click(canvasElement.querySelector("#veil")!, { clientX: left + width / 2, clientY: top + height / 2 });
+        await expect(redesigned).toHaveBeenCalledOnce();
+        // The page reads the line as it opens the editor.
+        await expect(args.onAnswer).not.toHaveBeenCalled();
+    },
+};
+
 /** The view behind can be zoomed and moved while a line waits, without reading it. */
 export const LookingRound: Story = {
     args: { said: greeting.says!.slice(0, 1), before: 1, waits: "reading" },

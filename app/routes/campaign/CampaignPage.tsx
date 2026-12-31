@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
 import type { Loaded } from "~/campaign/save";
-import { hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
+import { circlingNews, crashNews, hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
@@ -118,8 +118,10 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
-    const remark = player === undefined ? undefined : step?.remarks?.(player, seen, spentOn(play));
-    const hints = player === undefined ? [] : hintsDue(PROLOGUE, step, player, seen, spentOn(play));
+    const remark =
+        player === undefined ? undefined : (circlingNews(PROLOGUE, play) ?? step?.remarks?.(player, seen, spentOn(play), play.handling));
+    const hints =
+        player === undefined ? [] : [...crashNews(PROLOGUE, play), ...hintsDue(PROLOGUE, step, player, seen, spentOn(play), play.handling)];
     const call = player === undefined ? undefined : PROLOGUE.calls?.find(({ when }) => when(player, seen))?.says;
     const learnt = player === undefined ? null : learntBy(player);
     const learning = player === undefined ? {} : learningBy(player);
@@ -360,6 +362,12 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         next.show(loaded?.play ?? newPrologue(), loaded === null, true, loaded?.orders, undefined, begins, loaded?.from);
         follow(next);
     };
+    /** Whether doing what the last line asks for reads it too. */
+    const passes = talk.isLast && (step?.asks !== undefined || at.call !== null);
+    const onRedesign = (ships: readonly number[]): void => {
+        if (passes) talk.answer();
+        redesign(ships);
+    };
     const onAgain = (): void => {
         const carryOn = pauseView(() => view)();
         setAsking(() => carryOn);
@@ -457,7 +465,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     isAlone={step?.repeats !== undefined}
                     isBlank={!awake}
                     waits={talk.waits}
-                    passes={talk.isLast && (step?.asks !== undefined || at.call !== null)}
+                    passes={passes}
                     onAnswer={talk.answer}
                 />
                 {ordering && (
@@ -466,7 +474,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                         state={orders}
                         shown={() => shown.current}
                         remodels={false}
-                        {...(at.step < REDESIGNS_FROM ? {} : { onRedesign: redesign })}
+                        {...(at.step < REDESIGNS_FROM ? {} : { onRedesign })}
                     />
                 )}
                 {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
