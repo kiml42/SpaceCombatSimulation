@@ -12,7 +12,7 @@ import { isFighterModule, isFitted } from "./moduleFills.js";
  * What is ahead is measured once a claw, as how far off it is at `SAMPLES`
  * places across it; each arm picks its point from those, and its joints
  * follow from where its point is. A destroyed claw's arms reach for nothing,
- * and hang slack.
+ * and hang slack; those of one no working core reaches stay where they were.
  */
 
 /** How many places across the claw the surface ahead is measured at, and how far out the last is, in half widths. */
@@ -115,6 +115,11 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
         else held = undefined;
     }
     if (held !== undefined && held.time === time && !still) return held;
+    const broken = isBroken(ship, i);
+    if (held !== undefined && !still && !broken && !isControlled(ship, i)) {
+        held.time = time;
+        return held;
+    }
     const joints = openArm(spec).length;
     const elapsed = held === undefined ? NaN : time - held.time;
     if (held === undefined) {
@@ -131,7 +136,6 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
     held.time = time;
     // Time gone back, or on by a jump, puts them straight where they should be.
     const share = !still && elapsed >= 0 && elapsed <= JUMP ? 1 - Math.exp(-EASE * elapsed) : 1;
-    const broken = isBroken(ship, i);
     if (!broken) surfaceAhead(all.snapshot, ship, i, profile);
     move(spec, held.points, 0, 1, share, held.plus, broken);
     move(spec, held.points, 2, -1, share, held.minus, broken);
@@ -159,6 +163,10 @@ const MIN_ARMS_PX = 1.5;
 
 /** Whether claw `i` of `ship` is destroyed, its arms still on it. */
 const isBroken = (ship: ShipView, i: number): boolean => (ship.integrity?.[i] ?? 1) <= 0;
+
+/** Whether a working core reaches claw `i` of `ship`, to move its arms; an editor's view does not say. */
+const isControlled = (ship: ShipView, i: number): boolean =>
+    (ship.hasControl as boolean | undefined) !== false && ship.outOfReach?.[i] !== true;
 
 /** Whether claw `i` of `ship` has arms to draw: they are not on until it is fitted, and may be too small to see. */
 export function hasArms(ship: ShipView, i: number, metresToPx: number): boolean {
