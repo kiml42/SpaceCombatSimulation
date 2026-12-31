@@ -782,14 +782,6 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "building_gun",
         skips: isUnarmed,
         says: ["We've metal enough. Design a hull gun on, please, and quickly."],
-        hints: [
-            {
-                after: 0,
-                when: (player, seen) =>
-                    seen.ships.slice(0, seen.shipCount).some(({ ship, body }) => ship !== PLAYER && body === player.body),
-                says: "You can keep hold of that while I build, but don't point the gun at it. Press Stop if you'd rather let go.",
-            },
-        ],
         asks: "Redesign your ship with a hull gun",
         job: true,
         goal: has("hullGun"),
