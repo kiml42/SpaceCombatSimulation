@@ -17,6 +17,7 @@ function talking(first: number, isRead = false, starts = true) {
     const view = { issue, setRunning: (running: boolean) => update({ running }) } as unknown as BattleView;
     let props = {
         step: first,
+        skipped: [] as readonly number[],
         remark: "",
         hints: [] as readonly string[],
         call: null as readonly string[] | null,
@@ -34,9 +35,9 @@ function talking(first: number, isRead = false, starts = true) {
         rerender(props);
     };
     /** The battle steps into step `step` of the scene, and the page sees it. */
-    const reach = (step: number): void => {
+    const reach = (step: number, skipped: readonly number[] = props.skipped): void => {
         act(() => result.current.stepped({ playing: step, ran: 600, finished: [600], lost: null } as unknown as ScenePlay));
-        update({ step });
+        update({ step, skipped });
     };
     const readAll = (): void => {
         while (result.current.waits === "reading") act(() => result.current.answer());
@@ -119,6 +120,27 @@ describe("what the companion says", () => {
         expect(talk().said).toEqual([...says(GREETING), ...says(NEXT)]);
         reach(NEXT + 1);
         expect(talk().waits).toBe("reading");
+    });
+
+    it("says nothing of steps the story left out, and waits over the words of another way through it", () => {
+        const [claiming, wasted, destroyed] = ["claiming_gun_derelict", "guns_wasted", "guns_destroyed"].map(stepAt) as [
+            number,
+            number,
+            number,
+        ];
+        const { talk, reach, readAll, update } = talking(stepAt("grabbing_wreck"), true);
+        const from = talk().said.length;
+        reach(destroyed, [claiming, wasted]);
+        readAll();
+        expect(talk().said.slice(from)).toEqual(says(destroyed));
+        act(() => update({ step: stepAt("grabbing_wreck"), skipped: [] }));
+        reach(claiming);
+        expect(talk().waits).toBe("reading");
+        readAll();
+        reach(wasted);
+        expect(talk().waits).toBe("reading");
+        readAll();
+        expect(talk().said.slice(from)).toEqual([...says(claiming), ...says(wasted)]);
     });
 
     it("lets the battle go on behind the words of a step that says so, which is read on from at the last", () => {

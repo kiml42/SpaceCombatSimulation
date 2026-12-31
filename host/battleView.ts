@@ -638,11 +638,16 @@ export function battleView(
                 }
                 // An asteroid or a wreck, an enemy with nothing flying it among them, is mined by those with a claw, and gone to by
                 // the rest, as is anything else on no side.
-                const wreck = ship.isDerelict || (!ship.hasControl && ship.team !== side && ship.team !== NEUTRAL_TEAM);
+                const isEnemy = ship.team !== side && ship.team !== NEUTRAL_TEAM;
+                const wreck = ship.isDerelict || (!ship.hasControl && isEnemy);
                 if (ship.probe === true) order("waypoint", ship, queue, armedCancel);
                 else if (ship.rock !== undefined || wreck) {
                     order("scavenge", ship, queue, armedCancel);
                     order("waypoint", ship, queue, armedCancel, (i) => !hasClaw(viewOf(snapshot, i)));
+                } else if (isEnemy && ship.stranded === true) {
+                    // Unable to get away, it is salvage to those with a claw, though a core still flies it.
+                    order("scavenge", ship, queue, armedCancel);
+                    order("attack", ship, queue, OrderCancelCondition.CompleteDisable, (i) => !hasClaw(viewOf(snapshot, i)));
                 } else if (ship.team === NEUTRAL_TEAM) order("waypoint", ship, queue, armedCancel);
                 else order(ship.team === side ? "defend" : "attack", ship, queue, OrderCancelCondition.CompleteDisable);
             },

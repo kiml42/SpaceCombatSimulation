@@ -49,6 +49,8 @@ export interface SceneStep {
     readonly name: string;
     /** The step it took the place of, by name, which one saved there goes on from this. */
     readonly was?: string;
+    /** Whether the story goes a way that leaves this step out, asked as it would begin. `went` is whether it has been through the step so named. */
+    readonly skips?: (player: ShipView, seen: Snapshot, went: (name: string) => boolean) => boolean;
     /** What the companion says as it begins, a line at a time: a player reads each before the battle goes on. */
     readonly says?: readonly string[];
     /** Whether the battle goes on while that is read, for a step the player reads on from (`goal`) with nothing in it to miss. */
@@ -142,6 +144,10 @@ export interface ScenePlay extends Battle {
 
 /** How long the step being played has gone on, s: of the battle, so not while it is held. */
 export const spentOn = ({ ran, finished, dt }: ScenePlay): number => (ran - (finished.at(-1) ?? 0)) * dt;
+
+/** Whether step `i` was left out (`SceneStep.skips`): it was over as soon as the one before it. */
+export const wasSkipped = ({ finished }: Pick<ScenePlay, "finished">, i: number): boolean =>
+    i > 0 && finished[i] !== undefined && finished[i] === finished[i - 1];
 
 /** The hints now due, `spent` seconds into `step`: the step's own before the scene's. */
 export const hintsDue = (
@@ -250,6 +256,19 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         const player = look(play);
         return player !== undefined && goal(player, seen, spentOn(play), play.handling);
     };
+    /** Go on to the next step the story takes in. */
+    const goOn = (play: ScenePlay): void => {
+        const went = (name: string): boolean => {
+            const i = scene.steps.findIndex((step) => step.name === name);
+            return i >= 0 && i < play.playing && !wasSkipped(play, i);
+        };
+        let skips: SceneStep["skips"];
+        do {
+            play.finished.push(play.ran);
+            play.playing++;
+            skips = scene.steps[play.playing]?.skips;
+        } while (skips !== undefined && skips(look(play)!, seen, went));
+    };
     const isScripted = Object.keys(script).length > 0;
     const begin = (play: ScenePlay): void => {
         const step = scene.steps[play.playing];
@@ -333,8 +352,7 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
             }
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) fetchBack(this);
             if (step === undefined || !met(step.goal, this)) return;
-            this.finished.push(this.ran);
-            this.playing++;
+            goOn(this);
             this.begin();
         },
     });
