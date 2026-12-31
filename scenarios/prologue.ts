@@ -500,7 +500,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         begins: steadied,
         says: [
             "It looks like you have a bit more control now, good job.",
-            "Now, that wreck used to have a claw. It's smashed to bits, but the bits might show me how it went together.",
+            "Now, that wreck has a claw. It's broken, but I can still take it apart to see how it works.",
             "It's a jump, with nothing to hold on to on the way. Bring us in close and hold still, and I'll go.",
         ],
         remarks: fetching,
@@ -519,10 +519,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "bringing_claw",
         shows: () => [CLAW_DERELICT],
-        says: [
-            "That's the last of the claw. There was just enough of it left to see how it all fits.",
-            "I'm coming back. Hold us steady while I jump.",
-        ],
+        says: ["That's the last of the claw. I can see how it all fits now.", "I'm coming back. Hold us steady while I jump."],
         remarks: leaping,
         asks: "Hold steady by the wreck while the companion jumps back",
         goal: companionHome,
