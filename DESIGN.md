@@ -1981,6 +1981,9 @@ too (`Scene.calls`): that it has missed its jump, been thrown off, or gone with 
 The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it. An answer given before the second is there to read whole waits until it is.
 Then the lights of the player's core come on over the black, one at a time as the companion speaks of each, to teach the game's colours: the generator powering up, the battery filling from empty (the battle goes on while these steps' words are read, `SceneStep.runsOn`, so that it keeps filling), the fuel and the metal. The short-range sensors show the ship they are on, and its status light catches last, as control comes back (`SceneStep.lights`, `host/coreLights.ts`).
 
+The player's ship is picked whenever nothing else is, so it cannot be let go of by accident. Orders go to whichever of the player's ships are picked, and to the
+one they are while anything else is, so a wreck or a raider can be looked at without losing hold of it (`BattleView.playAs`, `toldBy`).
+
 Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 
 A tile in the fleet strips shows its ship without the arcs, ranges, rings, arrows and order marks the main view draws over it, selected or not; being selected only brightens its frame.
@@ -2033,6 +2036,7 @@ up and one straight down, turning opposite ways, with a sphere between them that
 one's corners stand out past the upper one's sides as they turn. From the start of the
 countdown until it leaves, a white ring marks its circle and the time left stands beside it, or beside where it will come. While that is off
 screen it has a close-up, whatever is picked: the whole circle until it comes, then the probe. Clicking it before then moves the view to the circle.
+The view is framed to take the circle in only while a ship being framed is carrying out an order to approach or flee the probe, and never to take in a bubble (`withProbe`).
 Wherever it pushes things away it glows white, brighter the higher up the hill the push rolls things down: beside it, brightest right along its circle's edge and fading either side, and up to solid white at a bubble's. Past a bubble's edge there is only pure white: no plume, beam, firing arc or glow is drawn out there.
 As it comes and as it leaves, its whole circle turns solid white, with a glow round the edge that lights what is near, and fades over a couple of seconds.
 In a battle that went with it, everything beyond the circle is then white, and the grid in it is rings and spokes about the probe, so it is plain that

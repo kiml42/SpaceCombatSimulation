@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Snapshot, type ShipView } from "../sim/index.js";
+import { Snapshot, type OrderView, type ShipView } from "../sim/index.js";
 import {
     describeStep,
     editorOpenWidth,
@@ -492,16 +492,22 @@ describe("picking out a ship", () => {
 });
 
 describe("fitting an FTL probe in", () => {
-    it("takes in its circle while it is coming, here or the battle left with it, and changes nothing without one", () => {
-        const ships = { minX: -50, minY: -500, maxX: 50, maxY: 20 };
-        const probe = { x: 100, y: 0, vx: 0, vy: 0, radius: 120, coming: true, building: 0, seconds: 8, body: -1 };
-        const wide = { minX: -50, minY: -500, maxX: 220, maxY: 120 };
-        expect(withProbe(ships, { probe, jump: null })).toEqual(wide);
-        expect(withProbe(ships, { probe: { ...probe, coming: false, body: 3 }, jump: null })).toEqual(wide);
-        expect(withProbe(ships, { probe: null, jump: null })).toEqual(ships);
-        const jump = { x: 100, y: 0, radius: 120, age: 5, along: true };
-        expect(withProbe(ships, { probe: null, jump })).toEqual(wide);
-        expect(withProbe(ships, { probe: null, jump: { ...jump, along: false } })).toEqual(ships);
+    const ships = { minX: -50, minY: -500, maxX: 50, maxY: 20 };
+    const probe = { x: 100, y: 0, vx: 0, vy: 0, radius: 120, coming: true, building: 0, seconds: 8, body: -1 };
+    const wide = { minX: -50, minY: -500, maxX: 220, maxY: 120 };
+    const told = (...kinds: OrderView["kind"][]): Pick<ShipView, "orders"> => ({ orders: kinds.map((kind) => ({ kind, target: -1 })) });
+
+    it("takes in its circle, coming or here, while a ship is told to approach or flee it", () => {
+        expect(withProbe(ships, { probe }, [told("approachProbe")])).toEqual(wide);
+        expect(withProbe(ships, { probe: { ...probe, coming: false, body: 3 } }, [{}, told("fleeProbe")])).toEqual(wide);
+    });
+
+    it("leaves it out while no ship is doing anything about it", () => {
+        expect(withProbe(ships, { probe }, [{}, told("scavenge", "approachProbe")])).toEqual(ships);
+    });
+
+    it("changes nothing once the probe has gone, in its bubble or not", () => {
+        expect(withProbe(ships, { probe: null }, [told("approachProbe")])).toEqual(ships);
     });
 });
 
