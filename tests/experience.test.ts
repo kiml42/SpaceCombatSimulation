@@ -18,13 +18,14 @@ describe("experience", () => {
         expect(experienceOf({ takenApart: { tank: { parts: 1, sound: 1 } } }, "tank")).toBe(1);
         const destroyed = experienceOf({ takenApart: { tank: { parts: 1, sound: 0 } } }, "tank");
         const half = experienceOf({ takenApart: { tank: { parts: 1, sound: 0.5 } } }, "tank");
-        expect(destroyed).toBeGreaterThan(0);
-        expect(half).toBeCloseTo((destroyed + 1) / 2, 9);
+        expect([destroyed, half]).toEqual([expect.closeTo(0.2), expect.closeTo(0.7)]);
         // One gun that is not much the worse for wear is enough, and it takes both of two that are.
         const guns = (parts: number, sound: number): number => experienceOf({ takenApart: { hullGun: { parts, sound } } }, "hullGun");
-        expect([guns(1, 1), guns(1, 0.5), guns(2, 1)]).toEqual([1, expect.closeTo(0.6), 1]);
+        expect([guns(1, 1), guns(1, 0.5), guns(2, 1)]).toEqual([1, expect.closeTo(0.7), 1]);
         // Nor does the claw's bite spoil one, though all of it still has to come apart.
         expect([guns(1, 0.9), guns(0.95, 0.86)]).toEqual([1, expect.closeTo(0.95)]);
+        // A second, smashed, takes nothing back as it comes apart.
+        for (const more of [0.1, 0.5, 1]) expect(guns(1 + more, 0.85)).toBe(1);
         // An ordinary core takes more than one wreck.
         expect(experienceOf({ takenApart: { core: { parts: 2, sound: 2 } } }, "core")).toBeLessThan(0.5);
     });

@@ -30,7 +30,8 @@ const ROUNDING = 1e-3;
 export function experienceOf(ship: Pick<ShipView, "takenApart">, kind: ShipModuleKind): number {
     const needed = NEEDED[kind] ?? NEEDED_OF_OTHERS;
     const { parts, sound } = ship.takenApart?.[kind] ?? { parts: 0, sound: 0 };
-    const worth = FROM_DESTROYED * parts + (1 - FROM_DESTROYED) * (sound >= AS_GOOD * parts ? parts : sound);
+    // Never less for another part, whatever its state.
+    const worth = math.min(parts, FROM_DESTROYED * parts + (1 - FROM_DESTROYED) * (sound / AS_GOOD));
     return worth >= needed - ROUNDING ? 1 : math.max(0, worth / needed);
 }
 
