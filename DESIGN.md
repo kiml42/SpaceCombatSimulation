@@ -91,10 +91,10 @@ inside any one file is not contiguous.
   drawing, it goes where it is let go of, onto the hull as a drag of a module already there does, and is not
   added if let go of off the drawing. Either way it is sized for the ship (`sizedToShip`): as big as the module of its kind last selected, or
   else the last of its kind on it, or with none at its usual size scaled as though the ship were finished but for it — by the square root of the
-  ship's module area against 49 m², about five usual cores', rounded to 1, 2 or 5 times a power of ten — so a
-  turret on a bare core comes at half its usual length and width, and on a ship built out with structure and
+  ship's module area against 196 m², about a stock corvette's, rounded to 1, 2 or 5 times a power of ten — so a
+  turret on a bare core comes at a fifth of its usual length and width, and on a ship built out with structure and
   tanks bigger. It is the same size at any zoom; a pad, port or slipway, sized for the craft it takes, and
-  anything on a blank ship keep their usual size. Each side is then rounded (`neatSides`) to a multiple of
+  anything on a blank ship keep their usual size, and a robot bay always has room for a robot. Each side is then rounded (`neatSides`) to a multiple of
   twice every grid step the module would be laid out on by hand, so both its edges land on the grid: a 1.5 m
   side comes as 1.6 m, on 5 cm grids and finer. Every weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of the ship's area, not its mass, since one weapon is far heavier than another of the same size. With an assembly selected it goes into that assembly, and so into every copy. Modules are
   clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
@@ -1765,7 +1765,7 @@ inside any one file is not contiguous.
   clear of the ships (the Asteroid Field scene), and offered by the custom battle, evolution and the
   skirmish. Rock that meets rock slowly sticks, torn or not, and the two go on as one body: a minor onto a major rides its rail, and two majors never weld. A claw moors its ship to an asteroid, as a pad parks a fighter, and its robots cross onto the rock to mine it into one hold, ore as metal and ice as fuel, and a claw alone melts ice;
   scavenging goes for asteroids by what they hold (the Mining scene). An asteroid picked out in the
-  viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it.
+  viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it. A right-click on a ship's tile in the fleet strips, or on its close-up, orders as one on the ship itself does.
   A claw ship closes jaws first, round asteroids in its way, at doctrine's `clawSpeed`, and passes over an
   asteroid an enemy has hold of, and a source friends already take the room round, moored to it or on
   their way: each takes doctrine's `claimSpacing` (four) of its own widths of the ring its middle sits on

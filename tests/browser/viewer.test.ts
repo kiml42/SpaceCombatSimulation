@@ -652,6 +652,42 @@ describe("the viewer in a browser", () => {
         await page.keyboard.press("Escape");
     });
 
+    it("sends the picked ship to scavenge a wreck right-clicked in the fleet strips", async () => {
+        await page.selectOption("#scene", { label: "Spinning Wreck" });
+        await painted(page);
+        const box = (await page.locator("#view").boundingBox())!;
+        // The claw ships are listed down the left edge, and the wrecks down the right.
+        await page.mouse.click(box.x + 40, box.y + 40);
+        await expect.poll(() => page.isVisible("#orderBar")).toBe(true);
+        await page.mouse.click(box.x + box.width - 40, box.y + 40, { button: "right" });
+        const orders = (): Promise<unknown[]> =>
+            page.evaluate(() => (window as unknown as { viewer: { orders: { command: unknown }[] } }).viewer.orders.map((o) => o.command));
+        await expect.poll(orders).toMatchObject([{ kind: "order", order: { kind: "scavenge" } }]);
+        await page.keyboard.press("Escape");
+    });
+
+    it("keeps the browser's menu and middle-click scrolling off the battle and what is drawn over it", async () => {
+        const blocked = await page.evaluate(() => {
+            const stage = document.getElementById("view")!.parentElement!;
+            const over = stage.appendChild(document.createElement("p"));
+            const field = stage.appendChild(document.createElement("input"));
+            const isBlocked = (on: Element, type: string, button: number): boolean =>
+                !on.dispatchEvent(new MouseEvent(type, { button, bubbles: true, cancelable: true }));
+            const each = [stage.firstElementChild!, over, field].map((on) => [
+                isBlocked(on, "contextmenu", 2),
+                isBlocked(on, "mousedown", 1),
+            ]);
+            over.remove();
+            field.remove();
+            return each;
+        });
+        expect(blocked).toEqual([
+            [true, true],
+            [true, true],
+            [false, false],
+        ]);
+    });
+
     it("gives orders: picked out, right-clicked, armed, queued, taken back and stopped", async () => {
         await page.selectOption("#scene", { label: "Duel" });
         // Far enough in that each ship has picked a fight, so framing a pick takes in all three.
