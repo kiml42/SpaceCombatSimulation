@@ -137,18 +137,16 @@ describe("what the companion says", () => {
     });
 
     it("says nothing of steps the story left out, and waits over the words of another way through it", () => {
-        const [claiming, wasted, destroyed] = ["claiming_gun_derelict", "guns_wasted", "guns_destroyed"].map(stepAt) as [
-            number,
-            number,
-            number,
-        ];
+        const [loose, claiming, wasted, destroyed] = ["claiming_loose_gun", "claiming_gun_derelict", "guns_wasted", "guns_destroyed"].map(
+            stepAt,
+        ) as [number, number, number, number];
         const { talk, reach, readAll, update } = talking(stepAt("grabbing_wreck"), true);
         const from = talk().said.length;
-        reach(destroyed, [claiming, wasted]);
+        reach(destroyed, [loose, claiming, wasted]);
         readAll();
         expect(talk().said.slice(from)).toEqual(says(destroyed));
         act(() => update({ step: stepAt("grabbing_wreck"), skipped: [] }));
-        reach(claiming);
+        reach(claiming, [loose]);
         expect(talk().waits).toBe("reading");
         readAll();
         reach(wasted);

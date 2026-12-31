@@ -63,12 +63,14 @@ const LIMITS: Record<string, number> = {
     bringing_claw: 60,
     fitting_claw: 75,
     grabbing_wreck: 70,
+    claiming_loose_gun: 40,
     claiming_gun_derelict: 40,
     guns_wasted: 5,
     guns_destroyed: 5,
     outlasting_raider: 190,
     taking_raiders_gun: 330,
     still_unarmed: 5,
+    company: 1,
     stripping_on: 115,
     building_gun: 40,
     fighting_back: 55,
@@ -420,11 +422,44 @@ describe("the prologue", () => {
             if (spec.kind === "hullGun") run.ships.damage.absorb(b, m, 1e15);
         });
     };
+    const raidersIn = (run: ScenePlay): number => {
+        const { alive, team } = run.ships;
+        return alive.filter((_, i) => i > GUN_DERELICT && team[i] === 1 && run.ships.hasControl(i)).length;
+    };
     /** The steps `run` has been through from `from` on, but for those it left out. */
     const wentThrough = (run: ScenePlay, from: string): string[] =>
         PROLOGUE_STEPS.slice(0, run.playing)
             .filter((_, i) => i >= stepAt(from) && !wasSkipped(run, i))
             .map(({ name }) => name);
+
+    it("circles a gun knocked off whole, says so, and learns from it by itself", { timeout: 60_000 }, () => {
+        const run = prologue(7);
+        playTo(run, stepAt("grabbing_wreck"));
+        give(run, { kind: "stop", ships: [PLAYER] });
+        const { remarks, shows } = PROLOGUE_STEPS[run.playing]!;
+        const look = (): Snapshot => capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+        const remark = (seen: Snapshot): string | undefined => remarks!(shipIn(seen, PLAYER)!, seen, spentOn(run));
+        expect(remark(look())).toBeUndefined();
+        // What the gun ahead hangs by.
+        const b = run.world.bodies.indexOf(run.ships.body(GUN_DERELICT));
+        const holds = run.ships.hullDesign[b]!.modules.findIndex(({ spec }) => spec.kind === "structure");
+        run.ships.damage.absorb(b, holds, 1e12);
+        for (let i = 0; i < 60; i++) run.step();
+        const seen = look();
+        const gun = run.ships.alive.length - 1;
+        expect(shows!(seen)).toEqual([GUN_DERELICT, gun]);
+        expect(remark(seen)).toContain("I've circled it");
+        give(run, { kind: "order", ships: [PLAYER], order: { kind: "scavenge", target: gun }, append: false });
+        // So light a thing takes some catching.
+        for (let i = 0; i < 60 * 150 && run.playing === stepAt("grabbing_wreck"); i++) run.step();
+        playTo(run, stepAt("building_gun"));
+        expect(wentThrough(run, "grabbing_wreck")).toEqual(["grabbing_wreck", "claiming_loose_gun", "company"]);
+        expect(raidersIn(run)).toBe(1);
+        // Had it been too battered, the one still on the wreck would have been next.
+        const after = look();
+        const spoilt = { ...shipIn(after, PLAYER)!, takenApart: { hullGun: { parts: 1, sound: 0.2 } } };
+        expect(PROLOGUE_STEPS[stepAt("claiming_loose_gun")]!.remarks!(spoilt, after, 1)).toContain("There's another");
+    });
 
     it.each([1, 2])("has a player who got no gun outlast a raider low on fuel, and take its gun: seed %i", { timeout: 60_000 }, (seed) => {
         const run = prologue(seed);

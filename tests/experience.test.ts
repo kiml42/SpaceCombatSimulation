@@ -23,6 +23,8 @@ describe("experience", () => {
         // One gun that is not much the worse for wear is enough, and it takes both of two that are.
         const guns = (parts: number, sound: number): number => experienceOf({ takenApart: { hullGun: { parts, sound } } }, "hullGun");
         expect([guns(1, 1), guns(1, 0.5), guns(2, 1)]).toEqual([1, expect.closeTo(0.6), 1]);
+        // Nor does the claw's bite spoil one, though all of it still has to come apart.
+        expect([guns(1, 0.9), guns(0.95, 0.86)]).toEqual([1, expect.closeTo(0.95)]);
         // An ordinary core takes more than one wreck.
         expect(experienceOf({ takenApart: { core: { parts: 2, sound: 2 } } }, "core")).toBeLessThan(0.5);
     });

@@ -91,7 +91,7 @@ enum ModuleKind {
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
     waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
-    | grabbing_wreck | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | attacked | scavenging | leaving | in_bubble
+    | grabbing_wreck | claiming_loose_gun | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | attacked | scavenging | leaving | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
@@ -478,6 +478,8 @@ rule WreckGrabbed {
     ensures: prologue.campaign.companion.scripted_job = strip_gun_derelict
 
     @guidance
+        -- A gun knocked off in one piece is pointed out, and may be grabbed instead of the wreck
+        -- (claiming_loose_gun): there is then no more metal to stay for before the raider comes.
         -- With both guns gone and too little learnt from them, the companion says so. The
         -- page, not the companion, says that the player can go back: nobody in the story knows of it.
         -- The claw drains the derelict's fuel, and the companion walks across. What is left of
