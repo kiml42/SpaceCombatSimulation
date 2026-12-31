@@ -1138,7 +1138,11 @@ inside any one file is not contiguous.
   hold too; by chance: certain on a spent module, `CLAW_GRIP_CHANCE` on a sound one
   (`clawChance`). One going in too fast for its arms to stop hits with its block. A miss waits
   `CLAW_RETRY`. Closing takes `CLAW_BITE` of the module's capacity, and the two become one body joined by a
-  seam across the claw's whole jaw that holds `DOCK_HOLD` times a hook's. While the claw works it pumps
+  seam across the claw's whole jaw that holds `DOCK_HOLD` times a hook's. Where there is fuel to be had, tank or
+  ice, a tube then goes out from the middle of its block, taking `CLAW_TUBE_REACH_TIME` to touch and
+  `CLAW_TUBE_CUT_TIME` to cut through (`sim/clawTubes.ts`); nothing is pumped until it has, and it goes back in once
+  there is no more. A claw letting go for any reason of its own holds on until it is in, committed to going. It is drawn clear, the fuel seen flowing down it, with sparks as it cuts and a hot tip while it
+  melts ice (`render/clawTube.ts`). While the claw works it pumps
   what the other piece holds into its own (`Ships.pump`), and once its piece is full or the other dry it lets
   go, cutting the seam. Gripping a live enemy makes the two ride one body, pulling against each other. A
   claw grips only for fuel it has room for.
