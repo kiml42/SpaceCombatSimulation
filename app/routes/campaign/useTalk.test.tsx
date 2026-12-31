@@ -63,33 +63,25 @@ describe("what the companion says", () => {
         expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
     });
 
-    it("listens for an answer once one try has been there to read whole, keeping one given sooner until then", () => {
-        for (const isEarly of [true, false]) {
-            const { talk, issue } = talking(0);
-            if (isEarly) act(() => talk().answer());
-            act(() => vi.advanceTimersByTime(3000));
-            expect(talk().said.at(-1)).toBe("core restart: attempt 42");
-            act(() => vi.advanceTimersByTime(500));
-            expect(issue).not.toHaveBeenCalled();
-            act(() => vi.advanceTimersByTime(1000));
-            expect(issue).toHaveBeenCalledTimes(isEarly ? 1 : 0);
-            if (!isEarly) act(() => talk().answer());
-            expect(issue).toHaveBeenCalledTimes(1);
-        }
+    it("listens for an answer once the second try has been typed out, and not before", () => {
+        const { talk, issue } = talking(0);
+        act(() => talk().answer());
+        act(() => vi.advanceTimersByTime(3000));
+        expect(talk().said.at(-1)).toBe("core restart: attempt 42");
+        act(() => talk().answer(10));
+        act(() => vi.advanceTimersByTime(1000));
+        expect(issue).not.toHaveBeenCalled();
+        act(() => talk().answer());
+        expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
     });
 
-    it("takes an answer given just as a try has been there to read whole", () => {
-        const { talk, issue } = talking(0);
-        act(() => vi.advanceTimersByTime(3000));
-        act(() => {
-            const { answer } = talk();
-            // Whole by now, and the page not drawn again since.
-            vi.advanceTimersByTime(1500);
-            answer();
-        });
-        act(() => vi.advanceTimersByTime(100));
-        expect(issue).toHaveBeenCalledTimes(1);
+    it("cuts off the try an answer comes in the middle of", () => {
+        const { talk, issue, reach } = talking(0);
+        for (let i = 0; i < 2; i++) act(() => vi.advanceTimersByTime(3000));
+        act(() => talk().answer(9));
         expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
+        reach(GREETING);
+        expect(talk().said).toEqual(["rt: attempt 41", "core restart: attempt 42", "core rest", says(GREETING)[0]]);
     });
 
     it("comes a line at a time, the battle held from the step it begins on until the last is read", () => {

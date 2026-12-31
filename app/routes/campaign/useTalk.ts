@@ -11,8 +11,8 @@ const { steps } = PROLOGUE;
 const TRY_EVERY = 3000;
 /** How long each letter of what the companion says takes to type, ms. */
 export const LETTER_MS = 25;
-/** The first try is cut off, so the player is not listened to until the next is typed out and there has been this long to read it, ms. */
-const READ_MS = 500;
+/** The first try is cut off, so the player is not listened to until this many have been typed out. */
+const TRIES_HEARD = 2;
 /** Tries before the player is told how to answer. */
 const TRIES_ALONE = 4;
 
@@ -38,9 +38,6 @@ interface Talk {
     readonly news: readonly string[] | null;
     /** How many times this step has tried for an answer (`SceneStep.repeats`). */
     readonly tries: number;
-    /** Whether one of those has been there to read whole, and whether the player tried to answer before that. */
-    readonly isWhole: boolean;
-    readonly isStirred: boolean;
     readonly wound: number;
 }
 
@@ -60,8 +57,8 @@ export interface Talking {
     readonly isLast: boolean;
     /** Whether the player has been left long enough to need telling how to answer. */
     readonly isStuck: boolean;
-    /** Read on, or answer. */
-    readonly answer: () => void;
+    /** Read on, or answer: with the last line only `typed` letters in, that is cut off there. */
+    readonly answer: (typed?: number) => void;
     /** Let a held battle go on, whatever is still to be read all put up at once. */
     readonly play: () => void;
     /** Told of each step of the battle, to hold it as the companion starts to speak. */
@@ -107,8 +104,6 @@ export function useTalk(
             before,
             call: null,
             tries: 0,
-            isWhole: false,
-            isStirred: false,
             wound: 0,
             news: null,
         };
@@ -128,8 +123,6 @@ export function useTalk(
             before,
             call: null,
             tries: 0,
-            isWhole: false,
-            isStirred: false,
             wound: talk.wound + 1,
             news: at.news,
         });
@@ -179,22 +172,6 @@ export function useTalk(
         view?.issue({ kind: "readOn" });
         view?.setRunning(true);
     };
-    const isTyping = isWaiting && talk.tries >= 2 && !talk.isWhole;
-    const heardWhole = useEffectEvent(() => {
-        setTalk((now) => ({ ...now, isWhole: true }));
-    });
-    // Whichever of the two comes last, and however close together.
-    const isAnswered = isWaiting && talk.isWhole && talk.isStirred;
-    const onAnswered = useEffectEvent(readOn);
-    useEffect(() => {
-        if (isAnswered) onAnswered();
-    }, [isAnswered]);
-    const lineTakes = isTyping ? (repeats?.(1) ?? "").length * LETTER_MS + READ_MS : 0;
-    useEffect(() => {
-        if (!isTyping) return;
-        const timer = window.setTimeout(heardWhole, lineTakes);
-        return () => window.clearTimeout(timer);
-    }, [isTyping, lineTakes]);
 
     // Wherever it was set going from, a battle held for the reading stays held.
     const runsOn = steps[talk.step]?.runsOn === true;
@@ -210,11 +187,14 @@ export function useTalk(
         else if (isDone) view?.setRunning(true);
     };
     const waits: Waits = isReading ? "reading" : isWaiting ? "anything" : null;
-    const answer = (): void => {
+    const answer = (typed?: number): void => {
         if (waits === "anything") {
-            setTalk((now) => ({ ...now, isStirred: true }));
             // The next try only comes while the battle runs.
             view?.setRunning(true);
+            const heard = typed === undefined ? talk.tries : talk.tries - 1;
+            if (heard < TRIES_HEARD) return;
+            if (typed !== undefined) setTalk({ ...talk, said: [...talk.said.slice(0, -1), talk.said.at(-1)!.slice(0, typed)] });
+            readOn();
         } else if (waits === "reading") readTo(talk.read + 1);
     };
 

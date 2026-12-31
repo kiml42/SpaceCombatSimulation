@@ -78,6 +78,14 @@ const toWreck = async (page: Page, button: "left" | "right" = "right"): Promise<
     await page.mouse.click(wreck.x, wreck.y, { button });
 };
 
+/** Click anywhere, once the second try has been typed out: nothing before that counts. */
+async function stopRestarts(page: Page): Promise<void> {
+    await page.waitForFunction(() => document.querySelector("#companion [role=log]")?.textContent?.includes("attempt 43"), undefined, {
+        timeout: 60_000,
+    });
+    await page.click("#veil");
+}
+
 it("plays from waking in the dark to the companion bringing back a claw", async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     const problems: string[] = [];
@@ -89,10 +97,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await page.waitForSelector("#companion");
     expect(await page.evaluate(() => document.getElementById("dark")!.style.background)).toMatch(/^(rgb\(0, 0, 0\)|#000)/);
     expect(await page.locator("#orderBar").count()).toBe(0);
-    await page.waitForFunction(() => document.querySelector("#companion [role=log]")?.textContent?.includes("attempt 42"), undefined, {
-        timeout: 60_000,
-    });
-    await page.click("#veil");
+    await stopRestarts(page);
     await page.waitForSelector("#continue");
     // Held while there is something to read, wherever is clicked.
     const held = await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at);
@@ -219,8 +224,7 @@ it("carries on where it was left, and in the newest tab", async () => {
     await first.goto(menu);
     expect(await first.locator("#newCampaign").count()).toBe(0);
     await first.click('a[href="#/campaign"]');
-    await first.waitForSelector("#companion");
-    await first.click("#veil");
+    await stopRestarts(first);
     await reached(first, "first_move");
 
     // Left for the menu, it is saved on the way, and found held where it was.
