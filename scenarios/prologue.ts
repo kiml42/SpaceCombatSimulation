@@ -12,6 +12,7 @@ import {
     type Doctrine,
     type ModuleSpec,
     type ShipModuleKind,
+    type DesignModule,
     type ShipView,
     type Snapshot,
 } from "../sim/index.js";
@@ -259,6 +260,8 @@ const isInside = (player: ShipView, probe: ProbeView): boolean => fromProbe(play
 
 /** Metal for both guns, and rounds for them, kg. */
 const ENOUGH_METAL = 13000;
+/** What a module is, or was before it was taken apart as far as its walls, which are structure. */
+const kindOf = ({ spec, origin }: DesignModule): string => origin?.design.modules[origin.module]!.spec.kind ?? spec.kind;
 const metal = ({ currentStructure, metal }: ShipView): number =>
     currentStructure.modules.reduce((kg, { stats }, m) => kg + (stats.metal > 0 ? metal![m]! * stats.metal : 0), 0);
 /** Whether enough of the gun derelict's guns has been taken apart to learn how to build one: one of them, if it was not knocked about. */
@@ -267,7 +270,7 @@ const gunLearnt = (player: ShipView): boolean => experienceOf(player, "hullGun")
 const withGuns = (seen: Snapshot): number[] =>
     seen.ships
         .slice(0, seen.shipCount)
-        .filter(({ currentStructure }) => currentStructure.modules.some((m) => m.spec.kind === "hullGun" || m.shell !== undefined))
+        .filter(({ currentStructure }) => currentStructure.modules.some((m) => kindOf(m) === "hullGun"))
         .map((ship) => ship.ship!);
 
 /** Whether the player's ship has hold of a wreck with one of those guns on it. */
@@ -321,7 +324,7 @@ const LAST_RAIDERS = [raider(HEAVY_RAIDER, 5000, -300), raider(RAIDER_SHIP, 5000
 const clawLearnt: Goal = (player) => experienceOf(player, "claw") === 1;
 /** Whether the claw derelict has none left, taken apart or knocked off: the companion fetches from nowhere else. */
 const clawGone = (_: ShipView, seen: Snapshot): boolean =>
-    shipIn(seen, CLAW_DERELICT)?.currentStructure.modules.some((m) => m.spec.kind === "claw" || m.shell !== undefined) !== true;
+    shipIn(seen, CLAW_DERELICT)?.currentStructure.modules.some((m) => kindOf(m) === "claw") !== true;
 /** Whether the companion is on the player's ship. */
 const companionHome: Goal = (player) => player.leap === undefined && player.aboard?.some((n) => n > 0) === true;
 
