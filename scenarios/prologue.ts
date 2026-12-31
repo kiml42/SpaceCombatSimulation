@@ -807,7 +807,7 @@ export const PROLOGUE: Scene = {
     circling: {
         says: [
             "Looks like we're spinning again. Try a different arrangement of engines to help us settle.",
-            "We need engines that can turn us either way. Press Redesign, and I'll build whatever you draw.",
+            "We need engines that can turn us either way. Press Redesign again and try something different.",
         ],
         from: "redesigning",
         until: "stripping_on",

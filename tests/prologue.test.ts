@@ -301,6 +301,46 @@ describe("the prologue", () => {
         expect(toldTaking(astern, LEAPT_FROM)).toEqual(["We're not settling", "Jumping", "Made it"]);
     });
 
+    it.each([CLAW_DERELICT, GUN_DERELICT])(
+        "builds a redesign ordered while the companion waits at the edge to jump, then sent to %i",
+        (to) => {
+            const hold: Command = { kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false };
+            const run = playScene(PROLOGUE, 1, { ...READS_ON, first_move: () => [hold], redesigning: () => [] });
+            playTo(run, stepAt("redesigning"));
+            // From here, it ends up almost still enough, and so stays waiting.
+            for (let i = 0; i < 60 * 8; i++) run.step();
+            const { doctrine: _, ...plain } = REDESIGN;
+            give(run, { kind: "remodel", ships: [PLAYER], blueprint: plain });
+            const companion = () => run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(PLAYER)))!.find((robot) => robot.companion);
+            const taking = stepAt("taking_claw");
+            for (let i = 0; i < 60 * 80 && !(run.playing === taking && spentOn(run) > 12 && companion()!.bound >= 0); i++) run.step();
+            expect(companion()!.bound).toBe(CLAW_DERELICT);
+            give(run, { kind: "remodel", ships: [PLAYER], blueprint: LEAPT_FROM });
+            give(run, { ...hold, order: { kind: "waypoint", target: to } });
+            for (let i = 0; i < 60 * 40; i++) run.step();
+            expect(run.ships.isRefitting(PLAYER)).toBe(false);
+            expect(run.ships.currentStructure(PLAYER).engines).toHaveLength(6);
+        },
+    );
+
+    it("coasts while the companion jumps back, rather than move out from under it", () => {
+        const hold: Command = { kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false };
+        // Begun here, the ship was once a little over 1 m/s off what it wanted, and its companion missed it.
+        const run = playScene(PROLOGUE, 3, { ...READS_ON, first_move: () => [hold] });
+        playTo(run, stepAt("redesigning"));
+        for (let i = 0; i < 1308; i++) run.step();
+        const { doctrine: _, ...plain } = LEAPT_FROM;
+        const lopsided = { ...plain.modules[1]!, y: -1.25, id: 100 } as ModuleSpec;
+        const modules = [...plain.modules.slice(0, 2), lopsided, ...plain.modules.slice(2)];
+        give(run, { kind: "remodel", ships: [PLAYER], blueprint: { ...plain, modules } });
+        const home = stepAt("fitting_claw");
+        for (let i = 0; i < 60 * 150 && run.playing < home; i++) {
+            run.step();
+            expect(run.ships.leapers.some(({ adrift }) => adrift)).toBe(false);
+        }
+        expect(run.playing).toBe(home);
+    });
+
     it.each([5, 18])("never goes on from the claw without claws learnt, rammed at %i m/s", (speed) => {
         const run = prologue(31);
         const taking = stepAt("taking_claw");

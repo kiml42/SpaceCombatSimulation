@@ -54,7 +54,13 @@ const reached = async (page: Page, name: string): Promise<void> => {
             await page.waitForTimeout(300);
             if ((await page.locator("#continue").count()) === 0) return;
         } else await page.waitForTimeout(50);
-        if (Date.now() > until) throw new Error(`never reached ${name}`);
+        if (Date.now() > until) {
+            const said = await page.locator('#companion [role="log"] p').allTextContents();
+            const orders = await page.evaluate(() =>
+                (window as unknown as { viewer: Viewer }).viewer.orders.slice(-3).map(({ command }) => command.order),
+            );
+            throw new Error(`never reached ${name}, only ${playing}: ${said.slice(-6).join(" | ")} ${JSON.stringify(orders)}`);
+        }
     }
 };
 
