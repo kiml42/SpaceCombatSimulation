@@ -98,6 +98,8 @@ export type Command =
      * across to a wreck for (`Ships.fetching`): the campaign's script gives it.
      */
     | { readonly kind: "job"; readonly ships: readonly number[]; readonly on: boolean; readonly fetch?: Fetch }
+    /** Empty each ship's batteries: for a scene whose player is to see them start to fill. */
+    | { readonly kind: "flatten"; readonly ships: readonly number[] }
     /** Tell each ship to hold its fire, or to fire again: it goes on aiming and flying as it would. */
     | { readonly kind: "holdFire"; readonly ships: readonly number[]; readonly on: boolean }
     /** An FTL probe is coming, where and when it says (`FtlProbe.expect`), taking no notice of one already coming or here. */
@@ -157,6 +159,14 @@ export function give(battle: Battle, command: Command): void {
             if (!ships.isAlive(i)) continue;
             ships.scripted[i] = command.on ? 1 : 0;
             ships.fetching[i] = command.on ? (command.fetch ?? null) : null;
+        }
+        return;
+    }
+    if (command.kind === "flatten") {
+        for (const i of command.ships) {
+            if (!ships.isAlive(i)) continue;
+            const body = battle.world.bodies.indexOf(ships.body(i));
+            ships.currentStructure(i).modules.forEach((_, m) => ships.power.setHeld(body, m, 0));
         }
         return;
     }
@@ -278,8 +288,8 @@ export function parseLog(value: unknown): Logged[] {
         if (typeof command !== "object" || command === null) return fail("no command");
         if (command["kind"] === "drop") {
             if (!whole(command["ship"]) || !whole(command["index"])) fail("a drop wants a ship and an index");
-        } else if (command["kind"] === "stop") {
-            if (!shipList(command["ships"])) fail("a stop wants ships");
+        } else if (command["kind"] === "stop" || command["kind"] === "flatten") {
+            if (!shipList(command["ships"])) fail(`a ${command["kind"]} wants ships`);
         } else if (command["kind"] === "job") {
             if (!shipList(command["ships"]) || typeof command["on"] !== "boolean") fail("a job wants ships and on");
             const fetch = command["fetch"] as { from?: unknown; kind?: unknown } | undefined;

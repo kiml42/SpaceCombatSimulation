@@ -1975,7 +1975,8 @@ and can go back to the start of any scene they have reached.
 What the companion says as a step begins comes a line at a time, and the battle is held from that very step until the player has clicked, tapped or
 pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its remarks on how they are getting on hold nothing up. What it calls out for whenever it happens, whatever the step, is waited for
 too (`Scene.calls`): that it has missed its jump, been thrown off, or gone with a piece that broke off, and needs fetching. A scene wound back does not wait over words already read.
-The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it.
+The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it. An answer given before the second is there to read whole waits until it is.
+Then the lights of the player's core come on over the black, one at a time as the companion speaks of each, to teach the game's colours: the generator powering up, the battery filling from empty (the battle goes on while these steps' words are read, `SceneStep.runsOn`, so that it keeps filling), the fuel and the metal. The short-range sensors show the ship they are on, and its status light catches last, as control comes back (`SceneStep.lights`, `host/coreLights.ts`).
 
 Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 

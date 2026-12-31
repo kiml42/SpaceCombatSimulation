@@ -594,6 +594,16 @@ export interface Shell {
 const RADII = new WeakMap<DesignModule, number>();
 const AIM_RADII = new WeakMap<DesignModule, number>();
 
+/**
+ * Whether a ship of `design` with no working gun or engine has lost what it had
+ * to fight with. Not the player's in the campaign, which starts with neither
+ * and builds on from there: only without control is it out.
+ */
+export function expectedToFight(design: ShipDesign): boolean {
+    if (design.cores.some((m) => isCompanionCore(design.modules[m]!.spec))) return false;
+    return design.turrets.some((turret) => turret.main) || design.engines.length > 0;
+}
+
 /** `moduleRadius` of a compiled module, worked out once: other ships ask it of every module every step. */
 export function radiusOf(module: DesignModule): number {
     let radius = RADII.get(module);

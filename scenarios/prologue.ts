@@ -339,6 +339,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "waking",
         sight: 0,
+        lights: [],
         // The core comes on partway through the first.
         repeats: (n) => (n === 0 ? "rt: attempt 41" : `core restart: attempt ${41 + n}`),
         goal: "readOn",
@@ -346,28 +347,78 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "greeting",
         sight: 0,
+        lights: [],
         says: [
             "Wait. That one did something.",
-            "Oh. Hello! I'd nearly stopped counting.",
-            "The sensors are out, so this prompt is all either of us gets for now.",
-            "It's you, a core, and me, a robot. There used to be a lot more ship.",
-            "Let me see about the short-range sensors.",
+            "Oh. Hello! I'd nearly given up.",
+            "Let me introduce myself. I'm a repair robot, and I've been trying to get you working for quite some time now.",
+            "You're on backup power. Switching you over to your main generator.",
         ],
         goal: () => true,
+    },
+    // Its core's lights one at a time, with nothing else to look at, to teach what each colour is.
+    {
+        name: "generator",
+        sight: 0,
+        lights: ["generator"],
+        // As long as it takes to come up (`host/coreLights.ts`), and a moment more.
+        goal: (_player, _seen, spent) => spent > 2.7,
+    },
+    {
+        name: "battery",
+        sight: 0,
+        lights: ["generator", "battery"],
+        begins: () => [{ kind: "flatten", ships: [PLAYER] }],
+        // Nothing waits for it to be read, so that the battery is filling as it is pointed out.
+        remarks: (_player, _seen, spent) => (spent > 2 ? "And it looks like your battery's working, you can see it charging." : undefined),
+        goal: (_player, _seen, spent) => spent > 9,
+    },
+    {
+        name: "fuel",
+        sight: 0,
+        lights: ["generator", "battery", "fuel"],
+        says: ["I've found your fuel tank. There's a fair bit left."],
+        // The battery goes on filling behind the words.
+        runsOn: true,
+        goal: "readOn",
+    },
+    {
+        name: "metal",
+        sight: 0,
+        lights: ["generator", "battery", "fuel", "metal"],
+        says: [
+            "And I've worked out how to get into your hold. There's some metal in there. I can work with metal.",
+            "Let me see about the short-range sensors.",
+        ],
+        runsOn: true,
+        goal: "readOn",
     },
     {
         name: "looking_round",
         sight: 3.6,
-        says: ["There. A few metres of nothing, but it's our nothing."],
-        goal: (_player, _seen, spent) => spent > 4,
+        lights: ["generator", "battery", "fuel", "metal"],
+        says: [
+            "There you are! I think I might have wiped your memory, so I should probably introduce you too.",
+            "You're the core of a powerful starship. At least, I hope you are. The rest of the starship seems to be missing at the moment.",
+        ],
+        runsOn: true,
+        goal: "readOn",
+    },
+    {
+        name: "control",
+        sight: 3.6,
+        says: [
+            "That green light shows that you have control, not of much at the moment, I'm afraid.",
+            "Finally, your long-range sensors, let's see what's out there.",
+        ],
+        goal: (_player, _seen, spent) => spent > 0.5,
     },
     {
         name: "first_move",
         shows: () => [CLAW_DERELICT],
         says: [
-            "And there go the long-range sensors. We're not quite alone.",
-            "There are two wrecks out there. I've ringed the nearer one. It might have something we can use.",
-            "Let's go over and see. Right-click it, or hold a finger on it.",
+            "Looks like we have some company. There are two wrecks, we might be able to scavenge something useful.",
+            "I've marked the nearer one. Right-click it to move closer, so we can get a better look at it.",
         ],
         asks: "Right-click the ringed wreck to go to it",
         goal: (player) => (player.orders?.length ?? 0) > 0,
@@ -382,28 +433,29 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "first_engine",
         shows: () => [CLAW_DERELICT],
         says: [
-            "Any moment now.",
-            "We're not moving, are we.",
-            "Ah. We don't have an engine. That would do it.",
-            "I'll build us one out of the metal you have left. One moment.",
+            "Looks like you've set the course, but we're still not moving.",
+            "Ah. We don't have an engine, we'll need one of those.",
+            "I'll use some of your metal to build one. Just give me a minute.",
         ],
         asks: "Wait while the companion builds an engine",
         job: true,
         begins: () => [build(FIRST_ENGINE)],
-        remarks: (player) =>
-            working(player, "engine") > 0 && (player.orders?.length ?? 0) === 0
-                ? "Engine's in! Tell us to go over there again."
-                : undefined,
-        // Its orders still stand, so it is off as soon as there is an engine.
-        goal: (player) => working(player, "engine") > 0 && spin(player) > SPINNING,
+        goal: has("engine", 1),
+    },
+    {
+        name: "setting_off_again",
+        shows: () => [CLAW_DERELICT],
+        // Held for this with the engine just done, to be looked at before it spins the ship.
+        says: ["There you go, one engine."],
+        remarks: (player) => ((player.orders?.length ?? 0) === 0 ? "Tell us to go over there again." : "And we're off!"),
+        // Its orders still stand, so it is off as soon as that is read.
+        goal: (player) => spin(player) > SPINNING,
     },
     {
         name: "second_engine",
         shows: () => [CLAW_DERELICT],
         remarks: (_player, _seen, spent) =>
-            spent < 4
-                ? "One engine! And we're off! Round and round."
-                : "It must need more push. I'll put another one in, right next to it.",
+            spent < 4 ? "Round and round." : "It must need more push. I'll put another one in, right next to it.",
         asks: "Wait while the companion builds another engine",
         job: true,
         begins: () => [build(SECOND_ENGINE)],
@@ -607,9 +659,14 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
 ];
 
+/** A player who reads on past whatever waits for it. */
+export const READS_ON: Script = Object.fromEntries(
+    PROLOGUE_STEPS.filter(({ goal }) => goal === "readOn").map(({ name }) => [name, () => [{ kind: "readOn" }]]),
+);
+
 /** What the scripted player does. */
 const PLAYTHROUGH: Script = {
-    waking: () => [{ kind: "readOn" }],
+    ...READS_ON,
     first_move: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     redesigning: () => [build(REDESIGN)],
     taking_claw: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
