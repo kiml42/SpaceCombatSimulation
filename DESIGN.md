@@ -1619,7 +1619,7 @@ inside any one file is not contiguous.
   stand on** (`footholdOf`, `sim/robots.ts`): its block less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. Starting a module, a repair robot stands at the edge that will join on to, spread along it with the rest, and reaches over it. As the module grows, one more of them walks onto it for each `ROBOT_WORK_AREA` it has, the rest still working from beside it until all are on or it is up; and they come back off one they are taking apart the same way (`shareOut`). A repair robot is lost with what it stands on.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
-  forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off, nor, while it is on its way back, correcting the last 1 m/s of its speed under it.
+  forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off, nor, while it is on its way back, correcting the last 2 m/s of its speed under it.
   It pushes off from the hull, unevenly, which leaves it turning at about 55° a second, and cannot steer after, so the leap goes a
   little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. In flight its legs are spread out all round it, and as it reaches for the hull none folds in under its body. It leaves only when
   a miss is under 1 in 500, from the furthest out that way if something stands in the way from everywhere, judged by how its mark will have turned by the time it gets there, and until then says whether its ship has to be closer or slower; laden, it leaps slower. **It skids in to land**
@@ -2000,6 +2000,7 @@ editor's rosettes draw the ship by the same code (`drawSilhouette`).
 
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
+The ship under control and close to the wreck with the claw, however fast, it tells of the claw, and a few seconds later that it will have to jump. A ship that is steady, or is within ten seconds, is jumped from with no more said; one that is not gets the suggestion to work on its design some more.
 It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.
 
 The last of the prologue's raiders beaten, an FTL probe is seen coming, 500 m from whichever of their wrecks is least trouble to reach and drifting as that does, or from the player's ship if none is near: long enough off to strip the wreck.

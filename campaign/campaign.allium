@@ -32,6 +32,7 @@ external entity Ship {
     built_kinds: Set<ModuleKind>     -- kinds standing whole on it now
     turns_both_ways: Boolean         -- engines to turn it each way, so it can stop a spin
     is_spinning: Boolean
+    is_close: Boolean -- to the player's ship, near enough to make out what it has on it
     has_orders: Boolean
     engine_count: Integer
     has_control: Boolean             -- a working core flies it; false makes it a wreck
@@ -86,7 +87,7 @@ enum ModuleKind {
 
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
-    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | taking_claw | bringing_claw | fitting_claw
+    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
     | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
 
@@ -185,6 +186,8 @@ entity Prologue {
     second_engine_built: step = second_engine and player_ship.engine_count >= 2
     has_seen_worse: step = both_engines and step_age >= config.worse_seen
     redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning -- and has not for a while
+    is_close_to_claw: step = closing_in and claw_derelict.is_close -- however fast it is going past
+    claw_has_sunk_in: step = spotting_claw and step_age >= config.claw_sinks_in
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
     companion_home: step = bringing_claw and campaign.companion.status = berthed
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
@@ -246,6 +249,8 @@ config {
     control_seen: Duration = 0.5.seconds
     spin_heard: Duration = 2.5.seconds
     worse_seen: Duration = 7.seconds
+    claw_sinks_in: Duration = 3.seconds
+    ship_settles_in: Duration = 10.seconds
 
     -- No defaults: set by play-testing.
     destroyed_part_worth: Decimal    -- what stripping a destroyed part counts for, between 0 and 1
@@ -419,8 +424,24 @@ rule SpinWorsens {
 
 rule RedesignSteadies {
     when: prologue: Prologue.redesign_steadies
+    ensures: StepReached(prologue: prologue, next: closing_in)
+}
+
+-- The companion tells of the claw, and that there is no safe way across without one already.
+rule ClawSpotted {
+    when: prologue: Prologue.is_close_to_claw
+    ensures: StepReached(prologue: prologue, next: spotting_claw)
+}
+
+rule CompanionOffersToJump {
+    when: prologue: Prologue.claw_has_sunk_in
     ensures: StepReached(prologue: prologue, next: taking_claw)
     ensures: prologue.campaign.companion.scripted_job = take_claw
+
+    @guidance
+        -- It jumps as soon as the ship is steady enough, with no more said if that is within
+        -- config.ship_settles_in. After that it suggests more work on the ship's design, which it
+        -- builds before it jumps.
 }
 
 rule ClawWon {

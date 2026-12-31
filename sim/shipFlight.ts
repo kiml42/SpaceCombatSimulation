@@ -162,7 +162,7 @@ function moduleSizes(design: ShipDesign): Float64Array {
  * allocator. There is no evasion, approach angle or propellant budget.
  */
 /** The most it leaves its speed off by while its companion is in the air on its way back, m/s, rather than move out from under it. */
-const LEFT_FOR_LANDING = 1;
+const LEFT_FOR_LANDING = 2;
 /** The most drift a ship lets be while its companion has a leap to make, m/s. */
 const STILL_FOR_LEAP = 0.3;
 /** How far off the skin of a piece its companion is on a ship holds for it to leap back, m, at the nearest. */
