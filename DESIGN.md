@@ -1783,8 +1783,10 @@ inside any one file is not contiguous.
   touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): 1.5 m/s
   for a light ship that can brake and push sideways, so as to crush little of what it takes hold of, the middle of the
   claw's band for one that cannot, and slower for a heavy one, whose claw was otherwise driven
-  home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push
-  sideways with** (`burnAcross`), which first turns to burn off its way across while there is time to turn back. While it brings
+  home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push it
+  sideways, or on the way its claw points** (`turnToBurn`), which first turns to burn while there is time to turn back. With
+  nothing to push it on, it gathers only the speed it can turn back and brake from, burns off all its drift in the same turn,
+  coasts in jaws first, and if it misses backs off for another run (`backsOff`). While it brings
   its claw to a source, none of the rest of it catches on a torn edge, so an engine that knocks against the source does not
   hold it there, and a hulk the far side of that source is not in its way. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
