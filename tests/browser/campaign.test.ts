@@ -134,7 +134,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     // A wreck is gone to, or scavenged by a ship with a claw, rather than attacked.
     expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders.at(-1)!.command.order?.kind)).toBe("waypoint");
 
-    // Given three more engines, held to engines, it stops.
+    // Given five more engines, held to engines, it stops, and has those to push sideways that let it settle beside the wreck.
     await page.click("#redesign");
     await page.waitForSelector("#refitView");
     // Nor told of what it has never had one of.
@@ -143,6 +143,8 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
         [-2.25, 1.75, 180],
         [2.25, 1.75, 0],
         [2.25, -1.75, 0],
+        [0, -2.25, -90],
+        [0, 2.25, 90],
     ] as const) {
         await page.click('#refitEditor [data-add="engine"]');
         for (const [id, value] of [

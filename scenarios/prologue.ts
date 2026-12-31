@@ -305,29 +305,45 @@ const NUDGES_AFTER = 15;
 
 /** Slower than this past the wreck, a ship told to hold by it is as near still as it will get, m/s. */
 const SETTLED = 0.5;
+/** Whether the player's ship has been told to hold by the claw derelict, and so is seeing to it. */
+const isHolding = ({ orders }: ShipView, seen: Snapshot): boolean =>
+    orders?.[0]?.kind === "waypoint" && orders[0].target === shipIn(seen, CLAW_DERELICT)?.body;
 /** How the companion's leap is going, and what it needs of the ship; only once, while the ship is seeing to that. */
 const leaping = (player: ShipView, seen: Snapshot): string | undefined => {
-    const { leap, orders } = player;
+    const { leap } = player;
     if (leap?.at === "flying") return "Jumping!";
     if (leap?.asks === undefined) return undefined;
-    const back = leap.at === "across";
     const wreck = shipIn(seen, CLAW_DERELICT);
     const drift = wreck === undefined ? 0 : math.distance(player.vx, player.vy, wreck.vx, wreck.vy);
-    if (orders?.[0]?.kind === "waypoint" && orders[0].target === wreck?.body && drift > SETTLED)
-        return back ? "Steady. I'll jump back as soon as we're still." : "Steady. I'll jump as soon as we're close and still.";
-    if (leap.asks === "closer") return back ? "A bit closer, and I'll jump back." : "Too far for me. Closer, please.";
-    return back ? "Hold still by the wreck, and I'll jump back." : "Close enough, but we're moving too much. Hold still by it.";
+    if (isHolding(player, seen) && drift > SETTLED) return "Steady. I'll jump back as soon as we're still.";
+    return leap.asks === "closer" ? "A bit closer, and I'll jump back." : "Hold still by the wreck, and I'll jump back.";
 };
-/** The same on the way to the claw, and once it is on the wreck. */
-const fetching = (player: ShipView, seen: Snapshot): string | undefined =>
-    player.leap?.at === "across" ? "Made it! I'm on. Now, how does this come apart?" : leaping(player, seen);
+/** How long a ship by the wreck has to settle before the companion says anything of it, s. */
+const SETTLES_IN = 10;
+/** The same on the way to the claw, and once it is on the wreck: nothing while the ship may yet settle of itself. */
+const fetching = (player: ShipView, seen: Snapshot, spent: number): string | undefined => {
+    const { leap } = player;
+    if (leap?.at === "across") return "Made it! I'm on. Now, how does this come apart?";
+    if (leap?.at === "flying") return "Jumping!";
+    if (leap?.asks === undefined || spent < SETTLES_IN || isHolding(player, seen)) return undefined;
+    return leap.asks === "closer" ? "Too far for me. Closer, please." : "Close enough, but we're moving too much. Hold still by it.";
+};
 /** For a ship slow to settle beside something, or to line up with it, for want of engines to do it with. */
 const LOOK_AT_OTHERS =
     "Space ships I've seen in the past had engines pointing forwards, or even sideways. There must be a reason. Maybe we should try it?";
 /** Nearer than this, a ship is trying to settle rather than still on its way, m. */
 const SETTLING = 100;
-const near = (player: ShipView, wreck: ShipView | undefined): boolean =>
-    wreck !== undefined && math.distance(player.x, player.y, wreck.x, wreck.y) < SETTLING;
+const near = (player: ShipView, wreck: ShipView | undefined, within = SETTLING): boolean =>
+    wreck !== undefined && math.distance(player.x, player.y, wreck.x, wreck.y) < within;
+/** Near enough to the claw derelict to make out its claw, and not much further than the companion can jump, m. */
+const CLOSE = 50;
+const isClose = (player: ShipView, seen: Snapshot): boolean => near(player, shipIn(seen, CLAW_DERELICT), CLOSE);
+/** For a player who has knocked the claw off, whichever step they are at. */
+const CLAW_LOST: Hint = {
+    after: 1,
+    when: clawGone,
+    says: "That's knocked the claw clean off, and I can't learn it from what's left. Wind the timeline back, and let's go in slower.",
+};
 
 /** The spec's steps, as far as the gunship. Some are parts of its `first_move`, `claiming_gun_derelict`, `attacked` and `leaving`. */
 export const PROLOGUE_STEPS: readonly SceneStep[] = [
@@ -495,20 +511,44 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             player.refitting !== true && turnsBothWays(player) && handling != null && isStopped(handling, spent),
     },
     {
-        name: "taking_claw",
+        name: "closing_in",
         shows: () => [CLAW_DERELICT],
         begins: steadied,
+        says: ["It looks like you have a bit more control now, good job."],
+        remarks: (player, seen) =>
+            (player.orders?.length ?? 0) === 0 && !isClose(player, seen) ? "Let's get a closer look at that wreck." : undefined,
+        hints: [CLAW_LOST, { after: 90, when: (player) => !holdsStill(player), says: LOOK_AT_OTHERS }],
+        asks: "Right-click the ringed wreck to go up close to it",
+        // However fast it is going past.
+        goal: (player, seen) => isClose(player, seen) && !clawGone(player, seen),
+    },
+    {
+        name: "spotting_claw",
+        shows: () => [CLAW_DERELICT],
         says: [
-            "It looks like you have a bit more control now, good job.",
-            "Now, that wreck has a claw. It's broken, but I can still take it apart to see how it works.",
-            "It's a jump, with nothing to hold on to on the way. Bring us in close and hold still, and I'll go.",
+            "That wreck has a claw, which is essential for us to be able to scavenge parts from wrecks.",
+            "I could take it apart to work out how to build one for you, but there's no safe way to get over there without us having a claw already.",
         ],
+        hints: [CLAW_LOST],
+        // Long enough for that to sink in.
+        goal: (_player, _seen, spent) => spent > 3,
+    },
+    {
+        name: "taking_claw",
+        shows: () => [CLAW_DERELICT],
+        says: ["I'm going to have to jump, aren't I? Hold as steady as you can while I jump. Promise to catch me if I miss."],
         remarks: fetching,
         hints: [
+            CLAW_LOST,
             {
-                after: 1,
-                when: clawGone,
-                says: "That's knocked the claw clean off, and I can't learn it from what's left. Wind the timeline back, and let's go in slower.",
+                after: SETTLES_IN,
+                when: (player, seen) =>
+                    player.refitting !== true &&
+                    player.leap?.at === "aboard" &&
+                    player.leap.asks !== undefined &&
+                    isHolding(player, seen) &&
+                    near(player, shipIn(seen, CLAW_DERELICT)),
+                says: "We're not settling. Maybe work on the design of the ship some more, so that it can hold still?",
             },
             { after: 90, when: (player, seen) => near(player, shipIn(seen, CLAW_DERELICT)) && !holdsStill(player), says: LOOK_AT_OTHERS },
         ],
@@ -680,6 +720,7 @@ const PLAYTHROUGH: Script = {
     ...READS_ON,
     first_move: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     redesigning: () => [build(REDESIGN)],
+    closing_in: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     taking_claw: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     fitting_claw: () => [build(CLAWED)],
     claiming_gun_derelict: () => [tell({ kind: "scavenge", target: GUN_DERELICT })],

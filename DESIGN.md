@@ -2000,6 +2000,7 @@ editor's rosettes draw the ship by the same code (`drawSilhouette`).
 
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
+The ship under control and close to the wreck with the claw, however fast, it tells of the claw, and a few seconds later that it will have to jump. A ship that is steady, or is within ten seconds, is jumped from with no more said; one that is not gets the suggestion to work on its design some more.
 It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.
 
 The last of the prologue's raiders beaten, an FTL probe is seen coming, 500 m from whichever of their wrecks is least trouble to reach and drifting as that does, or from the player's ship if none is near: long enough off to strip the wreck.
