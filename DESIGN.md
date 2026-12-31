@@ -1166,7 +1166,7 @@ inside any one file is not contiguous.
   not gone for, nor one spinning so fast that being carried round with it at its gate would take more than
   half its thrust towards its jaws (`SPIN_HOLD`), the pull in that carries it round. **It goes for metal too**, with robots of its own, once its claw's piece of hull is down to
   `scavengeMetalBelow` of a full load of metal (zero, never, by default), until its holds are full: a wreck,
-  or a hulk nobody is mending, is then worth what its robots would bring home of it as well, its mass less
+  a hulk nobody is mending, or an enemy that can no longer move, is then worth what its robots would bring home of it as well, its mass less
   its fuel and `DISASSEMBLY_WASTE`, counted at `fuelPerMetal` kilograms of fuel a kilogram (one by default),
   since whether a tonne of metal is worth a tonne of fuel depends on which is scarce. The stock **Salvager**
   flies it: a claw on the bow, a robot bay, and two holds sent out empty, going for metal below nine tenths
@@ -1364,8 +1364,8 @@ inside any one file is not contiguous.
   complexity and a Catamaran's main engine almost all mass, so small parts are slow to replace without large
   repairs slowing much: it adds 7% to the `mending` scenario.
   **Robots take apart what is not their ship's own**, once nothing is left to mend or rebuild: hull on the
-  same body that nobody flies, that a ship with no control flies and no robots of its own are mending, or a
-  piece their own ship hooked on rather than set out with — never a ship under control, friend or foe, nor
+  same body that nobody flies, that a ship with no control, or an enemy that can neither move nor shoot, flies and no robots of its own are mending, or a
+  piece their own ship hooked on rather than set out with — never any other ship under control, friend or foe, nor
   one being built on a pad or slipway, which has no working core or robots of its own yet either, save a ship
   lodged on the rock a moored ship mines: an enemy's whatever it can still do, a friend's once it is mission
   killed. It is
@@ -1974,7 +1974,7 @@ so decisions are never under time pressure.
 **The campaign** (§8 step 18, begun: its prologue plays to the end, in the bubble of the FTL probe the player gets away in) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was. Each kind takes its own
-number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
+number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. A player who gets too little from them meets a raider low on fuel, to be outlasted and its gun taken; without that one either, the last two raiders come regardless, and whoever outlives them goes on to the FTL probe (`SceneStep.skips` leaves out the steps between). The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
 the companion, a ship out of control for a minute with an enemy still about, or an FTL probe that leaves without them, and can wind the battle back at any time, to the start of any
 step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
 and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
