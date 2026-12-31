@@ -13,6 +13,7 @@ import * as shipRobotViews from "./shipRobotViews.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipDocking from "./shipDocking.js";
+import * as shipForage from "./shipForage.js";
 import * as shipRobots from "./shipRobots.js";
 import { ROBOT_SPENT, workforce } from "./shipRobots.js";
 import { NONE } from "./none.js";
@@ -347,7 +348,7 @@ export function wreckage(ships: Ships, i: number, b: number, m: number): boolean
     if (owner < 0 || ships.alive[owner] === 0 || ships.derelict[owner] === 1) return true;
     // Being built on a pad or slipway, it has no working core or robots yet, and is not wreckage for that.
     if (ships.unfinished[owner] === 1) return false;
-    return !ships.hasControl(owner) && !hasRobots(ships, b, owner);
+    return shipForage.isHulkTo(ships, i, owner) && !hasRobots(ships, b, owner);
 }
 
 /** The piece of body `b` ship `i` is flown from: that of a core of its own, a working one first. */

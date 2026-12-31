@@ -195,7 +195,7 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
                 ships.shipByBody[hb] !== held ||
                 !(
                     (room > 0 && fuelOffered(ships, i, held, hb)) ||
-                    (metalRoom > 0 && strippableWreck(ships, held)) ||
+                    (metalRoom > 0 && strippableWreck(ships, i, held)) ||
                     (anchors && ships.isAsteroid(held))
                 );
         if (lost && scavengeOrder && only !== NO_TARGET) {
@@ -944,7 +944,7 @@ export function pickSource(
                 ? hands > 0
                     ? held.ore
                     : 0
-                : metalRoom > 0 && strippableWreck(ships, t)
+                : metalRoom > 0 && strippableWreck(ships, i, t)
                   ? (bodies.mass[tb]! - fuel) * (1 - DISASSEMBLY_WASTE)
                   : 0;
         const strip = metal < metalRoom ? metal : metalRoom;
@@ -1021,10 +1021,19 @@ export function enemyMoored(ships: Ships, i: number, t: number): boolean {
     return false;
 }
 
-/** Whether ship `t` is wreckage whole, as robots take it apart: nobody flies it, or nobody mends it. */
-export function strippableWreck(ships: Ships, t: number): boolean {
+/** Whether ship `t` is nothing but salvage to ship `i`'s side: out of control, or an enemy that can neither move nor shoot. */
+export function isHulkTo(ships: Ships, i: number, t: number): boolean {
+    return !ships.hasControl(t) || (ships.hostile(i, t) && ships.isMissionKilled(t));
+}
+
+/**
+ * Whether ship `t` is worth ship `i`'s claw for its hull alone: wreckage, or, with no robots of its own to mend it,
+ * a hulk or an enemy that can no longer move. One still able to shoot is taken apart only once it cannot (`isHulkTo`).
+ */
+export function strippableWreck(ships: Ships, i: number, t: number): boolean {
     if (ships.derelict[t] === 1) return true;
-    if (ships.hasControl(t)) return false;
+    const isStranded = ships.hostile(i, t) && ships.isStranded(t);
+    if (ships.hasControl(t) && !isStranded) return false;
     const bodies = ships.bodyStore;
     const tb = bodies === null ? -1 : bodies.indexOf(ships.bodyIds[t]!);
     return tb >= 0 && !shipRebuild.hasRobots(ships, tb, t);

@@ -1622,6 +1622,11 @@ export class Ships {
         return this.couldFight[i] === 1 && this.hasControl(i) && this.isDisabled(i);
     }
 
+    /** Whether a ship still flown, built with engines, has none that can burn, though it may yet shoot. */
+    isStranded(i: number): boolean {
+        return this.blueprint(i).engines.length > 0 && this.hasControl(i) && this.hasNoEngines(i);
+    }
+
     /** Whether this is a piece of a ship rather than a ship: no pilot, no guns. */
     isDerelict(i: number): boolean {
         return this.derelict[i] === 1;

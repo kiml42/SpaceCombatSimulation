@@ -16,8 +16,10 @@ const READ_MS = 500;
 /** Tries before the player is told how to answer. */
 const TRIES_ALONE = 4;
 
-/** What the companion says before step `step`. */
-const saidBy = (step: number): string[] => steps.slice(0, step).flatMap((each) => each.says ?? []);
+/** The steps from `from` up to `to`, by number, that the story did not leave out. */
+const taken = (from: number, to: number, skipped: readonly number[]): number[] =>
+    steps.map((_, i) => i).filter((i) => i >= from && i < to && !skipped.includes(i));
+const wordsOf = (those: readonly number[]): string[] => those.flatMap((i) => steps[i]!.says ?? []);
 
 interface Talk {
     readonly step: number;
@@ -26,8 +28,8 @@ interface Talk {
     readonly said: readonly string[];
     /** How many lines of `said` have been read: the next is on show, and the rest are still to come. */
     readonly read: number;
-    /** The first step whose words have not been read through: a scene wound back does not wait over them again. */
-    readonly heard: number;
+    /** The steps whose words have been read through: a scene wound back does not wait over them again. */
+    readonly heard: readonly number[];
     /** How many lines there were before now. */
     readonly before: number;
     /** What it last called out for, until that is over. */
@@ -81,6 +83,8 @@ export function useTalk(
     running: boolean,
     at: {
         readonly step: number;
+        /** The steps before it that the story left out. */
+        readonly skipped: readonly number[];
         readonly remark: string;
         readonly hints: readonly string[];
         readonly call: readonly string[] | null;
@@ -92,14 +96,14 @@ export function useTalk(
     isRead: boolean,
 ): Talking {
     const [talk, setTalk] = useState<Talk>(() => {
-        const said = saidBy(first + 1);
-        const before = saidBy(first).length;
+        const said = wordsOf(taken(0, first + 1, at.skipped));
+        const before = wordsOf(taken(0, first, at.skipped)).length;
         return {
             step: first,
             remark: "",
             said,
             read: isRead ? said.length : before,
-            heard: isRead ? first + 1 : first,
+            heard: taken(0, isRead ? first + 1 : first, at.skipped),
             before,
             call: null,
             tries: 0,
@@ -112,9 +116,9 @@ export function useTalk(
     const isReading = !at.isOver && talk.read < talk.said.length;
     if (at.step < talk.step) {
         // Wound back, it has said only what it had by then.
-        const said = saidBy(at.step + 1);
-        const isNew = at.step >= talk.heard;
-        const before = saidBy(at.step).length;
+        const said = wordsOf(taken(0, at.step + 1, at.skipped));
+        const isNew = !talk.heard.includes(at.step);
+        const before = wordsOf(taken(0, at.step, at.skipped)).length;
         setTalk({
             ...talk,
             step: at.step,
@@ -130,9 +134,10 @@ export function useTalk(
             news: at.news,
         });
     } else if (at.step !== talk.step) {
-        const known = steps.slice(talk.step + 1, Math.max(talk.heard, talk.step + 1)).slice(0, at.step - talk.step);
-        const old = known.flatMap((each) => each.says ?? []).length;
-        const said = [...talk.said, ...steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? [])];
+        const reached = taken(talk.step + 1, at.step + 1, at.skipped);
+        const fresh = reached.findIndex((i) => !talk.heard.includes(i));
+        const old = wordsOf(fresh < 0 ? reached : reached.slice(0, fresh)).length;
+        const said = [...talk.said, ...wordsOf(reached)];
         setTalk({ ...talk, step: at.step, remark: "", said, read: isReading ? talk.read : talk.said.length + old, tries: 0 });
     } else if (at.remark !== "" && at.remark !== talk.remark && !isReading) {
         setTalk({ ...talk, remark: at.remark, said: [...talk.said, at.remark], read: talk.said.length + 1 });
@@ -200,7 +205,7 @@ export function useTalk(
 
     const readTo = (read: number): void => {
         const isDone = read >= talk.said.length;
-        setTalk({ ...talk, read, heard: isDone ? Math.max(talk.heard, talk.step + 1) : talk.heard });
+        setTalk({ ...talk, read, heard: isDone ? [...new Set([...talk.heard, ...taken(0, talk.step + 1, at.skipped)])] : talk.heard });
         if (isDone && runsOn) readOn();
         else if (isDone) view?.setRunning(true);
     };
@@ -217,7 +222,7 @@ export function useTalk(
         const play = battle as ScenePlay;
         const step = steps[play.playing];
         const begun = play.finished.at(-1) === play.ran;
-        if (begun && play.lost === null && play.playing >= talk.heard && step?.says !== undefined && step.runsOn !== true)
+        if (begun && play.lost === null && !talk.heard.includes(play.playing) && step?.says !== undefined && step.runsOn !== true)
             view?.setRunning(false);
     };
 
