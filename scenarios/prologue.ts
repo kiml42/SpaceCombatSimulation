@@ -593,7 +593,10 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "bringing_claw",
         shows: () => [CLAW_DERELICT],
-        says: ["That's the last of the claw. I can see how it all fits now.", "I'm coming back. Hold us steady while I jump."],
+        says: [
+            "I've finished taking the claw apart, I can see how it's supposed to work now.",
+            "I'm coming back. Hold us steady while I jump.",
+        ],
         remarks: leaping,
         asks: "Hold steady by the wreck while the companion jumps back",
         goal: companionHome,
