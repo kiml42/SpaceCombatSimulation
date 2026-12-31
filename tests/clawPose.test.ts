@@ -139,6 +139,39 @@ describe("a claw's arms in a battle", () => {
         clawPose(grabber, CLAW).plus.forEach((v, k) => expect(v).toBeCloseTo(hung[k]!, 2));
     });
 
+    it.each([
+        ["its ship is dead", (view: ShipView): unknown => (view.hasControl = false)],
+        ["no working core reaches it", (view: ShipView): unknown => (view.outOfReach = [false, true])],
+    ])("stay where they were once %s, until it is worked again or destroyed", (_, lose) => {
+        const grabber = ship(3);
+        const target = wall(FRONT + 6);
+        const scene = battle([grabber, target]);
+        const after = (steps: number): number[] => {
+            for (let k = 0; k < steps; k++) {
+                scene.time += 1 / 60;
+                clawPose(grabber, CLAW);
+            }
+            return [...clawPose(grabber, CLAW).plus];
+        };
+        poseClawsIn(scene);
+        const spread = after(1);
+        lose(grabber);
+        target.x -= 4.5;
+        expect(after(60)).toEqual(spread);
+        // Nor does winding past it, or back, move them.
+        scene.time += 5;
+        expect(after(1)).toEqual(spread);
+        scene.time -= 3;
+        expect(after(1)).toEqual(spread);
+        grabber.hasControl = true;
+        grabber.outOfReach = [false, false];
+        const reaching = after(1);
+        expect(reaching).not.toEqual(spread);
+        lose(grabber);
+        grabber.integrity![CLAW] = 0;
+        expect(after(60)).not.toEqual(reaching);
+    });
+
     it("follow a design as it is edited, in the one snapshot an editor keeps", () => {
         const scene = previewSnapshot(ship(1).currentStructure);
         const view = scene.ships[0]!;
