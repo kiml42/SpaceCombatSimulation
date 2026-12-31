@@ -1,3 +1,4 @@
+import { TubeFlow } from "./clawTubes.js";
 import { Bodies } from "./bodies.js";
 import { weldDesigns, type ShipDesign, type DockAt } from "./blueprint.js";
 import { DamageEffect, DISASSEMBLY_WASTE } from "./damage.js";
@@ -361,6 +362,7 @@ export function grips(
     const capacity = ships.damage.capacityLeft(o, mo) + ships.damage.absorbedAt(o, mo);
     ships.damage.absorb(o, mo, CLAW_BITE * capacity);
     ships.lettingGo[holder] = 0;
+    ships.clawTubes.hold(b, m);
     return true;
 }
 
@@ -368,7 +370,7 @@ export function grips(
  * A claw melting fuel out of the rock it grips, for `dt` seconds of its
  * working: as fast as `CLAW_HEAT_RATE`, its piece's tanks have room and its
  * charge pays for, the rock it heats taken off whatever it gives. Says
- * whether it melted any.
+ * whether it melted any, or will once its tube is through.
  */
 export function heat(ships: Ships, b: number, design: ShipDesign, claw: number, held: number, dt: number): boolean {
     const spec = design.modules[held]!.spec;
@@ -379,6 +381,8 @@ export function heat(ships: Ships, b: number, design: ShipDesign, claw: number, 
     let fuel = min(CLAW_HEAT_RATE * dt, ships.fuel.pieceRoom(b, claw), left * ice);
     fuel = min(fuel, ships.power.pieceHeld(b, claw) / CLAW_HEAT_ENERGY);
     if (!(fuel > ROBOT_SPENT)) return false;
+    if (!ships.clawTubes.ready(b, claw)) return true;
+    ships.clawTubes.carry(b, claw, TubeFlow.Ice);
     ships.power.drain(b, claw, fuel * CLAW_HEAT_ENERGY);
     ships.damage.unfit(b, held, fuel / ice);
     ships.fuel.add(b, claw, fuel);
@@ -478,6 +482,7 @@ export function merge(ships: Ships, world: World, keep: number, other: number, m
     ships.metal.forget(bo);
     ships.power.forget(bo);
     ships.robots.forget(bo);
+    ships.clawTubes.forget(bo);
     ships.shipByBody[bo] = -1;
     ships.pilots[bo] = null;
     ships.sides[bo] = null;

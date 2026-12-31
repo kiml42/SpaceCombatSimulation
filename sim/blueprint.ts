@@ -1587,7 +1587,8 @@ export function assemblyProblem(blueprint: Blueprint): string | null {
 
     // A layout that places nothing is a different complaint, made elsewhere.
     for (const [name, assembly] of Object.entries(blueprint.assemblies ?? {})) {
-        if (assembly.modules.length === 0) return `${blueprint.name}: assembly ${name} is empty`;
+        // The editor's mirror group stays when everything mirrored is deleted, ready for the next module.
+        if (assembly.modules.length === 0 && assembly.mirrorMode !== true) return `${blueprint.name}: assembly ${name} is empty`;
     }
     return null;
 }

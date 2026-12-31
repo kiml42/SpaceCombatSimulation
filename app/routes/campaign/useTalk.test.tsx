@@ -77,6 +77,20 @@ describe("what the companion says", () => {
         }
     });
 
+    it("takes an answer given just as a try has been there to read whole", () => {
+        const { talk, issue } = talking(0);
+        act(() => vi.advanceTimersByTime(3000));
+        act(() => {
+            const { answer } = talk();
+            // Whole by now, and the page not drawn again since.
+            vi.advanceTimersByTime(1500);
+            answer();
+        });
+        act(() => vi.advanceTimersByTime(100));
+        expect(issue).toHaveBeenCalledTimes(1);
+        expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
+    });
+
     it("comes a line at a time, the battle held from the step it begins on until the last is read", () => {
         const { talk, running, reach, update } = talking(0);
         reach(GREETING);
@@ -88,6 +102,16 @@ describe("what the companion says", () => {
             expect(running()).toBe(false);
             act(() => talk().answer());
         }
+        expect(talk().waits).toBeNull();
+        expect(running()).toBe(true);
+    });
+
+    it("puts up all there is to read as the battle is set going", () => {
+        const { talk, running, reach } = talking(0);
+        reach(GREETING);
+        expect(talk().isHeld).toBe(true);
+        act(() => talk().play());
+        expect(talk().said).toEqual(expect.arrayContaining([...says(GREETING)]));
         expect(talk().waits).toBeNull();
         expect(running()).toBe(true);
     });
@@ -109,6 +133,14 @@ describe("what the companion says", () => {
         expect(talk().said).toEqual([...says(GREETING), ...says(NEXT)]);
         reach(NEXT + 1);
         expect(talk().waits).toBe("reading");
+    });
+
+    it("says again that the wreck is let go of, each time it is", () => {
+        const { talk, update, readAll } = talking(stepAt("claiming_gun_derelict"), true);
+        readAll();
+        const lost = "We've lost hold of it.";
+        for (const remark of [lost, "", lost, ""]) act(() => update({ remark }));
+        expect(talk().said.filter((line) => line === lost)).toHaveLength(2);
     });
 
     it("lets the battle go on behind the words of a step that says so, which is read on from at the last", () => {

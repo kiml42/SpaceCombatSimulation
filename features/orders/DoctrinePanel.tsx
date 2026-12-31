@@ -111,7 +111,7 @@ export function DoctrinePanel({ view, state, shown }: DoctrinePanelProps) {
         const at = shown();
         if (at === null) return "";
         return JSON.stringify(
-            state.picked.map((i) => {
+            state.told.map((i) => {
                 const s = viewOf(at, i);
                 return [
                     s?.override ?? null,
@@ -125,7 +125,7 @@ export function DoctrinePanel({ view, state, shown }: DoctrinePanelProps) {
     });
 
     const at = shown();
-    const ships = at === null ? [] : state.picked.map((i) => viewOf(at, i)).filter((s): s is ShipView => s !== null);
+    const ships = at === null ? [] : state.told.map((i) => viewOf(at, i)).filter((s): s is ShipView => s !== null);
     const one = ships.length === 1 ? ships[0]! : null;
     // A placement belongs to the one ship it was picked on.
     const showing: DoctrinePart = part.startsWith("placement:") && one === null ? "ship" : part;
@@ -133,7 +133,7 @@ export function DoctrinePanel({ view, state, shown }: DoctrinePanelProps) {
     // With the panel open on one ship, a click on one of its mounts tells that placement.
     useEffect(() => {
         view.pickPart((ship, x, y) => {
-            if (view.picked.length !== 1 || ship.ship !== view.picked[0]) return false;
+            if (view.told.length !== 1 || ship.ship !== view.told[0]) return false;
             const module = mountAt(ship, x, y);
             const placement = module < 0 ? undefined : placementOf(keyOf(ship.currentStructure, module));
             if (placement === undefined) return false;
@@ -155,7 +155,7 @@ export function DoctrinePanel({ view, state, shown }: DoctrinePanelProps) {
     }, [view, marked]);
 
     const issue = (field: string, value: number | null): void =>
-        view.issue({ kind: "doctrine", ships: [...state.picked], part: showing, field, value });
+        view.issue({ kind: "doctrine", ships: [...state.told], part: showing, field, value });
 
     const parts: [DoctrinePart, string][] = [
         ["ship", "Ship"],
@@ -232,13 +232,13 @@ export function DoctrinePanel({ view, state, shown }: DoctrinePanelProps) {
                 <>
                     <h3>Building</h3>
                     {slots.map((slot) => (
-                        <BuildBox key={slot.key} slot={slot} ships={ships} library={choices(library)} view={view} picked={state.picked} />
+                        <BuildBox key={slot.key} slot={slot} ships={ships} library={choices(library)} view={view} picked={state.told} />
                     ))}
                 </>
             )}
             <Button
                 title="Take all of this back to what the design says"
-                onClick={() => view.issue({ kind: "resetDoctrine", ships: [...state.picked], part: showing })}
+                onClick={() => view.issue({ kind: "resetDoctrine", ships: [...state.told], part: showing })}
             >
                 ↺ Revert all
             </Button>

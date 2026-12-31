@@ -65,6 +65,7 @@ import {
     edgeFade,
     DUD_INTEGRITY,
     PROBE_RADIUS,
+    TubeFlow,
 } from "../sim/index.js";
 import { BACKGROUND, BEYOND, bubbleOf, bubbleSegments, GRID, Segments, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, drawBarrels, MIN_BARREL_PX } from "./barrels.js";
@@ -140,7 +141,22 @@ import {
 } from "./fleetStrip.js";
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
 import { armKnuckles, armLinks, clawFront } from "./clawArms.js";
-import { clawPose, hasArms, poseClawsIn, type ClawPose } from "./clawPose.js";
+import { clawPose, hasArms, poseClawsIn, tubeTipAt, type ClawPose } from "./clawPose.js";
+import {
+    TUBE_BORE,
+    TUBE_COLLAR,
+    TUBE_FUEL,
+    TUBE_GLASS,
+    TUBE_GLASS_SHOWS,
+    TUBE_HEAT,
+    TUBE_FLECK_DARK,
+    TUBE_FLECK_LIGHT,
+    TUBE_TIP,
+    tubeNozzle,
+    tubeRadius,
+    tubeSparks,
+    tubeFlecks,
+} from "./clawTube.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { tilePattern } from "./tilePattern.js";
 import { forgetPatternTile, patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
@@ -766,6 +782,52 @@ function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, c
         });
         fx?.flat();
         ctx.restore();
+    }
+}
+
+/** How wide a spark off a claw's tube cutting in is, and the glow at its tip, in tube radii. */
+const TUBE_SPARK = 0.2;
+const TUBE_GLOW = 2.4;
+/** How strong the glow is, cutting and melting ice. */
+const TUBE_CUT_SHOWS = 0.07;
+const TUBE_HEAT_SHOWS = 0.05;
+
+/** Claws' tubes cutting into what they hold, and hot while they melt ice. */
+function drawTubesWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
+    const { time } = snapshot;
+    for (let s = 0; s < snapshot.shipCount; s++) {
+        const ship = snapshot.ships[s]!;
+        const stages = ship.clawTube;
+        if (stages === undefined) continue;
+        for (let i = 0; i < stages.length; i++) {
+            if (!(stages[i]! > 1) || ship.drawn?.[i] === false || !hasArms(ship, i, camera.scale)) continue;
+            const { cutting, flow } = clawPose(ship, i).tube;
+            const melting = flow === TubeFlow.Ice;
+            if (!cutting && !melting) continue;
+            const { x, y } = tubeTipAt(ship, i);
+            const radius = tubeRadius(ship.currentStructure.modules[i]!.spec);
+            const reach = TUBE_GLOW * radius;
+            if (!nearShown(x - reach - 1, y - reach - 1, x + reach + 1, y + reach + 1)) continue;
+            const seed = ship.body * 31 + i;
+            const top = fx?.surfaceTop(x, y) ?? 0;
+            const [r, g, b] = rgba(TUBE_HEAT);
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            fx?.on(top + WORK_GLARE);
+            const flicker = cutting ? robotFlicker(seed, CompanionTask.Cut, time) : 1;
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(cutting ? TUBE_CUT_SHOWS : TUBE_HEAT_SHOWS) * flicker})`;
+            for (let k = GLOW_DISCS; k > 0; k--) {
+                ctx.beginPath();
+                ctx.arc(x, y, (reach * k) / GLOW_DISCS, 0, TAU);
+                ctx.fill();
+            }
+            if (cutting) {
+                ctx.lineWidth = max(WORK_SPARK, TUBE_SPARK * radius);
+                tubeSparks(x, y, radius, seed, time, (sx, sy, z, vx, vy, _vz, t) => drawSpark(ctx, sx, sy, top + z, vx, vy, t));
+            }
+            fx?.flat();
+            ctx.restore();
+        }
     }
 }
 
@@ -1435,7 +1497,10 @@ function drawHull(
             // Too small to make out, its arms are not worth posing.
             const pose = hasArms(ship, i, metresToPx) ? clawPose(ship, i) : null;
             if (light !== undefined) inLight(ctx, light);
-            if (pose !== null) fillArms(ctx, spec, pose, light === undefined);
+            if (pose !== null) {
+                fillTube(ctx, spec, pose, ship.angle + m.angle, light);
+                fillArms(ctx, spec, pose, light === undefined);
+            }
             if (light !== undefined) {
                 shadeClaw(
                     ctx,
@@ -2473,6 +2538,41 @@ function shadePort(
 const SHOULDER_CLEAR = 0.9;
 
 const armShapes: Fill[] = [];
+
+/** A claw's fuel tube from above: what is in it, its clear wall over that, and its steel nozzle and tip. */
+function fillTube(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pose: ClawPose, angle: number, light: Light | undefined): void {
+    const { tube } = pose;
+    const front = clawFront(spec);
+    const radius = tubeRadius(spec);
+    const nozzle = tubeNozzle(spec);
+    const slope = light === undefined ? null : lightSlope(light);
+    const image = slope === null ? null : cylinderShade(slope.across * sin(light!.from - angle), slope.up);
+    const band = (x0: number, x1: number, half: number, colour: string): void => {
+        ctx.fillStyle = colour;
+        ctx.fillRect(front + x0, -half, x1 - x0, 2 * half);
+    };
+    const steel = (x0: number, x1: number): void => {
+        const half = TUBE_COLLAR * radius;
+        band(x0, x1, half, CLAW_KNUCKLE);
+        if (image !== null) ctx.drawImage(image, front + x0, -half, x1 - x0, 2 * half);
+    };
+    if (tube.tip > nozzle) {
+        if (tube.flow !== TubeFlow.None) band(nozzle, tube.tip, TUBE_BORE * radius, TUBE_FUEL);
+        tubeFlecks(spec, tube, (x0, x1, round, thick, lighter) => {
+            ctx.fillStyle = lighter ? TUBE_FLECK_LIGHT : TUBE_FLECK_DARK;
+            ctx.beginPath();
+            ctx.ellipse(front + (x0 + x1) / 2, sin(round) * (TUBE_BORE * radius - thick), (x1 - x0) / 2, thick, 0, 0, TAU);
+            ctx.fill();
+        });
+        const shows = ctx.globalAlpha;
+        ctx.globalAlpha = shows * TUBE_GLASS_SHOWS;
+        band(nozzle, tube.tip, radius, TUBE_GLASS);
+        ctx.globalAlpha = shows;
+        if (image !== null) ctx.drawImage(image, front + nozzle, -radius, tube.tip - nozzle, 2 * radius);
+        steel(max(nozzle, tube.tip - TUBE_TIP * radius), tube.tip);
+    }
+    steel(0, nozzle);
+}
 
 /** A claw's two arms seen from above, posed as `pose`, in their own colours, `knuckled` or left for `shadeClaw` to add its knuckles. */
 function fillArms(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pose: ClawPose, knuckled: boolean): void {
@@ -4254,6 +4354,7 @@ function drawScene(
     beamLights(ctx, snapshot, camera, teamShots);
     drawCompanionsWork(ctx, snapshot, camera);
     drawRobotsWork(ctx, snapshot, camera);
+    drawTubesWork(ctx, snapshot, camera);
     drawGlows(ctx, lights, fx, camera.scale);
     inScene = false;
     drawJetRings(ctx);

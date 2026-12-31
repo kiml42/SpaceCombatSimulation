@@ -32,7 +32,9 @@ external entity Ship {
     built_kinds: Set<ModuleKind>     -- kinds standing whole on it now
     turns_both_ways: Boolean         -- engines to turn it each way, so it can stop a spin
     is_spinning: Boolean
+    is_close: Boolean -- to the player's ship, near enough to make out what it has on it
     has_orders: Boolean
+    grips: Ship?                     -- what its claw has hold of
     engine_count: Integer
     has_control: Boolean             -- a working core flies it; false makes it a wreck
     can_fight: Boolean               -- false once it is out of control, can neither shoot nor move, or has no guns and is going away for good
@@ -86,8 +88,8 @@ enum ModuleKind {
 
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
-    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
-    | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
+    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
+    | grabbing_wreck | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
@@ -179,12 +181,18 @@ entity Prologue {
     has_control_back: step = control and step_age >= config.control_seen
     told_to_move: step = first_move and player_ship.has_orders
     first_engine_built: step = first_engine and player_ship.engine_count >= 1
+    -- Right round about once.
     spin_seen: step = setting_off_again and player_ship.is_spinning
+    has_heard_of_spin: step = spinning and step_age >= config.spin_heard
     second_engine_built: step = second_engine and player_ship.engine_count >= 2
-    redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning
+    has_seen_worse: step = both_engines and step_age >= config.worse_seen
+    redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning -- and has not for a while
+    is_close_to_claw: step = closing_in and claw_derelict.is_close -- however fast it is going past
+    claw_has_sunk_in: step = spotting_claw and step_age >= config.claw_sinks_in
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
     companion_home: step = bringing_claw and campaign.companion.status = berthed
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
+    has_grabbed_wreck: step = grabbing_wreck and player_ship.grips = gun_derelict
     gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped
     raider_beaten: step = attacked and not raider.can_fight
     is_safe: step = in_bubble and not probe.has_enemy_aboard
@@ -241,6 +249,10 @@ config {
     generator_comes_up: Duration = 2.7.seconds
     battery_seen: Duration = 9.seconds
     control_seen: Duration = 0.5.seconds
+    spin_heard: Duration = 2.5.seconds
+    worse_seen: Duration = 7.seconds
+    claw_sinks_in: Duration = 3.seconds
+    ship_settles_in: Duration = 10.seconds
 
     -- No defaults: set by play-testing.
     destroyed_part_worth: Decimal    -- what stripping a destroyed part counts for, between 0 and 1
@@ -378,6 +390,11 @@ rule FirstEngineShown {
 
 rule FirstEngineSpins {
     when: prologue: Prologue.spin_seen
+    ensures: StepReached(prologue: prologue, next: spinning)
+}
+
+rule PairSuggested {
+    when: prologue: Prologue.has_heard_of_spin
     ensures: StepReached(prologue: prologue, next: second_engine)
     ensures: prologue.campaign.companion.scripted_job = build_second_engine
 
@@ -385,17 +402,48 @@ rule FirstEngineSpins {
         -- Beside the first, so it is no help.
 }
 
--- The first the player can redesign the ship, and the companion asks them to have a go. It
--- never says what is wrong with where the engines are.
 rule SecondEngineSpins {
     when: prologue: Prologue.second_engine_built
+    ensures: StepReached(prologue: prologue, next: both_engines)
+
+    @guidance
+        -- The battle runs on, for the player to see the spin get worse.
+}
+
+-- The first the player can redesign the ship, and the companion asks them to have a go. It
+-- never says what is wrong with where the engines are.
+rule SpinWorsens {
+    when: prologue: Prologue.has_seen_worse
     ensures: StepReached(prologue: prologue, next: redesigning)
+
+    @guidance
+        -- The engines are left burning: they are the player's to command, and the spin levels off
+        -- where it can still be stopped.
+        -- Whatever the player makes of it, the companion says how the ship then moves, once it has
+        -- watched for a few seconds: no better, worse, slowing, or stopped only to spin the other way.
+        -- Told to leave it no engines, it first asks whether they are sure, the battle held.
 }
 
 rule RedesignSteadies {
     when: prologue: Prologue.redesign_steadies
+    ensures: StepReached(prologue: prologue, next: closing_in)
+}
+
+-- The companion tells of the claw, and that there is no safe way across without one already.
+rule ClawSpotted {
+    when: prologue: Prologue.is_close_to_claw
+    ensures: StepReached(prologue: prologue, next: spotting_claw)
+}
+
+rule CompanionOffersToJump {
+    when: prologue: Prologue.claw_has_sunk_in
     ensures: StepReached(prologue: prologue, next: taking_claw)
     ensures: prologue.campaign.companion.scripted_job = take_claw
+
+    @guidance
+        -- It jumps as soon as the ship is steady enough, with no more said if that is within
+        -- config.ship_settles_in. After that it suggests more work on the ship's design, which it
+        -- builds before it jumps.
 }
 
 rule ClawWon {
@@ -414,12 +462,20 @@ rule CompanionBringsClaw {
 
 rule ClawFitted {
     when: prologue: Prologue.claw_fitted
+    ensures: StepReached(prologue: prologue, next: grabbing_wreck)
+}
+
+-- The companion makes nothing of its guns until the claw has hold of it.
+rule WreckGrabbed {
+    when: prologue: Prologue.has_grabbed_wreck
     ensures: StepReached(prologue: prologue, next: claiming_gun_derelict)
     ensures: prologue.campaign.companion.scripted_job = strip_gun_derelict
 
     @guidance
-        -- The player grips the derelict with the claw, which drains its fuel, and the
-        -- companion walks across. What is left of the first derelict is there for the taking.
+        -- With both guns gone and too little learnt from them, the companion says so. The
+        -- page, not the companion, says that the player can go back: nobody in the story knows of it.
+        -- The claw drains the derelict's fuel, and the companion walks across. What is left of
+        -- the first derelict is there for the taking.
 }
 
 -- The raider would take a long time to do real harm, so there is time to build a gun.

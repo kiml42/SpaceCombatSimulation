@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { PROLOGUE_STEPS } from "~/scenarios/prologue";
 import { Companion } from "./Companion";
 
@@ -22,25 +22,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Types a line, finished at once by a click, and only the next click, anywhere, reads on. */
+/** Types a line, finished at once by Continue, and only the next press of it reads on: the battle behind stays the player's. */
 export const Reading: Story = {
-    args: { said: greeting.says!.slice(0, 2), before: 1, isAlone: true, waits: "reading" },
-    play: async ({ args, canvasElement }) => {
-        const panel = within(canvasElement);
-        const typed = (): string => canvasElement.querySelector("#companion [role=log] p:last-child [aria-hidden]")?.textContent ?? "";
-        await userEvent.click(panel.getByRole("button", { name: "Click to continue" }));
-        await waitFor(() => expect(typed()).toBe(greeting.says![1]!));
-        await expect(args.onAnswer).not.toHaveBeenCalled();
-        await userEvent.click(canvasElement.querySelector("#veil")!);
-        await expect(args.onAnswer).toHaveBeenCalledOnce();
-        await userEvent.keyboard(" ");
-        await expect(args.onAnswer).toHaveBeenCalledTimes(2);
-    },
-};
-
-/** An order given while the last line is up reads it, and gets through to the battle. */
-export const Ordering: Story = {
-    args: { said: greeting.says!.slice(0, 1), waits: "reading", passes: true },
+    args: { said: greeting.says!.slice(0, 2), before: 1, isAlone: true, waits: "reading", onPlay: fn() },
     decorators: [
         (Shown) => (
             <>
@@ -50,51 +34,25 @@ export const Ordering: Story = {
         ),
     ],
     play: async ({ args, canvasElement }) => {
-        const ordered = fn();
-        canvasElement.querySelector("#behind")!.addEventListener("pointerdown", ordered);
-        const veil = canvasElement.querySelector("#veil")!;
-        const { left, top, width, height } = veil.getBoundingClientRect();
-        const at = { clientX: left + width / 2, clientY: top + height / 2, pointerType: "mouse", isPrimary: true };
-        await fireEvent.pointerDown(veil, { ...at, button: 0 });
-        await expect(ordered).not.toHaveBeenCalled();
-        await fireEvent.pointerDown(veil, { ...at, button: 2 });
-        await expect(ordered).toHaveBeenCalledOnce();
-        await expect(args.onAnswer).toHaveBeenCalledOnce();
-        // The browser's own menu stays away.
-        await expect(await fireEvent.contextMenu(veil)).toBe(false);
-    },
-};
-
-/** The view behind can be zoomed and moved while a line waits, without reading it. */
-export const LookingRound: Story = {
-    args: { said: greeting.says!.slice(0, 1), before: 1, waits: "reading" },
-    decorators: Ordering.decorators!,
-    play: async ({ args, canvasElement }) => {
-        const zoomed = fn();
-        const dragged = fn();
-        const behind = canvasElement.querySelector("#behind")!;
-        behind.addEventListener("wheel", (event) => zoomed((event as WheelEvent).deltaY));
-        behind.addEventListener("pointerdown", (event) => dragged((event as PointerEvent).pointerId));
-        const veil = canvasElement.querySelector("#veil")!;
-        const { left, top, width, height } = veil.getBoundingClientRect();
-        const at = { clientX: left + width / 2, clientY: top + height / 2 };
-        // Kept from scrolling the page.
-        await expect(await fireEvent.wheel(veil, { ...at, deltaY: 120 })).toBe(false);
-        await expect(zoomed).toHaveBeenCalledWith(120);
-        const mouse = { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
-        await fireEvent.pointerDown(veil, mouse);
-        await expect(dragged).not.toHaveBeenCalled();
-        await fireEvent.pointerMove(veil, { ...mouse, clientX: at.clientX + 30 });
-        await expect(dragged).toHaveBeenCalledWith(1);
-        await fireEvent.click(veil, at);
-        // Two fingers down are a pinch at once.
-        await fireEvent.pointerDown(veil, { ...at, pointerId: 2, pointerType: "touch", isPrimary: true });
-        await fireEvent.pointerDown(veil, { ...at, pointerId: 3, pointerType: "touch", isPrimary: false });
-        await expect(dragged).toHaveBeenCalledTimes(3);
+        const panel = within(canvasElement);
+        const typed = (): string => canvasElement.querySelector("#companion [role=log] p:last-child [aria-hidden]")?.textContent ?? "";
+        const reads = panel.getByRole("button", { name: "Continue" });
+        await userEvent.click(reads);
+        await waitFor(() => expect(typed()).toBe(greeting.says![1]!));
         await expect(args.onAnswer).not.toHaveBeenCalled();
-        await fireEvent.pointerDown(veil, mouse);
-        await fireEvent.click(veil, at);
+        const behind = canvasElement.querySelector("#behind")!;
+        const { right, bottom } = behind.getBoundingClientRect();
+        await expect(document.elementFromPoint(right - 5, bottom - 5)).toBe(behind);
+        await userEvent.click(panel.getByRole("log"));
+        await expect(args.onAnswer).not.toHaveBeenCalled();
+        await userEvent.click(reads);
         await expect(args.onAnswer).toHaveBeenCalledOnce();
+        await userEvent.keyboard("{Enter}");
+        await expect(args.onAnswer).toHaveBeenCalledTimes(2);
+        await expect(args.onPlay).not.toHaveBeenCalled();
+        await userEvent.keyboard(" ");
+        await expect(args.onPlay).toHaveBeenCalledOnce();
+        await expect(args.onAnswer).toHaveBeenCalledTimes(2);
     },
 };
 
