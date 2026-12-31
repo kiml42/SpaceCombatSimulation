@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test";
 import { PROLOGUE_STEPS } from "~/scenarios/prologue";
 import { Companion } from "./Companion";
 
@@ -65,6 +65,21 @@ export const Trying: Story = {
         await expect(args.onAnswer).not.toHaveBeenCalled();
         await userEvent.keyboard("x");
         await expect(args.onAnswer).toHaveBeenCalledOnce();
+    },
+};
+
+/** Answered with a try still being typed, it says how far that had got, to be cut off there. */
+export const CutOff: Story = {
+    args: { said: ["rt: attempt 41", "core restart: ".repeat(30)], before: 1, isAlone: true, waits: "anything" },
+    play: async ({ args, canvasElement }) => {
+        const typed = (): number =>
+            canvasElement.querySelector("#companion [role=log] p:nth-child(2) [aria-hidden]")?.textContent?.length ?? 0;
+        await waitFor(() => expect(typed()).toBeGreaterThan(5));
+        const before = typed();
+        await userEvent.click(canvasElement.querySelector("#veil")!);
+        const [letters] = mocked(args.onAnswer).mock.calls[0]!;
+        await expect(letters).toBeGreaterThanOrEqual(before);
+        await expect(letters).toBeLessThanOrEqual(typed());
     },
 };
 
