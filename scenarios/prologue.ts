@@ -949,7 +949,7 @@ const chasesSpinning = (player: ShipView, seen: Snapshot): boolean => {
 
 /** Whichever wreck it is: most are ships the player has just beaten, which spin the worst. */
 const HINTS: readonly Hint[] = [
-    { after: 0, when: chasesSpinning, says: "That one's spinning fast. I'll keep trying to grab it, but it might give us a knock." },
+    { after: 0, when: chasesSpinning, says: "That one's spinning fast. You can try to grab it, but it might give us quite a bump." },
 ];
 
 /** What it is called in a save: never renamed. */
