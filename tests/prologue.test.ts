@@ -483,8 +483,16 @@ describe("the prologue", () => {
         for (let i = 0; i < 60; i++) run.step();
         const { alive, team } = run.ships;
         expect(alive.filter((_, i) => i > GUN_DERELICT && team[i] === 1 && run.ships.hasControl(i))).toHaveLength(3);
-        // Fled, they catch the scripted ship; staying put, it lives on this seed.
-        give(run, { kind: "stop", ships: [PLAYER] });
+        // Most who meet them are killed. One who is not has only so long to last, whatever they still have in them.
+        const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+        const { goal } = PROLOGUE_STEPS[run.playing]!;
+        const isOver = (spent: number): boolean => (goal as Exclude<typeof goal, string>)(shipIn(seen, PLAYER)!, seen, spent);
+        expect([60, 420].map(isOver)).toEqual([false, true]);
+        for (const i of [alive.length - 2, alive.length - 1]) {
+            const b = run.world.bodies.indexOf(run.ships.body(i));
+            const core = run.ships.hullDesign[b]!.modules.findIndex(({ spec }) => spec.kind === "core");
+            run.ships.damage.absorb(b, core, 1e15);
+        }
         playTo(run, stepAt("scavenging"));
         expect(run.lost).toBeNull();
         expect(wentThrough(run, "taking_raiders_gun")).toEqual(["taking_raiders_gun", "still_unarmed"]);
