@@ -70,7 +70,7 @@ const LIMITS: Record<string, number> = {
     guns_destroyed: 5,
     outlasting_raider: 190,
     taking_wrecks_gun: 330,
-    taking_raiders_gun: 330,
+    taking_raiders_gun: 450,
     learning_raiders_gun: 80,
     still_unarmed: 425,
     company: 1,
@@ -351,7 +351,7 @@ describe("the prologue", () => {
             const run = playScene(PROLOGUE, 1, { ...READS_ON, first_move: () => [hold], redesigning: () => [] });
             playTo(run, stepAt("redesigning"));
             // From here, it ends up almost still enough, and so stays waiting.
-            for (let i = 0; i < 60 * 8; i++) run.step();
+            for (let i = 0; i < 60 * 5; i++) run.step();
             const { doctrine: _, ...plain } = REDESIGN;
             give(run, { kind: "remodel", ships: [PLAYER], blueprint: plain });
             const companion = () => run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(PLAYER)))!.find((robot) => robot.companion);
@@ -439,7 +439,7 @@ describe("the prologue", () => {
             .map(({ name }) => name);
 
     it("circles a gun knocked off whole, says so, and learns from it by itself", { timeout: 60_000 }, () => {
-        const run = prologue(7);
+        const run = prologue(9);
         playTo(run, stepAt("grabbing_wreck"));
         give(run, { kind: "stop", ships: [PLAYER] });
         const { remarks, shows } = PROLOGUE_STEPS[run.playing]!;

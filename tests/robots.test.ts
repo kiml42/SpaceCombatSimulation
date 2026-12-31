@@ -11,7 +11,9 @@ import {
     berthGrid,
     berthRate,
     ROBOT_BUILD_TIME,
+    ROBOT_LOAD,
     ROBOT_MASS,
+    ROBOT_REFILL_TIME,
     ROBOT_REPAIR_RATE,
     ROBOT_ROOM,
     ROBOT_SPEED,
@@ -69,6 +71,13 @@ const out = (run: Run): number => {
     return places.length / ROBOT_VIEW_STRIDE;
 };
 
+/** Step until a robot is out on the hull, having picked up its metal. */
+const setOut = (run: Run): void => {
+    let steps = 0;
+    while (out(run) === 0 && steps++ < 30 * 60) run.step();
+    expect(out(run)).toBeGreaterThan(0);
+};
+
 describe("a robot bay", () => {
     const bay = (length: number, width: number) => moduleStats({ kind: "robotBay", x: 0, y: 0, length, width });
 
@@ -103,7 +112,7 @@ describe("a robot bay", () => {
 describe("robots", () => {
     it("show where they are going and what they carry", () => {
         const run = scene((absorb) => absorb(CORE, 0.3));
-        run.step();
+        setOut(run);
         const views: number[] = [];
         run.ships.robotViews(run.a, views);
         expect(views.length).toBe(line.modules[BAY]!.stats.robots * ROBOT_VIEW_STRIDE);
@@ -112,11 +121,12 @@ describe("robots", () => {
         for (let s = 0; s < 60; s++) run.step();
         views.length = 0;
         run.ships.robotViews(run.a, views);
-        // Crawling forward, towards the core, from its berth to where the bay meets the hull ahead, full of both.
+        // Crawling forward, towards the core, from its berth to where the bay meets the hull ahead, charged and with the metal the work takes.
         const heading = views[2]!;
         expect(Math.cos(heading)).toBeLessThan(-0.5);
         expect(views[3]).toBeCloseTo(1, 6);
-        expect(views[4]).toBeCloseTo(1, 6);
+        expect(views[4]).toBeCloseTo(run.ships.robots.on(body(run))![0]!.metal / ROBOT_LOAD, 6);
+        expect(views[4]).toBeGreaterThan(0.1);
     });
 
     it("swing round to turn, never snapping, and say what their tools are at", () => {
@@ -305,7 +315,7 @@ describe("robots", () => {
         run.step();
         const metalBefore = metal();
         const discardedBefore = run.ships.discarded;
-        expect(out(run)).toBeGreaterThan(0);
+        setOut(run);
         // Not mended before the quickest robot could have crawled there from the bay, by the way it walks.
         const dist = new Float64Array(line.modules.length);
         const prev = new Int32Array(line.modules.length);
@@ -320,23 +330,47 @@ describe("robots", () => {
         while ((absorbed(run, NEAR) > 0 || out(run) > 0) && steps++ < 600 * 60) run.step();
         expect(absorbed(run, NEAR)).toBe(0);
         expect(out(run)).toBe(0);
-        // What they shed went back in, with a tenth more lost.
+        // What they shed went back in, with a tenth more lost, once what was not needed is back in the hold.
+        for (let s = 0; s < 10 * 60; s++) run.step();
         expect(metalBefore - metal()).toBeCloseTo(shed * (1 + REPAIR_WASTE), 3);
         expect(run.ships.discarded - discardedBefore).toBeCloseTo(shed * REPAIR_WASTE, 3);
     });
 
-    it("run short mending their own bay, and berth there to refill", { timeout: 60_000 }, () => {
+    it("pick up what they work with from the holds, a little each step, and spend only that", { timeout: 60_000 }, () => {
+        const run = scene((absorb) => absorb(NEAR, 0.5));
+        const robots = () => run.ships.robots.on(body(run))!;
+        const held = (): number => run.ships.metal.left(body(run));
+        const inHand = (): number => robots().reduce((kg, robot) => kg + robot.metal, 0);
+        expect(inHand()).toBe(0);
+        const most = (ROBOT_LOAD / ROBOT_REFILL_TIME / 60) * berthRate(line.modules[BAY]!.stats) * robots().length;
+        let worked = 0;
+        for (let s = 0; s < 120 * 60; s++) {
+            const before = { held: held(), inHand: inHand(), home: robots().filter((robot) => robot.mode === 0).length };
+            run.step();
+            expect(Math.abs(held() - before.held)).toBeLessThanOrEqual(most + 1e-6);
+            if (before.home > 0) continue;
+            expect(held()).toBe(before.held);
+            if (inHand() < before.inHand) worked++;
+        }
+        expect(worked).toBeGreaterThan(60);
+        // Idle, they hold on to none of it.
+        expect(absorbed(run, NEAR)).toBe(0);
+        expect(inHand()).toBeCloseTo(0, 5);
+    });
+
+    it("run short mending their own bay, and berth there for more", { timeout: 60_000 }, () => {
         const run = scene((absorb) => absorb(BAY, 0.6));
+        setOut(run);
         for (const robot of run.ships.robots.on(body(run))!) robot.metal = 10;
         let steps = 0;
         while (absorbed(run, BAY) > 0 && steps++ < 600 * 60) run.step();
         expect(absorbed(run, BAY)).toBe(0);
     });
 
-    it("with only rounding left of their metal and a bay that cannot refill them, stay berthed", () => {
+    it("out of charge and with a bay that cannot give them any, stay berthed", () => {
         // No core working, so no command reaches the bay.
         const run = scene((absorb) => absorb(CORE, 1.5));
-        for (const robot of run.ships.robots.on(body(run))!) robot.metal = 1e-13;
+        for (const robot of run.ships.robots.on(body(run))!) robot.charge = 1e-13;
         for (let s = 0; s < 60 * 60; s++) {
             run.step();
             expect(out(run)).toBe(0);
@@ -463,9 +497,8 @@ describe("robots", () => {
     it("mend the ragged spine that cuts their bay off from command", () => {
         // Torn past ragged beside the bay, so no command reaches it.
         const run = scene((absorb) => absorb(NEAR, 2));
-        run.step();
+        setOut(run);
         expect(run.ships.damage.remaining(body(run), BAY, DamageEffect.Tending)).toBe(0);
-        expect(out(run)).toBeGreaterThan(0);
         let steps = 0;
         while (absorbed(run, NEAR) > 0 && steps++ < 600 * 60) run.step();
         expect(absorbed(run, NEAR)).toBe(0);
@@ -475,6 +508,7 @@ describe("robots", () => {
     it("cut off from their bay are lost with the piece they were on", () => {
         const run = scene((absorb) => absorb(CORE, 0.3));
         // Out on the hull, past the bay's neighbour, then the spine is cut behind them.
+        setOut(run);
         for (let s = 0; s < 3 * 60; s++) run.step();
         const berths = line.modules[BAY]!.stats.robots;
         const outside = out(run);
