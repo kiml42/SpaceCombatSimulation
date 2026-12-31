@@ -67,6 +67,7 @@ const LIMITS: Record<string, number> = {
     guns_wasted: 5,
     guns_destroyed: 5,
     outlasting_raider: 190,
+    taking_wrecks_gun: 330,
     taking_raiders_gun: 330,
     still_unarmed: 425,
     stripping_on: 115,
@@ -448,6 +449,29 @@ describe("the prologue", () => {
         // That raider is beaten already, so the story goes on to the next two.
         expect(PROLOGUE_STEPS[run.playing]!.name).toBe("building_big_gun");
     });
+
+    it.each([true, false])(
+        "does not say that a raider knocked out early, its gun left %s, is out of fuel",
+        { timeout: 60_000 },
+        (isLeft) => {
+            const run = prologue(1);
+            playTo(run, STRIPPING);
+            smashGuns(run, PLAYER);
+            playTo(run, stepAt("outlasting_raider"));
+            for (let i = 0; i < 60; i++) run.step();
+            const i = run.ships.alive.length - 1;
+            if (!isLeft) smashGuns(run, i);
+            const b = run.world.bodies.indexOf(run.ships.body(i));
+            run.ships.damage.absorb(
+                b,
+                run.ships.hullDesign[b]!.modules.findIndex(({ spec }) => spec.kind === "core"),
+                1e15,
+            );
+            for (let i = 0; i < 30; i++) run.step();
+            expect(PROLOGUE_STEPS[run.playing]!.name).toBe(isLeft ? "taking_wrecks_gun" : "still_unarmed");
+            expect(wentThrough(run, "outlasting_raider")).toEqual(["outlasting_raider"]);
+        },
+    );
 
     it("sends the last two raiders after a player with no gun at all, and the FTL probe if they live", { timeout: 60_000 }, () => {
         const run = prologue(1);

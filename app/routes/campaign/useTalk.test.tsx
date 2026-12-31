@@ -157,6 +157,14 @@ describe("what the companion says", () => {
         expect(talk().said.slice(from)).toEqual([...says(claiming), ...says(wasted)]);
     });
 
+    it("says again that the wreck is let go of, each time it is", () => {
+        const { talk, update, readAll } = talking(stepAt("claiming_gun_derelict"), true);
+        readAll();
+        const lost = "We've lost hold of it.";
+        for (const remark of [lost, "", lost, ""]) act(() => update({ remark }));
+        expect(talk().said.filter((line) => line === lost)).toHaveLength(2);
+    });
+
     it("lets the battle go on behind the words of a step that says so, which is read on from at the last", () => {
         const { talk, running, reach, issue } = talking(stepAt("fuel"), true);
         const metal = stepAt("metal");

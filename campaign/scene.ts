@@ -57,6 +57,8 @@ export interface SceneStep {
     readonly runsOn?: true;
     /** What it says of how the player is getting on, each time that changes, the battle going on; nothing where it has nothing to add. */
     readonly remarks?: (player: ShipView, seen: Snapshot, spent: number, handling?: Handling | null) => string | undefined;
+    /** Whether a remark is made again when what it is about has passed and come back, rather than once. */
+    readonly remarksAgain?: true;
     /** Whether how the player's ship handles is watched through it, for what is asked and said of that. */
     readonly watchesHandling?: true;
     /** Nudges for a player who is stuck, each said once at most. */

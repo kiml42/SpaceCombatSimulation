@@ -73,6 +73,15 @@ describe("a ship told to scavenge", () => {
         expect(learns()).toBe(team === 1);
     });
 
+    it("does not count a gun platform built without engines as out of fuel", () => {
+        const fixed = { ...RAIDER_SHIP, modules: RAIDER_SHIP.modules.filter((m) => !("kind" in m && m.kind === "engine")) };
+        const run = makeBattle({ seed: 3 }, (ships, world) => ({
+            w: ships.spawn(world, { design: compileBlueprint(fixed), x: 0, y: 0, angle: 0, team: 1 }),
+        }));
+        expect(run.ships.canShoot(run.w)).toBe(true);
+        expect(run.ships.isStranded(run.w)).toBe(false);
+    });
+
     it("says what it is doing, told or of its own accord, for the view to draw", () => {
         const run = wreckScene();
         give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.w }, append: false });
