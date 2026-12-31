@@ -1761,7 +1761,7 @@ inside any one file is not contiguous.
   clear of the ships (the Asteroid Field scene), and offered by the custom battle, evolution and the
   skirmish. Rock that meets rock slowly sticks, torn or not, and the two go on as one body: a minor onto a major rides its rail, and two majors never weld. A claw moors its ship to an asteroid, as a pad parks a fighter, and its robots cross onto the rock to mine it into one hold, ore as metal and ice as fuel, and a claw alone melts ice;
   scavenging goes for asteroids by what they hold (the Mining scene). An asteroid picked out in the
-  viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it.
+  viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it. A right-click on a ship's tile in the fleet strips, or on its close-up, orders as one on the ship itself does.
   A claw ship closes jaws first, round asteroids in its way, at doctrine's `clawSpeed`, and passes over an
   asteroid an enemy has hold of, and a source friends already take the room round, moored to it or on
   their way: each takes doctrine's `claimSpacing` (four) of its own widths of the ring its middle sits on
