@@ -127,7 +127,7 @@ describe("a claw's arms in a battle", () => {
         clawPose(grabber, CLAW);
         grabber.integrity![CLAW] = 0;
         expect(hasArms(grabber, CLAW, 100)).toBe(true);
-        for (let k = 1; k < 120; k++) {
+        for (let k = 1; k < 1200; k++) {
             scene.time = k / 60;
             clawPose(grabber, CLAW);
         }
@@ -137,6 +137,41 @@ describe("a claw's arms in a battle", () => {
         target.x += 50;
         scene.time += 1;
         clawPose(grabber, CLAW).plus.forEach((v, k) => expect(v).toBeCloseTo(hung[k]!, 2));
+    });
+
+    describe("of a destroyed claw", () => {
+        const grabber = ship(3);
+        const scene: Battle = { ...battle([grabber]), wells: [{ x: grabber.x, y: grabber.y - 1000, gm: 5e6 }] };
+        grabber.integrity![CLAW] = 0;
+        const at = (step: number): number[] => {
+            scene.time = step / 60;
+            poseClawsIn(scene);
+            return [...clawPose(grabber, CLAW).plus];
+        };
+
+        it("fall with their hull, and swing only as something else moves it", () => {
+            const rest = at(0);
+            for (let k = 1; k <= 60; k++) {
+                grabber.vy -= 5 / 60;
+                at(k).forEach((v, j) => expect(v).toBeCloseTo(rest[j]!, 9));
+            }
+            scene.wells = [];
+            grabber.vx += 1;
+            at(61);
+            expect(Math.abs(at(70)[2]! - rest[2]!)).toBeGreaterThan(0.05);
+        });
+
+        it("are the same drawn again, in a turned frame, and wound back to", () => {
+            const now = at(71);
+            expect(at(71)).toEqual(now);
+            const turned = shipIn({ x: 3, y: 4, angle: 0.7 }, grabber);
+            poseClawsIn({ ...scene, ships: [turned] });
+            expect([...clawPose(turned, CLAW).plus]).toEqual(now);
+            const later = at(72);
+            expect(later).not.toEqual(now);
+            expect(at(71)).toEqual(now);
+            expect(at(72)).toEqual(later);
+        });
     });
 
     it("follow a design as it is edited, in the one snapshot an editor keeps", () => {

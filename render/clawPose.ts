@@ -1,6 +1,7 @@
-import { clawReach, type ModuleSpec, type ShipDesign, type ShipView, type Snapshot } from "../sim/index.js";
+import { clawReach, wellPull, type ModuleSpec, type ShipDesign, type ShipView, type Snapshot } from "../sim/index.js";
 import { shapesOf } from "./blocks.js";
 import { armLinks, armThickness, clawFront, openArm } from "./clawArms.js";
+import { chainFrom, jointsOf, setChain, swingChain, type LooseChain } from "./looseChain.js";
 import { isFighterModule, isFitted } from "./moduleFills.js";
 
 /**
@@ -12,7 +13,7 @@ import { isFighterModule, isFitted } from "./moduleFills.js";
  * What is ahead is measured once a claw, as how far off it is at `SAMPLES`
  * places across it; each arm picks its point from those, and its joints
  * follow from where its point is. A destroyed claw's arms reach for nothing,
- * and hang slack.
+ * and hang loose, swinging as its hull is knocked about (`looseChain.ts`).
  */
 
 /** How many places across the claw the surface ahead is measured at, and how far out the last is, in half widths. */
@@ -26,7 +27,7 @@ const SPREAD = 0.8;
 const GATHERED = 0.4;
 /** How far into the surface a point digs, in reaches. */
 const DIG = 0.08;
-/** Where a destroyed claw's arms hang, one fallen in and the other out, so it looks broken: how far along, in reaches, and out, in half widths. */
+/** Where a destroyed claw's arms come to rest, one fallen in and the other out, so it looks broken: how far along, in reaches, and out, in half widths. */
 const SLACK_IN = [0.62, 0.05] as const;
 const SLACK_OUT = [0.75, 1] as const;
 /** How fast a point makes for where it should be, a second: this share of what is left. */
@@ -34,8 +35,12 @@ const EASE = 9;
 /** A gap in time past which the arms are put where they should be, not moved there, seconds. */
 const JUMP = 0.5;
 
+/** How many of the frames last drawn a loose claw's arms are remembered at, for winding back to, and how far off one is still the same, seconds. */
+const REMEMBERED = 240;
+const SAME = 0.02;
+
 /** What of a battle is read to pose its claws. */
-export type Battle = Pick<Snapshot, "ships" | "shipCount" | "time" | "dt">;
+export type Battle = Pick<Snapshot, "ships" | "shipCount" | "time" | "dt"> & Partial<Pick<Snapshot, "wells">>;
 
 /** The arms of one claw: at +y, at -y, and those above and below it, which 2D does not show. */
 export interface ClawPose {
@@ -50,12 +55,25 @@ interface Held extends ClawPose {
     spec: ModuleSpec;
     /** Each arm's point, `along, out`, in the order above. */
     readonly points: Float64Array;
+    /** How fast its hull carried each arm's shoulder, `x, y` in the world, in that order, its spin, and gravity's pull there: NaN before it is first seen. */
+    readonly carried: Float64Array;
+    /** Its arms while it is broken, in that order. */
+    loose: Loose | null;
+}
+
+interface Loose {
+    readonly chains: readonly LooseChain[];
+    /** The frames last drawn: each its time and then every link, round and round. */
+    readonly past: Float64Array;
+    next: number;
 }
 
 /** The battle a ship's view is in, and its claws by module. */
 interface Posed {
     readonly snapshot: Battle;
     readonly state: State;
+    /** The view it was copied from, in the world's own frame. */
+    readonly original: ShipView;
 }
 
 interface State {
@@ -94,7 +112,7 @@ export function poseClawsIn(snapshot: Battle): void {
             state.body = ship.body;
             state.claws.clear();
         }
-        if (posed.get(ship)?.snapshot !== snapshot) posed.set(ship, { snapshot, state });
+        if (posed.get(ship)?.snapshot !== snapshot) posed.set(ship, { snapshot, state, original });
     }
 }
 
@@ -125,18 +143,147 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
             minus: new Float64Array(joints),
             upright: new Float64Array(joints),
             points: new Float64Array(6).fill(NaN),
+            carried: new Float64Array(9).fill(NaN),
+            loose: null,
         };
         claws.set(i, held);
     }
     held.time = time;
     // Time gone back, or on by a jump, puts them straight where they should be.
     const share = !still && elapsed >= 0 && elapsed <= JUMP ? 1 - Math.exp(-EASE * elapsed) : 1;
-    const broken = isBroken(ship, i);
-    if (!broken) surfaceAhead(all.snapshot, ship, i, profile);
-    move(spec, held.points, 0, 1, share, held.plus, broken);
-    move(spec, held.points, 2, -1, share, held.minus, broken);
-    move(spec, held.points, 4, 0, share, held.upright, broken);
+    const passed = !still && elapsed >= 0 && elapsed <= JUMP ? elapsed : 0;
+    carry(all, i, passed, held);
+    if (isBroken(ship, i)) {
+        hang(held, passed);
+        return held;
+    }
+    held.loose = null;
+    surfaceAhead(all.snapshot, ship, i, profile);
+    move(spec, held.points, 0, 1, share, held.plus);
+    move(spec, held.points, 2, -1, share, held.minus);
+    move(spec, held.points, 4, 0, share, held.upright);
     return held;
+}
+
+/** The sides of a claw its arms are on, in the order they are held. */
+const SIDES = [1, -1, 0] as const;
+/** How hard each shoulder is being pushed, along the claw and out from it, m/s², and its hull's spin and what that gains. */
+const push = { along: new Float64Array(3), out: new Float64Array(3), spin: 0, gain: 0 };
+
+/** Take how claw `i`'s hull carries its shoulders into `held`, and how that has changed in `passed` seconds into `push`. */
+function carry({ original, snapshot }: Posed, i: number, passed: number, held: Held): void {
+    const claw = original.currentStructure.modules[i]!;
+    const front = clawFront(claw.spec);
+    const root = openArm(claw.spec)[1]!;
+    const spin = original.angularVel ?? 0;
+    const turn = original.angle + claw.angle;
+    const ux = Math.cos(turn);
+    const uy = Math.sin(turn);
+    const c = Math.cos(original.angle);
+    const s = Math.sin(original.angle);
+    // Gravity pulls the arms along with the hull, so moves neither past the other.
+    let gx = 0;
+    let gy = 0;
+    for (const well of snapshot.wells ?? []) {
+        const pull = wellPull(well, original.x, original.y);
+        gx += (well.x - original.x) * pull;
+        gy += (well.y - original.y) * pull;
+    }
+    const { carried } = held;
+    const known = passed > 0 && !Number.isNaN(carried[6]!);
+    push.spin = spin;
+    push.gain = known ? (spin - carried[6]!) / passed : 0;
+    carried[6] = spin;
+    // What it did over the time passed, not what it does by the end of it.
+    const fellX = (gx + carried[7]!) / 2;
+    const fellY = (gy + carried[8]!) / 2;
+    carried[7] = gx;
+    carried[8] = gy;
+    SIDES.forEach((side, k) => {
+        const x = claw.x * c - claw.y * s + front * ux - side * root * uy;
+        const y = claw.x * s + claw.y * c + front * uy + side * root * ux;
+        const vx = original.vx - spin * y;
+        const vy = original.vy + spin * x;
+        const ax = known ? (vx - carried[2 * k]!) / passed - fellX : 0;
+        const ay = known ? (vy - carried[2 * k + 1]!) / passed - fellY : 0;
+        push.along[k] = ax * ux + ay * uy;
+        push.out[k] = side * (ay * ux - ax * uy);
+        carried[2 * k] = vx;
+        carried[2 * k + 1] = vy;
+    });
+}
+
+/** Let a broken claw's arms swing for `passed` seconds, or put them where they were when this moment was last drawn, or else at rest. */
+function hang(held: Held, passed: number): void {
+    const { spec, points } = held;
+    const arms = [held.plus, held.minus, held.upright];
+    let { loose } = held;
+    if (loose === null) {
+        const seen = !Number.isNaN(points[0]!);
+        const chains = arms.map((arm, k) => {
+            const slack = new Float64Array(arm.length);
+            hangSlack(spec, SIDES[k]!);
+            bendTo(spec, goal.along, goal.out, slack);
+            const chain = chainFrom(slack);
+            // Let go of from where it was reaching.
+            if (seen) setChain(chain, arm);
+            arm[0] = slack[0]!;
+            arm[1] = slack[1]!;
+            return chain;
+        });
+        const row = 1 + chains.length * chains[0]!.links.length;
+        held.loose = loose = { chains, past: new Float64Array(REMEMBERED * row).fill(NaN), next: 0 };
+    }
+    const { chains } = loose;
+    if (passed > 0) {
+        chains.forEach((chain, k) => {
+            const side = SIDES[k]!;
+            swingChain(chain, push.along[k]!, push.out[k]!, side * push.spin, side * push.gain, passed);
+        });
+        remember(loose, held.time);
+    } else if (!recall(loose, held.time)) {
+        for (const chain of chains) {
+            chain.links.fill(0);
+            chain.rest.forEach((rest, k) => (chain.links[2 * k] = rest));
+        }
+        remember(loose, held.time);
+    }
+    chains.forEach((chain, k) => {
+        const arm = arms[k]!;
+        jointsOf(chain, arm);
+        // Where it is mended from.
+        points[2 * k] = arm[arm.length - 2]!;
+        points[2 * k + 1] = arm[arm.length - 1]!;
+    });
+}
+
+function remember(loose: Loose, time: number): void {
+    const { chains, past } = loose;
+    let at = loose.next * (past.length / REMEMBERED);
+    past[at++] = time;
+    for (const { links } of chains) {
+        past.set(links, at);
+        at += links.length;
+    }
+    loose.next = (loose.next + 1) % REMEMBERED;
+}
+
+/** Put a claw's arms as they were at `time`, if that is remembered. */
+function recall(loose: Loose, time: number): boolean {
+    const { chains, past } = loose;
+    const row = past.length / REMEMBERED;
+    let best = -1;
+    let off = SAME;
+    for (let at = 0; at < past.length; at += row) {
+        const from = Math.abs(past[at]! - time);
+        if (from < off) [best, off] = [at + 1, from];
+    }
+    if (best < 0) return false;
+    for (const { links } of chains) {
+        links.set(past.subarray(best, best + links.length));
+        best += links.length;
+    }
+    return true;
 }
 
 function sameSize(a: ModuleSpec, b: ModuleSpec): boolean {
@@ -167,10 +314,9 @@ export function hasArms(ship: ShipView, i: number, metresToPx: number): boolean 
 }
 
 /** Move the point at `at` of `points`, an arm's on `side` of the claw, `share` of the way to where it should be, and its joints with it into `arm`. */
-function move(spec: ModuleSpec, points: Float64Array, at: number, side: number, share: number, arm: Float64Array, broken: boolean): void {
+function move(spec: ModuleSpec, points: Float64Array, at: number, side: number, share: number, arm: Float64Array): void {
     const reach = clawReach(spec);
-    if (broken) hangSlack(spec, side);
-    else reachFor(spec, side);
+    reachFor(spec, side);
     const was = points[at]!;
     if (Number.isNaN(was)) {
         points[at] = goal.along;
@@ -186,7 +332,7 @@ function move(spec: ModuleSpec, points: Float64Array, at: number, side: number, 
 
 const goal = { along: 0, out: 0, met: false };
 
-/** Where a destroyed claw's arm on `side` hangs, into `goal`. */
+/** Where a destroyed claw's arm on `side` hangs at rest, into `goal`. */
 function hangSlack(spec: ModuleSpec, side: number): void {
     const [along, out] = side > 0 ? SLACK_OUT : SLACK_IN;
     goal.met = false;
