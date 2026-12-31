@@ -80,7 +80,7 @@ describe("a pilot with a claw", () => {
         runUntil(run, () => holding(run, run.wrecks[0]!), 90);
         expect(holding(run, run.wrecks[0]!)).toBe(true);
         const held = ownFuel(run);
-        for (let s = 0; s < 120; s++) run.step();
+        for (let s = 0; s < 240; s++) run.step();
         expect(ownFuel(run)).toBeGreaterThan(held);
         expect(ownFuel(run)).toBeGreaterThan(before);
     });

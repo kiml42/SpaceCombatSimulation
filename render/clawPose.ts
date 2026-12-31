@@ -1,6 +1,7 @@
-import { clawReach, type ModuleSpec, type ShipDesign, type ShipView, type Snapshot } from "../sim/index.js";
+import { clawReach, TubeFlow, type ModuleSpec, type ShipDesign, type ShipView, type Snapshot } from "../sim/index.js";
 import { shapesOf } from "./blocks.js";
 import { armLinks, armThickness, clawFront, openArm } from "./clawArms.js";
+import { tubeNozzle, tubeTip, type TubePose } from "./clawTube.js";
 import { isFighterModule, isFitted } from "./moduleFills.js";
 
 /**
@@ -13,7 +14,8 @@ import { isFighterModule, isFitted } from "./moduleFills.js";
  * places across it; each arm picks its point from those, and its joints
  * follow from where its point is. A destroyed claw's arms reach for nothing,
  * and hang slack; those of one no working core reaches, or whose
- * fittings are not all in, stay where they were.
+ * fittings are not all in, stay where they were. Its fuel tube is as far out
+ * as the simulation has it, to the surface ahead of its middle.
  */
 
 /** How many places across the claw the surface ahead is measured at, and how far out the last is, in half widths. */
@@ -43,6 +45,7 @@ export interface ClawPose {
     readonly plus: Float64Array;
     readonly minus: Float64Array;
     readonly upright: Float64Array;
+    readonly tube: Readonly<TubePose>;
 }
 
 interface Held extends ClawPose {
@@ -51,6 +54,9 @@ interface Held extends ClawPose {
     spec: ModuleSpec;
     /** Each arm's point, `along, out`, in the order above. */
     readonly points: Float64Array;
+    readonly tube: TubePose;
+    /** How far off what its tube goes out to is, metres. */
+    ahead: number;
 }
 
 /** The battle a ship's view is in, and its claws by module. */
@@ -119,6 +125,7 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
     const broken = isBroken(ship, i);
     if (held !== undefined && !still && !broken && !isControlled(ship, i)) {
         held.time = time;
+        poseTube(ship, i, held, false);
         return held;
     }
     const joints = openArm(spec).length;
@@ -131,6 +138,8 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
             minus: new Float64Array(joints),
             upright: new Float64Array(joints),
             points: new Float64Array(6).fill(NaN),
+            tube: restingTube(spec),
+            ahead: Infinity,
         };
         claws.set(i, held);
     }
@@ -143,7 +152,24 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
     move(spec, held.points, 0, 1, share, held.plus, broken);
     move(spec, held.points, 2, -1, share, held.minus, broken);
     move(spec, held.points, 4, 0, share, held.upright, broken);
+    if (!broken) {
+        // Going back in after letting go, it does not follow what it let go of out of reach.
+        const ahead = profile[MIDDLE]!;
+        if (ahead <= clawReach(spec) || (ship.clawTube?.[i] ?? 0) <= 0) held.ahead = ahead;
+    }
+    poseTube(ship, i, held, broken);
     return held;
+}
+
+const restingTube = (spec: ModuleSpec): TubePose => ({ tip: tubeNozzle(spec), cutting: false, flow: TubeFlow.None, time: 0 });
+
+/** Put claw `i` of `ship`'s tube where the battle has it: a destroyed one's is in, and carries nothing. */
+function poseTube(ship: ShipView, i: number, held: Held, broken: boolean): void {
+    const stage = broken ? 0 : (ship.clawTube?.[i] ?? 0);
+    held.tube.tip = tubeTip(held.spec, stage, held.ahead);
+    held.tube.cutting = stage > 1 && stage < 2;
+    held.tube.flow = broken ? TubeFlow.None : (ship.clawFlow?.[i] ?? TubeFlow.None);
+    held.tube.time = held.time;
 }
 
 function sameSize(a: ModuleSpec, b: ModuleSpec): boolean {
@@ -156,7 +182,7 @@ function openPose(spec: ModuleSpec): ClawPose {
     let pose = opened.get(spec);
     if (pose === undefined) {
         const arm = new Float64Array(openArm(spec));
-        opened.set(spec, (pose = { plus: arm, minus: arm, upright: arm }));
+        opened.set(spec, (pose = { plus: arm, minus: arm, upright: arm, tube: restingTube(spec) }));
     }
     return pose;
 }
@@ -394,6 +420,17 @@ function measure(
         if (!(hi > 0) || lo > most || lo < -most / NOTICE) continue;
         out[k] = Math.min(out[k]!, Math.max(0, lo));
     }
+}
+
+/** Where the tip of claw `i` of `ship`'s tube is, world metres. */
+export function tubeTipAt(ship: ShipView, i: number): { x: number; y: number } {
+    const m = ship.currentStructure.modules[i]!;
+    const along = clawFront(m.spec) + clawPose(ship, i).tube.tip;
+    const x = m.x + along * Math.cos(m.angle);
+    const y = m.y + along * Math.sin(m.angle);
+    const c = Math.cos(ship.angle);
+    const s = Math.sin(ship.angle);
+    return { x: ship.x + x * c - y * s, y: ship.y + x * s + y * c };
 }
 
 /** Each length of claw `i` of `ship`'s two arms seen from above, as a line in world metres; returns how wide to draw them all. */

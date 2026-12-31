@@ -62,6 +62,7 @@ import type { Fetch, LeapAsks, Leaper } from "./shipLeap.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipBay from "./shipBay.js";
 import type { Stowed } from "./shipBay.js";
+import { ClawTubes } from "./clawTubes.js";
 import { holdOnPads } from "./padField.js";
 import * as shipBuild from "./shipBuild.js";
 import * as shipFlight from "./shipFlight.js";
@@ -504,6 +505,7 @@ export class Ships {
     /** The world's step, for `supply`. */
     tick = 0;
     readonly robots = new Robots();
+    readonly clawTubes = new ClawTubes();
     /** How deep in a spawn this is, so only one asked for from outside is split at its ports. */
     private spawning = 0;
 
@@ -1768,6 +1770,7 @@ export class Ships {
         }
         this.power.register(bodyIdx, design);
         this.robots.register(bodyIdx, design);
+        this.clawTubes.register(bodyIdx, design);
         if (ready !== null) {
             for (let m = 0; m < design.modules.length; m++)
                 if (design.modules[m]!.stats.charge > 0) this.power.setHeld(bodyIdx, m, ready.charge[m]!);
