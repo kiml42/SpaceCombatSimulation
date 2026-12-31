@@ -325,7 +325,8 @@ rule StepBegins {
 }
 
 -- Until then the core tries again and again to restart, counting as it goes. The first try is cut
--- off, so what the player does before the second is there to read whole counts only once it is.
+-- off, so nothing the player does before the second is typed out counts. After that it is answered
+-- at once, cutting short the try being typed.
 rule PlayerStirs {
     when: PlayerDoesAnything(prologue)
     requires: prologue.step = waking

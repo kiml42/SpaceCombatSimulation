@@ -97,8 +97,8 @@ export interface CompanionProps {
     readonly isAlone?: boolean;
     /** What the player is waited for, if anything. */
     readonly waits?: Waits;
-    /** The player read the last line, or did something where anything will do. */
-    readonly onAnswer: () => void;
+    /** The player read the last line, or did something where anything will do, with only `typed` letters of that line out if it was still being typed. */
+    readonly onAnswer: (typed?: number) => void;
     /** The player set the battle going from Space, where it is held for the reading. */
     readonly onPlay?: (() => void) | undefined;
 }
@@ -126,7 +126,8 @@ export function Companion({ said, before: old = 0, ask, isAlone = false, waits =
     useWheelKept(words);
     // The first click on a line still being typed has it finish at once.
     const act = (): void => {
-        if (typing && waits !== "anything") setLetters(length);
+        if (typing && waits === "anything") onAnswer(Math.max(0, letters - (length - said.at(-1)!.length)));
+        else if (typing) setLetters(length);
         else if (waits !== null) onAnswer();
     };
     useAnswerKeys(waits, act, onPlay ?? null);
