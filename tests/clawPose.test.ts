@@ -141,6 +141,7 @@ describe("a claw's arms in a battle", () => {
 
     it.each([
         ["its ship is dead", (view: ShipView): unknown => (view.hasControl = false)],
+        ["its fittings are coming out", (view: ShipView): unknown => (view.fitted = [1, 0.9])],
         ["no working core reaches it", (view: ShipView): unknown => (view.outOfReach = [false, true])],
     ])("stay where they were once %s, until it is worked again or destroyed", (_, lose) => {
         const grabber = ship(3);
@@ -165,11 +166,26 @@ describe("a claw's arms in a battle", () => {
         expect(after(1)).toEqual(spread);
         grabber.hasControl = true;
         grabber.outOfReach = [false, false];
+        grabber.fitted = [1, 1];
         const reaching = after(1);
         expect(reaching).not.toEqual(spread);
         lose(grabber);
         grabber.integrity![CLAW] = 0;
         expect(after(60)).not.toEqual(reaching);
+    });
+
+    it("are drawn open while a new claw is fitted, whatever is ahead of it, and only then reach", () => {
+        const grabber = ship(1);
+        grabber.fitted = [1, 0];
+        const scene = battle([grabber, wall(FRONT + 0.6)]);
+        poseClawsIn(scene);
+        expect(hasArms(grabber, CLAW, 100)).toBe(true);
+        const rest = openArm(grabber.currentStructure.modules[CLAW]!.spec);
+        clawPose(grabber, CLAW).plus.forEach((v, k) => expect(v).toBeCloseTo(rest[k]!, 1));
+        const open = [...clawPose(grabber, CLAW).plus];
+        grabber.fitted = [1, 1];
+        scene.time = 1 / 60;
+        expect([...clawPose(grabber, CLAW).plus]).not.toEqual(open);
     });
 
     it("follow a design as it is edited, in the one snapshot an editor keeps", () => {
