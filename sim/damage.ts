@@ -1,6 +1,7 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { Terminal, deflected, incidenceAngle, strike, type Strike } from "./ballistics.js";
+import { HEIGHTS } from "./heights.js";
 import { BOTH_LAYERS, HullPath, modulesAlong, OWN_LAYERS, type HullDesigns, type Hulls } from "./hull.js";
 import type { SpatialGrid } from "./spatialGrid.js";
 import { jointBetween, joints } from "./connectivity.js";
@@ -9,7 +10,7 @@ import { NOT_INSIDE, type ProjectileHits, type Projectiles } from "./projectiles
 import type { BeamHits, Beams } from "./beams.js";
 import type { Rng } from "./rng.js";
 import { RESTITUTION, type Contacts } from "./collision.js";
-import { atan2, cos, exp, floor, max, min, PI, round as nearest, sin, sqrt } from "./math.js";
+import { abs, atan2, cos, exp, floor, HALF_PI, max, min, PI, round as nearest, sin, sqrt } from "./math.js";
 import { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_SHARE, Scars } from "./scars.js";
 import { COMPLEXITY_WORK, EXPLOSIVE_YIELD, FUEL_DENSITY, FUEL_DRAG_COEFFICIENT, type ModuleSpec, type ModuleStats } from "./modules.js";
 
@@ -1022,6 +1023,9 @@ export interface RoundOutcome {
     oy: number;
     ux: number;
     uy: number;
+    /** How high that line starts, and how much it climbs a metre. */
+    z: number;
+    slope: number;
     /** Whether it skidded off a plate, and so is on a line of its own. */
     skidded: boolean;
     /** How far along the line it has got, metres. */
@@ -1080,6 +1084,8 @@ export function roundOutcome(): RoundOutcome {
         oy: 0,
         ux: 0,
         uy: 0,
+        z: NaN,
+        slope: 0,
         skidded: false,
         along: 0,
         crossing: -1,
@@ -1200,6 +1206,9 @@ function walkRound(
     erodes = false,
     /** A module its line starts inside and must not strike again: the one it broke up going into. */
     spare = -1,
+    /** How high its line starts, or NaN where heights are not told (`HEIGHTS`), and how much it climbs a metre. */
+    z = NaN,
+    slope = 0,
 ): RoundOutcome {
     out.outcome = Terminal.Perforate;
     out.broke = false;
@@ -1226,6 +1235,8 @@ function walkRound(
         out.ux = ux;
         out.uy = uy;
         out.speed = carried;
+        out.z = z;
+        out.slope = slope;
         modulesAlong(
             design,
             ox - ux * reach,
@@ -1238,6 +1249,8 @@ function walkRound(
             bodyLayers,
             fuel,
             bodyIndex,
+            z - slope * reach,
+            slope,
         );
 
         let k = crossing;
@@ -1264,9 +1277,11 @@ function walkRound(
             at = max(at, entry);
 
             const module = path.module[k]!;
-            const nx = path.nx[k]!;
-            const ny = path.ny[k]!;
-            const incidence = nx === 0 && ny === 0 ? 0 : incidenceAngle(ux, uy, nx, ny);
+            // Through its top or bottom, it all but skims it; what is thrown off there goes back the way the round came.
+            const skims = path.nz[k] !== 0;
+            const nx = skims ? -ux : path.nx[k]!;
+            const ny = skims ? -uy : path.ny[k]!;
+            const incidence = skims ? HALF_PI - atan2(abs(slope), 1) : nx === 0 && ny === 0 ? 0 : incidenceAngle(ux, uy, nx, ny);
             const before = rng === undefined ? 1 : damage.integrity(bodyIndex, module);
             const arrived = carried;
             const hit = strike(m, calibre, carried, design.modules[module]!.stats.wallThickness, incidence, STRIKE);
@@ -1379,11 +1394,16 @@ function walkRound(
                 if (skid === MAX_SKIDS) return out;
                 // On along a new line from the face, the way the skid sent it.
                 within = k > 0 && path.exit[k - 1]! - reach >= at - ARRIVAL_SLACK ? path.module[k - 1]! : -1;
-                const away = deflected(ux, uy, nx, ny, AWAY);
                 ox += ux * at;
                 oy += uy * at;
-                ux = away.x;
-                uy = away.y;
+                z += slope * at;
+                // Off a top or a bottom it goes on the way it was, but climbing where it fell.
+                if (skims) slope = -slope;
+                else {
+                    const away = deflected(ux, uy, nx, ny, AWAY);
+                    ux = away.x;
+                    uy = away.y;
+                }
                 at = 0;
                 crossing = -1;
                 out.skidded = true;
@@ -1891,7 +1911,15 @@ export class Impacts {
             const ry = y - bodies.y[body]!;
             const ux = vx / speed;
             const uy = vy / speed;
-            projectiles.enter(round, body, rx * c + ry * s, -rx * s + ry * c, ux * c + uy * s, -ux * s + uy * c);
+            projectiles.enter(
+                round,
+                body,
+                rx * c + ry * s,
+                -rx * s + ry * c,
+                ux * c + uy * s,
+                -ux * s + uy * c,
+                projectiles.vz[round]! / speed,
+            );
             this.walking[round] = design;
             const time = dt === Infinity ? dt : (1 - hits.t[i]!) * dt;
             this.walk(design, damage, bodies, projectiles, round, time, shocks, credit);
@@ -1945,8 +1973,14 @@ export class Impacts {
             this.fragmenting,
             this.fragmenting && projectiles.broken[round] === 1,
             projectiles.spare[round]!,
+            HEIGHTS.on ? projectiles.lineZ[round]! : NaN,
+            projectiles.lineSlope[round]!,
         );
         projectiles.spare[round] = -1;
+        if (HEIGHTS.on) {
+            projectiles.z[round] = out.z + out.slope * out.along;
+            projectiles.vz[round] = out.slope * out.speed;
+        }
 
         const angle = bodies.angle[body]!;
         const c = cos(angle);
@@ -2016,7 +2050,10 @@ export class Impacts {
             return;
         }
         if (out.inside) {
-            if (out.skidded) projectiles.enter(round, body, out.ox, out.oy, out.ux, out.uy);
+            if (out.skidded) {
+                projectiles.enter(round, body, out.ox, out.oy, out.ux, out.uy, out.slope);
+                projectiles.lineZ[round] = out.z;
+            }
             projectiles.along[round] = out.along;
             projectiles.crossing[round] = out.crossing;
             return;
@@ -2094,9 +2131,16 @@ export class Impacts {
                 projectiles.layers[round]!,
             );
             projectiles.ship[piece] = projectiles.ship[round]!;
-            projectiles.asFragment(piece, projectiles.launch[round]!, projectiles.rail[round]!, 0);
+            projectiles.asFragment(
+                piece,
+                projectiles.launch[round]!,
+                projectiles.rail[round]!,
+                0,
+                projectiles.z[round]!,
+                out.slope * speed,
+            );
             projectiles.broken[piece] = 1;
-            projectiles.enter(piece, b, lx, ly, ux, uy);
+            projectiles.enter(piece, b, lx, ly, ux, uy, out.slope);
             projectiles.spare[piece] = out.spare;
             this.walking[piece] = design;
             px += each * vx;
@@ -2286,6 +2330,8 @@ export class Impacts {
             designs.layersOf?.(body) ?? OWN_LAYERS,
             designs,
             body,
+            HEIGHTS.on ? beams.startZ[beam]! : NaN,
+            beams.slope[beam]!,
         );
 
         for (let k = 1; k < this.path.count; k++) {

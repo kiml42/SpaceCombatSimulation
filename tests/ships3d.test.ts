@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { bayWall, compileBlueprint, type ShipView, type Snapshot } from "../sim/index.js";
 import { TORPEDO_BOAT } from "../scenarios/blueprints.js";
 import { previewSnapshot } from "../editor/preview.js";
-import { build, keyOf, moduleDepth, Ships3D } from "../render/three/ships3d.js";
+import { build, keyOf, Ships3D } from "../render/three/ships3d.js";
+import { moduleDepth } from "../sim/index.js";
 
 /** A hangar in 3D: a hollow with a floor and a roof, open at its front for its door (SCS-381). */
 

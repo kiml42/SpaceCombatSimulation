@@ -12,6 +12,17 @@
  */
 
 export * as math from "./math.js";
+export {
+    DECK_TOP,
+    FIGHTER_HEIGHT,
+    HEIGHTS,
+    HULL_HEIGHT,
+    isFighterModule,
+    layerHeight,
+    moduleDepth,
+    moduleMiddle,
+    standsThrough,
+} from "./heights.js";
 export { FEED_CUTOUT, Fuel } from "./fuel.js";
 export { Metal } from "./metal.js";
 export { Charge } from "./charge.js";

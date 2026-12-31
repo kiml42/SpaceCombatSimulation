@@ -90,7 +90,7 @@ const ARC_LEAST_CHORDS = 6;
 const MITER_LIMIT = 4;
 const KEEP_STEPS = 4;
 /** Numbers an effect takes in `ThreeCanvas.effects`. */
-export const EFFECT_STRIDE = 7;
+export const EFFECT_STRIDE = 8;
 const KEPT_MOST = 4000;
 
 /** The effect what is being drawn is part of (`ThreeCanvas.along`), or -1. */
@@ -280,11 +280,11 @@ export class ThreeCanvas {
     readonly solidShips = true;
     /** What canvas2d.ts stands up in 3D through, where the view draws in 3D (render/solid3d.ts). */
     solid3d: Solid3D | null = null;
-    /** Each effect's axis, canvas pixels, height, metres, whether it lies flat, and how softly it is hidden, metres: x0, y0, x1, y1, height, lying, soft. */
+    /** Each effect's axis, canvas pixels, the height of each end, metres, whether it lies flat, and how softly it is hidden, metres: x0, y0, x1, y1, z0, z1, lying, soft. */
     readonly effects: number[] = [];
 
-    /** What is drawn from here on is an effect along this axis, in the current transform, at `height` (`Solid3D.along`). */
-    along(x0: number, y0: number, x1: number, y1: number, height: number): void {
+    /** What is drawn from here on is an effect along this axis, in the current transform, from `height` to `end` high (`Solid3D.along`). */
+    along(x0: number, y0: number, x1: number, y1: number, height: number, end = height): void {
         const m = this.state.m;
         effectNow = this.effects.length / EFFECT_STRIDE;
         behindNow = false;
@@ -294,6 +294,7 @@ export class ThreeCanvas {
             m.a * x1 + m.c * y1 + m.e,
             m.b * x1 + m.d * y1 + m.f,
             height,
+            end,
             0,
             softNow,
         );
@@ -307,7 +308,7 @@ export class ThreeCanvas {
     on(height: number): void {
         effectNow = this.effects.length / EFFECT_STRIDE;
         behindNow = true;
-        this.effects.push(0, 0, 0, 0, height, 1, 0);
+        this.effects.push(0, 0, 0, 0, height, height, 1, 0);
     }
 
     flat(): void {

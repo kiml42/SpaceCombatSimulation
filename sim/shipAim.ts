@@ -10,6 +10,7 @@ import {
     type DesignTurret,
     type ShipDesign,
 } from "./blueprint.js";
+import { aimHeight, HEIGHTS, muzzleHeight, shipHeight, steepestDown } from "./heights.js";
 import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { lookFrom, score, seenCandidate, visibility } from "./targeting.js";
@@ -843,12 +844,47 @@ export function shipLayers(ships: Ships, i: number): number {
  * in, or once committed in the hull layer, where it meets what it rams.
  */
 export function mountLayers(ships: Ships, i: number, mount: DesignTurret): number {
+    // Aimed up and down, it can hit anything.
+    if (HEIGHTS.on) return BOTH_LAYERS;
     const whole = shipLayers(ships, i);
     if (whole !== OWN_LAYERS) return whole === BOTH_LAYERS ? HULL_LAYER : whole;
     if (!mount.hullLayer) return WEAPONS_LAYER;
     if (!ships.designs[i]!.modules[mount.module]!.weaponsLayer) return HULL_LAYER;
     // A thick hull beam fires a beam in each; a thick hull gun's slug is in both if it is big enough.
     return mount.gun.type === GunType.Beam || mount.gun.calibre >= BOTH_LAYERS_CALIBRE ? BOTH_LAYERS : HULL_LAYER;
+}
+
+/** How high the shot being looked at or fired leaves its muzzle, or NaN where heights are not told, and how much it climbs a metre. */
+export const SHOT_LINE = { z: NaN, slope: 0 };
+
+/**
+ * Point `SHOT_LINE` from ship `i`'s mount `t` at the height of what it fires
+ * at, or level with nothing to fire at. `speed` is its rounds', m/s, whose
+ * climb is over the time they take to get there; 0 for a beam.
+ */
+export function aimUp(ships: Ships, bodies: Bodies, i: number, bodyIdx: number, t: number, target: number, speed: number): void {
+    SHOT_LINE.z = NaN;
+    SHOT_LINE.slope = 0;
+    if (!HEIGHTS.on) return;
+    const design = ships.designs[i]!;
+    const module = design.turrets[t]!.module;
+    SHOT_LINE.z = muzzleHeight(design, module, shipHeight(shipLayers(ships, i)));
+    const tb = target === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[target]!);
+    if (tb < 0) return;
+    const theirs = ships.designs[target]!;
+    const part = aimPart(ships, bodies, i, t, target, tb);
+    const m = part >= 0 ? theirs.modules[part] : undefined;
+    const c = cos(bodies.angle[tb]!);
+    const s = sin(bodies.angle[tb]!);
+    const dx = bodies.x[tb]! + (m === undefined ? 0 : m.x * c - m.y * s) - ships.solution.x;
+    const dy = bodies.y[tb]! + (m === undefined ? 0 : m.x * s + m.y * c) - ships.solution.y;
+    const away = sqrt(dx * dx + dy * dy);
+    if (!(away > 0)) return;
+    const up = aimHeight(theirs, m === undefined ? -1 : part, shipHeight(shipLayers(ships, target))) - SHOT_LINE.z;
+    // Closing on each other, there is less time to climb in.
+    const closing = -((bodies.vx[tb]! - bodies.vx[bodyIdx]!) * dx + (bodies.vy[tb]! - bodies.vy[bodyIdx]!) * dy) / away;
+    const hurry = speed > 0 && speed + closing > 0 ? (speed + closing) / speed : 1;
+    SHOT_LINE.slope = max((up / away) * hurry, steepestDown(design, module));
 }
 
 /**
@@ -1064,7 +1100,7 @@ function friendAcross(
 ): boolean {
     const hit = ships.lineOfFire;
     // A friend is only in the way of what it would stop.
-    ships.hulls.castFrom(layers, -1, -1);
+    ships.hulls.castFrom(layers, -1, -1, SHOT_LINE.z, SHOT_LINE.slope);
     const found = grid.raycast(
         bodies,
         ships.solution.x,

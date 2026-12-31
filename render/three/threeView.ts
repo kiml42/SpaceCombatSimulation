@@ -29,7 +29,7 @@ import {
     WebGLRenderTarget,
     type Camera as ThreeCamera,
 } from "three";
-import type { Snapshot } from "../../sim/index.js";
+import { DECK_TOP, layerHeight, type Snapshot } from "../../sim/index.js";
 import { BACKGROUND, BEYOND, bubbleOf, bubbleSegments, GRID, gridColour, gridSegments, Segments, WELL, wellSegments } from "../backdrop.js";
 import type { Camera } from "../camera.js";
 import type { Light } from "../light.js";
@@ -38,7 +38,7 @@ import type { LayerView, Projection } from "../layerView.js";
 import { PROBE_WHITE, probeSegments } from "../probe.js";
 import { Batch, BatchMeshes, EFFECT_STRIDE, pixelsToMetres, ThreeCanvas, type Box } from "./threeCanvas.js";
 import { TONE_MAP_GLSL } from "../toneMap.js";
-import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, surfaceAt, Ships3D, type DeckBox } from "./ships3d.js";
+import { barrelLift, liftOf, moduleLift, moduleTop, surfaceAt, Ships3D, type DeckBox } from "./ships3d.js";
 import type { ViewAngle } from "./viewAngle.js";
 import { VolumeMesh } from "./volumes.js";
 
@@ -79,7 +79,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     let drawing: Snapshot | null = null;
     const ships = renderer !== null ? new Ships3D(renderer) : null;
     context.solid3d = {
-        along: (x0, y0, x1, y1, height) => context.along(x0, y0, x1, y1, height),
+        along: (...args) => context.along(...args),
         on: (height) => context.on(height),
         flat: () => context.flat(),
         flame: (...args) => context.flame(...args),
@@ -443,6 +443,7 @@ function standUp(batch: Batch, effects: readonly number[], eye: ThreeCamera, wid
     let ox = 0;
     let oy = 0;
     let oz = 0;
+    let az = 0;
     let ax = 0;
     let ay = 0;
     let nx = 0;
@@ -455,8 +456,8 @@ function standUp(batch: Batch, effects: readonly number[], eye: ThreeCamera, wid
         const px = x(pos[3 * v]!);
         const py = y(pos[3 * v + 1]!);
         const f = fx[v]!;
-        if (batch.soft) batch.depths[v] = f < 0 ? 0 : effects[EFFECT_STRIDE * f + 6]!;
-        if (f >= 0 && effects[EFFECT_STRIDE * f + 5] === 1) {
+        if (batch.soft) batch.depths[v] = f < 0 ? 0 : effects[EFFECT_STRIDE * f + 7]!;
+        if (f >= 0 && effects[EFFECT_STRIDE * f + 6] === 1) {
             pos[3 * v] = px;
             pos[3 * v + 1] = py;
             pos[3 * v + 2] = effects[EFFECT_STRIDE * f + 4]!;
@@ -480,6 +481,8 @@ function standUp(batch: Batch, effects: readonly number[], eye: ThreeCamera, wid
             if (!point) {
                 ax = dx / l;
                 ay = dy / l;
+                // How much it climbs a metre: slight, so its width is laid as though it were level.
+                az = (effects[EFFECT_STRIDE * f + 5]! - oz) / l;
                 nx = -ay;
                 ny = ax;
                 // Across the axis and across the way to the eye: the way it stands to face it.
@@ -510,7 +513,7 @@ function standUp(batch: Batch, effects: readonly number[], eye: ThreeCamera, wid
             const across = dx * nx + dy * ny;
             pos[3 * v] = ox + ax * along + wx * across;
             pos[3 * v + 1] = oy + ay * along + wy * across;
-            pos[3 * v + 2] = oz + wz * across;
+            pos[3 * v + 2] = oz + az * along + wz * across;
         }
     }
 }

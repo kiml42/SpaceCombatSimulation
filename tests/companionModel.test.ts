@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { capture, NESTLED_HEIGHT, Snapshot, STANDING_HEIGHT } from "../sim/index.js";
 import { leap, LEAPING } from "../scenarios/leap.js";
 import { companionsOf } from "../render/companionPoses.js";
-import { DECK_TOP, surfaceAt } from "../render/three/ships3d.js";
+import { DECK_TOP } from "../sim/index.js";
+import { surfaceAt } from "../render/three/ships3d.js";
 
 describe("a companion in a battle", () => {
     const battle = leap();

@@ -1,9 +1,10 @@
 import { abs, cos, max, min, sin, sqrt } from "./math.js";
 import { domeRadius, isDomed, shapeOf } from "./shape.js";
-import { BEAM_STALK_WIDTH, clawReach, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf } from "./modules.js";
+import { BEAM_STALK_WIDTH, clawReach, DECK_HEIGHT, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf } from "./modules.js";
 import type { DesignModule, ShipDesign } from "./blueprint.js";
 import type { Bodies } from "./bodies.js";
 import type { Rng } from "./rng.js";
+import { HEIGHTS, moduleSpans, shipHeight } from "./heights.js";
 import { segmentCircleT, type RayNarrowPhase } from "./spatialGrid.js";
 
 /**
@@ -52,7 +53,15 @@ export class HullPath {
      */
     nx: Float64Array;
     ny: Float64Array;
+    /** 1 or -1 where it is entered through its top or bottom, with `nx` and `ny` zero; 0 by a side. Only with `HEIGHTS.on`. */
+    nz: Int8Array;
     count = 0;
+    /** The line's height where it starts, NaN where heights are not told, and how much it climbs a metre. */
+    z = NaN;
+    slope = 0;
+    /** The bottom and top of the module being crossed. */
+    low = 0;
+    high = 0;
 
     constructor(capacity = 16) {
         this.module = new Int32Array(capacity);
@@ -60,6 +69,7 @@ export class HullPath {
         this.exit = new Float64Array(capacity);
         this.nx = new Float64Array(capacity);
         this.ny = new Float64Array(capacity);
+        this.nz = new Int8Array(capacity);
     }
 
     clear(): void {
@@ -82,6 +92,9 @@ export class HullPath {
         this.exit = f64(this.exit);
         this.nx = f64(this.nx);
         this.ny = f64(this.ny);
+        const nz = new Int8Array(size);
+        nz.set(this.nz);
+        this.nz = nz;
     }
 
     /**
@@ -97,6 +110,25 @@ export class HullPath {
      * same on every machine.
      */
     push(module: number, entry: number, exit: number, nx: number, ny: number): void {
+        let nz = 0;
+        if (this.z === this.z) {
+            // Only as much of it as is between the module's bottom and its top.
+            const { z, slope, low, high } = this;
+            if (slope === 0) {
+                if (!(z > low && z < high)) return;
+            } else {
+                const first = ((slope > 0 ? low : high) - z) / slope;
+                const last = ((slope > 0 ? high : low) - z) / slope;
+                if (first > entry) {
+                    entry = first;
+                    nx = 0;
+                    ny = 0;
+                    nz = slope > 0 ? -1 : 1;
+                }
+                if (last < exit) exit = last;
+                if (!(exit > entry)) return;
+            }
+        }
         this.reserve();
         let at = this.count;
         while (at > 0 && this.entry[at - 1]! > entry) {
@@ -105,6 +137,7 @@ export class HullPath {
             this.exit[at] = this.exit[at - 1]!;
             this.nx[at] = this.nx[at - 1]!;
             this.ny[at] = this.ny[at - 1]!;
+            this.nz[at] = this.nz[at - 1]!;
             at--;
         }
         this.module[at] = module;
@@ -112,6 +145,7 @@ export class HullPath {
         this.exit[at] = exit;
         this.nx[at] = nx;
         this.ny[at] = ny;
+        this.nz[at] = nz;
         this.count++;
     }
 }
@@ -137,7 +171,9 @@ export interface Boxes {
  * `layers` is what the cast is in (DESIGN.md §3), and it meets only modules
  * in one of them; `bodyLayers` puts every module of the ship in the same
  * layers, as a fighter's are, or leaves each its own (`OWN_LAYERS`). `skip`
- * leaves one module out. A hull mount is its block and what stands out of it,
+ * leaves one module out. With `z` a number, heights tell what it meets
+ * instead (`HEIGHTS.on`): the segment starts that high and climbs `slope` a
+ * metre. A hull mount is its block and what stands out of it,
  * as drawn, its barrels where `hulls` says body `body`'s point, else at rest.
  *
  * A segment that starts *inside* a module reports it, entering at zero: a
@@ -162,8 +198,14 @@ export function modulesAlong(
     bodyLayers = OWN_LAYERS,
     hulls?: HullDesigns,
     body = -1,
+    z = NaN,
+    slope = 0,
 ): void {
     out.clear();
+    out.z = z;
+    out.slope = slope;
+    const spans = z === z ? moduleSpans(design as ShipDesign) : null;
+    const lift = spans === null ? 0 : shipHeight(bodyLayers);
     const dx = x1 - x0;
     const dy = y1 - y0;
     const length = sqrt(dx * dx + dy * dy);
@@ -174,8 +216,23 @@ export function modulesAlong(
 
     for (let i = 0; i < design.modules.length; i++) {
         const m = design.modules[i]!;
-        const met = moduleLayers(m, bodyLayers) & layers;
+        const met = spans !== null ? BOTH_LAYERS : moduleLayers(m, bodyLayers) & layers;
         if (i === skip || met === 0) continue;
+        if (spans !== null) {
+            out.low = lift + spans[2 * i]!;
+            out.high = lift + spans[2 * i + 1]!;
+            // A turret's dome stands a deck above its block: that is what is met by anything that crosses it at all.
+            if (isDomed(m.spec.kind)) {
+                const block = out.high;
+                const found = out.count;
+                out.low = block;
+                out.high = block + DECK_HEIGHT;
+                domeAlong(m, domeRadius(m.spec), i, x0, y0, ux, uy, length, out);
+                if (out.count > found) continue;
+                out.low = lift + spans[2 * i]!;
+                out.high = block;
+            }
+        }
         // Met above the deck alone, a turret is its dome rather than its block.
         if ((met & HULL_LAYER) === 0 && isDomed(m.spec.kind)) {
             domeAlong(m, domeRadius(m.spec), i, x0, y0, ux, uy, length, out);
@@ -757,6 +814,9 @@ export class Hulls implements RayNarrowPhase {
     layers = BOTH_LAYERS;
     private skipBody = -1;
     private skipModule = -1;
+    /** How high the cast starts, or NaN where heights are not told, and how much it climbs a metre. */
+    private z = NaN;
+    private slope = 0;
     // The last `describe`'s frame and length, for `select`.
     private cosine = 1;
     private sine = 0;
@@ -773,8 +833,10 @@ export class Hulls implements RayNarrowPhase {
         return this.designs.designOf(bodyIndex);
     }
 
-    castFrom(layers: number, body: number, module: number): void {
+    castFrom(layers: number, body: number, module: number, z = NaN, slope = 0): void {
         this.layers = layers;
+        this.z = HEIGHTS.on ? z : NaN;
+        this.slope = slope;
         this.skipBody = body;
         this.skipModule = module;
     }
@@ -783,6 +845,8 @@ export class Hulls implements RayNarrowPhase {
         this.layers = BOTH_LAYERS;
         this.skipBody = -1;
         this.skipModule = -1;
+        this.z = NaN;
+        this.slope = 0;
     }
 
     confirm(bodies: Bodies, bodyIndex: number, x0: number, y0: number, dx: number, dy: number): number {
@@ -867,6 +931,7 @@ export class Hulls implements RayNarrowPhase {
             this.path.exit[to] = this.path.exit[i]!;
             this.path.nx[to] = this.path.nx[i]!;
             this.path.ny[to] = this.path.ny[i]!;
+            this.path.nz[to] = this.path.nz[i]!;
         }
         this.path.count -= first;
     }
@@ -898,6 +963,8 @@ export class Hulls implements RayNarrowPhase {
             this.designs.layersOf?.(bodyIndex) ?? OWN_LAYERS,
             this.designs,
             bodyIndex,
+            this.z,
+            this.slope,
         );
         if (this.live !== undefined) this.skipTransparent(bodyIndex);
         if (this.path.count === 0) return -1;

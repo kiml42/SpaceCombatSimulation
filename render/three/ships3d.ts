@@ -25,21 +25,22 @@ import {
 } from "three";
 import {
     SCAR_VIEW_STRIDE,
-    DECK_HEIGHT,
+    DECK_TOP,
+    FIGHTER_HEIGHT,
+    moduleDepth,
+    moduleMiddle,
     bayDoor,
     bayDoorLeaves,
     bayInside,
     bayWall,
     domeRadius,
     engineGeometry,
-    HULL_LAYER,
     isDomed,
     isHullMount,
     hullMountGeometry,
     mountTraverse,
     isMagnetic,
     originOf,
-    WEAPONS_LAYER,
     type ModuleSpec,
     type ShipDesign,
     type ShipView,
@@ -114,19 +115,6 @@ export interface DeckBox {
     readonly maxY: number;
 }
 
-/**
- * The layers' heights (DESIGN.md §3), metres from the plane between them: the
- * hull's middle below it, where thin modules and their guns are; the weapons
- * layer's above, where fighters fly and turrets fire; and between them, a thick
- * module's middle and its guns', which meet both. The plane is the thin hull's
- * top and the deck's, which a pad's top is.
- */
-const THIN = DECK_HEIGHT;
-export const HULL_HEIGHT = -THIN / 2;
-export const FIGHTER_HEIGHT = THIN / 2;
-export const DECK_TOP = 0;
-/** The least a thick module is deep: through both layers. */
-const THICK_LEAST = 2 * THIN;
 /** How much higher each fill of a module stands than the one under it, so their tops do not fight. */
 const STACK = 0.02;
 /** Corners round a cylinder, dome or cone. */
@@ -540,40 +528,6 @@ function rgbOf(colour: string): readonly number[] {
 
 const SOOT_SHARE = 0.25;
 const fills: Fill[] = [];
-
-/**
- * How deep module `i` is drawn: as deep as its stats take it, within its
- * layer, and a thick one at least through both.
- */
-export function moduleDepth(design: ShipDesign, i: number): number {
-    const m = design.modules[i]!;
-    const kind = m.spec.kind;
-    const stats = m.stats.thickness;
-    if (kind === "rock" || kind === "kernel") return stats;
-    if (isThick(design, i)) return Math.max(stats, THICK_LEAST);
-    return Math.min(stats, THIN);
-}
-
-/** Whether module `i` stands through both layers. A turret's is hull, and a fighter's flies in the weapons layer alone. */
-function isThick(design: ShipDesign, i: number): boolean {
-    const m = design.modules[i]!;
-    return m.weaponsLayer && !isDomed(m.spec.kind) && !isFighterModule(design, i);
-}
-
-/** How high module `i`'s middle is in its ship's frame: in its layer, or a fighter's piece parked aboard sitting on the deck. */
-function moduleMiddle(design: ShipDesign, i: number): number {
-    const kind = design.modules[i]!.spec.kind;
-    if (kind === "rock" || kind === "kernel" || design.fighter) return 0;
-    if (isFighterModule(design, i)) return DECK_TOP + moduleDepth(design, i) / 2;
-    return isThick(design, i) ? 0 : HULL_HEIGHT;
-}
-
-/** How high what flies in `layers` (a `HULL_LAYER` / `WEAPONS_LAYER` mask) is drawn: in its layer, or between them in both. */
-export function layerHeight(layers: number): number {
-    const hull = (layers & HULL_LAYER) !== 0;
-    const weapons = (layers & WEAPONS_LAYER) !== 0;
-    return hull && weapons ? 0 : weapons ? FIGHTER_HEIGHT : HULL_HEIGHT;
-}
 
 /** A livery's pattern over the fills it is laid on, in one colour, as a model. */
 interface Patterned {
