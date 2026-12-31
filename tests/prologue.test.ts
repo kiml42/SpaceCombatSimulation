@@ -68,7 +68,7 @@ const LIMITS: Record<string, number> = {
     guns_destroyed: 5,
     outlasting_raider: 190,
     taking_raiders_gun: 330,
-    still_unarmed: 5,
+    still_unarmed: 425,
     stripping_on: 115,
     building_gun: 40,
     fighting_back: 55,
@@ -449,13 +449,20 @@ describe("the prologue", () => {
         expect(PROLOGUE_STEPS[run.playing]!.name).toBe("building_big_gun");
     });
 
-    it("goes on to the FTL probe with no gun at all, where the raider's is lost too", { timeout: 60_000 }, () => {
+    it("sends the last two raiders after a player with no gun at all, and the FTL probe if they live", { timeout: 60_000 }, () => {
         const run = prologue(1);
         playTo(run, STRIPPING);
         smashGuns(run, PLAYER);
         playTo(run, stepAt("taking_raiders_gun"));
         smashGuns(run, run.ships.alive.length - 1);
+        playTo(run, stepAt("still_unarmed"));
+        for (let i = 0; i < 60; i++) run.step();
+        const { alive, team } = run.ships;
+        expect(alive.filter((_, i) => i > GUN_DERELICT && team[i] === 1 && run.ships.hasControl(i))).toHaveLength(3);
+        // Fled, they catch the scripted ship; staying put, it lives on this seed.
+        give(run, { kind: "stop", ships: [PLAYER] });
         playTo(run, stepAt("scavenging"));
+        expect(run.lost).toBeNull();
         expect(wentThrough(run, "taking_raiders_gun")).toEqual(["taking_raiders_gun", "still_unarmed"]);
         for (let i = 0; i < 60; i++) run.step();
         expect(run.probe.coming).toBe(true);

@@ -91,7 +91,7 @@ enum ModuleKind {
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
     waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
-    | grabbing_wreck | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | attacked | scavenging | leaving | in_bubble
+    | grabbing_wreck | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | still_unarmed | attacked | scavenging | leaving | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
@@ -200,6 +200,7 @@ entity Prologue {
     raider_run_dry: step = outlasting_raider and raider.is_stranded
     raiders_gun_won: step = taking_raiders_gun and hull_gun in campaign.unlocked_kinds
     raiders_gun_lost: step = taking_raiders_gun and raider.is_out_of_guns and hull_gun not in campaign.unlocked_kinds
+    raiders_outlived: step = still_unarmed and raider.is_stranded
     raider_beaten: step = attacked and not raider.can_fight
     is_safe: step = in_bubble and not probe.has_enemy_aboard
 }
@@ -515,10 +516,28 @@ rule RaidersGunWon {
     ensures: prologue.campaign.companion.scripted_job = build_gun
 }
 
--- Unarmed for good, the player goes on past the fights.
+-- Unarmed for good, the player meets the last two raiders all the same, and will probably be killed.
 rule RaidersGunLost {
     when: prologue: Prologue.raiders_gun_lost
-    ensures: StepReached(prologue: prologue, next: scavenging)
+    ensures: StepReached(prologue: prologue, next: still_unarmed)
+}
+
+-- Once both are out of fuel, or have been held out against for seven minutes.
+rule RaidersOutlived {
+    when: prologue: Prologue.raiders_outlived
+    ensures:
+        prologue.probe = FtlProbe.created(
+            region: prologue.region,
+            arrives_at: now + config.arrival_warning,
+            departs_at: now + config.arrival_warning + config.probe_stay,
+            aboard: {},
+            status: arriving
+        )
+        StepReached(prologue: prologue, next: scavenging)
+
+    @guidance
+        -- Only the prologue times a probe to suit the player. Later ones keep their timetable,
+        -- and may arrive with enemies aboard.
 }
 
 rule RaiderBeaten {
