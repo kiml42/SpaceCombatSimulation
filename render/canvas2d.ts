@@ -149,12 +149,13 @@ import {
     TUBE_GLASS,
     TUBE_GLASS_SHOWS,
     TUBE_HEAT,
-    TUBE_SURGE,
+    TUBE_FLECK_DARK,
+    TUBE_FLECK_LIGHT,
     TUBE_TIP,
     tubeNozzle,
     tubeRadius,
     tubeSparks,
-    tubeSurges,
+    tubeFlecks,
 } from "./clawTube.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { tilePattern } from "./tilePattern.js";
@@ -2529,7 +2530,12 @@ function fillTube(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pose: ClawPos
     };
     if (tube.tip > nozzle) {
         if (tube.flow !== TubeFlow.None) band(nozzle, tube.tip, TUBE_BORE * radius, TUBE_FUEL);
-        tubeSurges(spec, tube, (x0, x1) => band(x0, x1, TUBE_BORE * radius, TUBE_SURGE));
+        tubeFlecks(spec, tube, (x0, x1, round, thick, lighter) => {
+            ctx.fillStyle = lighter ? TUBE_FLECK_LIGHT : TUBE_FLECK_DARK;
+            ctx.beginPath();
+            ctx.ellipse(front + (x0 + x1) / 2, sin(round) * (TUBE_BORE * radius - thick), (x1 - x0) / 2, thick, 0, 0, TAU);
+            ctx.fill();
+        });
         const shows = ctx.globalAlpha;
         ctx.globalAlpha = shows * TUBE_GLASS_SHOWS;
         band(nozzle, tube.tip, radius, TUBE_GLASS);

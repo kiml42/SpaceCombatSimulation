@@ -18,6 +18,7 @@ import {
     Quaternion,
     RepeatWrapping,
     Scene,
+    SphereGeometry,
     Vector3,
     type WebGLRenderer,
 } from "three";
@@ -72,11 +73,12 @@ import {
     TUBE_FUEL,
     TUBE_GLASS,
     TUBE_GLASS_SHOWS,
-    TUBE_SURGE,
+    TUBE_FLECK_DARK,
+    TUBE_FLECK_LIGHT,
     TUBE_TIP,
     tubeNozzle,
     tubeRadius,
-    tubeSurges,
+    tubeFlecks,
 } from "../clawTube.js";
 import { parseColour } from "../pixiCanvas.js";
 import { fighterColours, shipColours, teamLivery } from "../teams.js";
@@ -1304,7 +1306,7 @@ class Rods {
         private readonly scene: Scene,
         private readonly material: MeshLambertMaterial,
         taper: number,
-        private readonly shape = new CylinderGeometry(taper, 1, 1, ARM_ROUND, 1),
+        private readonly shape: BufferGeometry = new CylinderGeometry(taper, 1, 1, ARM_ROUND, 1),
     ) {
         this.mesh = this.make();
     }
@@ -1402,10 +1404,11 @@ export class Ships3D {
     private readonly links: Rods;
     private readonly points: Rods;
     private readonly knuckles: Rods;
-    /** Their fuel tubes' clear walls, and the fuel in them and its surges. */
+    /** Their fuel tubes' clear walls, and the fuel in them and its flecks. */
     private readonly glass: Rods;
     private readonly fuel: Rods;
-    private readonly surges: Rods;
+    private readonly lightFlecks: Rods;
+    private readonly darkFlecks: Rods;
 
     constructor(renderer: WebGLRenderer) {
         const steel = (): MeshLambertMaterial => this.dynamic.light(new MeshLambertMaterial({ color: CLAW_ARM }));
@@ -1417,7 +1420,12 @@ export class Ships3D {
         this.glass = flat({ color: TUBE_GLASS, transparent: true, opacity: TUBE_GLASS_SHOWS, depthWrite: false });
         // Lit a little from within, as they would be dark in the wall's shadow.
         this.fuel = flat({ color: TUBE_FUEL, emissive: TUBE_FUEL, emissiveIntensity: 0.35 });
-        this.surges = flat({ color: TUBE_SURGE, emissive: TUBE_SURGE, emissiveIntensity: 0.35 });
+        const flecks = (color: string): Rods => {
+            const material = this.dynamic.light(new MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35 }));
+            return new Rods(this.scene, material, 1, new SphereGeometry(1, ARM_ROUND, 6).scale(1, 0.5, 1));
+        };
+        this.lightFlecks = flecks(TUBE_FLECK_LIGHT);
+        this.darkFlecks = flecks(TUBE_FLECK_DARK);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = PCFShadowMap;
         this.sun.castShadow = true;
@@ -1509,8 +1517,22 @@ export class Ships3D {
                 tube(this.glass, nozzle, tip, radius);
                 tube(this.knuckles, Math.max(nozzle, tip - TUBE_TIP * radius), tip, TUBE_COLLAR * radius);
                 if (flow !== TubeFlow.None) tube(this.fuel, nozzle, tip, TUBE_BORE * radius);
-                // A little wider than the fuel, so they show round it.
-                tubeSurges(spec, pose.tube, (x0, x1) => tube(this.surges, x0, x1, 1.08 * TUBE_BORE * radius));
+                // Over the top half of the fuel, which is all that is seen.
+                tubeFlecks(spec, pose.tube, (x0, x1, round, thick, lighter) => {
+                    // Only a little of it stands out of the fuel, or it would look like beads.
+                    const deep = TUBE_BORE * radius - 0.85 * thick;
+                    const out = Math.sin(round) * deep;
+                    const z0 = mid + Math.cos(round) * deep;
+                    (lighter ? this.lightFlecks : this.darkFlecks).add(
+                        x + x0 * ux - out * uy,
+                        y + x0 * uy + out * ux,
+                        z0,
+                        x + x1 * ux - out * uy,
+                        y + x1 * uy + out * ux,
+                        z0,
+                        thick,
+                    );
+                });
             }
             for (const [side, rise] of CLAW_ARMS) {
                 const arm = side > 0 ? pose.plus : side < 0 ? pose.minus : pose.upright;
@@ -1541,7 +1563,7 @@ export class Ships3D {
     }
 
     private rods(): Rods[] {
-        return [this.links, this.points, this.knuckles, this.glass, this.fuel, this.surges];
+        return [this.links, this.points, this.knuckles, this.glass, this.fuel, this.lightFlecks, this.darkFlecks];
     }
 
     /** How many barrels the instanced mesh has room for, whatever it is drawing this frame. */

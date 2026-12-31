@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clawReach, compileBlueprint, TubeFlow, type ModuleSpec, type ShipView } from "../sim/index.js";
-import { tubeNozzle, tubeRadius, tubeSurges } from "../render/clawTube.js";
+import { tubeNozzle, tubeRadius, tubeFlecks } from "../render/clawTube.js";
 import { armThickness, clawFront, openArm } from "../render/clawArms.js";
 import { type Battle, bendTo, clawPose, hasArms, poseClawsIn, surfaceAhead, tubeTipAt } from "../render/clawPose.js";
 import { shipIn } from "../render/frame.js";
@@ -318,22 +318,23 @@ describe("a claw's fuel tube", () => {
         expect(plus[plus.length - 1]! - armThickness(spec)).toBeGreaterThan(tubeRadius(spec));
     });
 
-    it("shows fuel only while it flows, moving towards the block", () => {
-        const surges = (time: number, flow: TubeFlow): [number, number][] => {
-            const out: [number, number][] = [];
-            tubeSurges(spec, { tip: 1.2, cutting: false, flow, time }, (x0, x1) => out.push([x0, x1]));
+    it("shows flecks only while fuel flows, each moving towards the block", () => {
+        const flecks = (time: number, flow: TubeFlow): number[][] => {
+            const out: number[][] = [];
+            tubeFlecks(spec, { tip: 1.2, cutting: false, flow, time }, (x0, x1, round, thick) => out.push([x0, x1, round, thick]));
             return out;
         };
-        expect(surges(0, TubeFlow.None)).toEqual([]);
-        for (let time = 0; time < 1; time += 0.05) {
-            const now = surges(time, TubeFlow.Fuel);
-            expect(now.length).toBeGreaterThan(0);
-            for (const [x0, x1] of now) {
-                expect(x0).toBeGreaterThanOrEqual(tubeNozzle(spec));
-                expect(x1).toBeLessThanOrEqual(1.2);
-            }
+        expect(flecks(0, TubeFlow.None)).toEqual([]);
+        const now = flecks(1, TubeFlow.Fuel);
+        expect(now.length).toBeGreaterThan(10);
+        for (const [x0, x1] of now) {
+            expect(x0).toBeGreaterThanOrEqual(tubeNozzle(spec));
+            expect(x1).toBeLessThanOrEqual(1.2);
         }
-        const start = (time: number): number => surges(time, TubeFlow.Fuel).at(-1)![0];
-        expect(start(0.01)).toBeLessThan(start(0));
+        // The same fleck a moment on, known by its place round the tube and its thickness.
+        const whole = now.find(([x0, x1]) => x0! > 0.6 && x1! < 1.2)!;
+        const later = flecks(1.01, TubeFlow.Fuel).find((each) => each[2] === whole[2] && each[3] === whole[3])!;
+        expect(later[0]).toBeLessThan(whole[0]!);
+        expect(later[1]! - later[0]!).toBeCloseTo(whole[1]! - whole[0]!, 6);
     });
 });

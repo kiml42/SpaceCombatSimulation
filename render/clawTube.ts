@@ -1,6 +1,7 @@
 import { clawReach, type ModuleSpec, TubeFlow } from "../sim/index.js";
 import { sparksFrom, type SparkVisit } from "./companionWork.js";
 import { RESOURCE_COLOURS } from "./resources.js";
+import { hash } from "./scars.js";
 
 /**
  * The fuel tube down the middle of a claw, as every view draws it: a steel
@@ -23,9 +24,10 @@ export interface TubePose {
 /** What its clear wall is tinted, and how much of that shows. */
 export const TUBE_GLASS = "#cfe3ea";
 export const TUBE_GLASS_SHOWS = 0.35;
-/** The fuel in it, and the brighter surges that show which way it goes. */
+/** The fuel in it, and the lighter and darker flecks that roughen it. */
 export const TUBE_FUEL = RESOURCE_COLOURS.fuel;
-export const TUBE_SURGE = "#a5f5ea";
+export const TUBE_FLECK_LIGHT = "#4bd3c6";
+export const TUBE_FLECK_DARK = "#25aa9e";
 /** What its tip glows while it melts ice. */
 export const TUBE_HEAT = "#ff8a3c";
 
@@ -56,21 +58,33 @@ export function tubeTip(spec: ModuleSpec, stage: number, ahead: number): number 
     return Math.max(nozzle, nozzle + (Math.min(ahead, reach) - nozzle) * eased + sunk);
 }
 
-/** Surges are this many tube radii apart, each this share of that long, and go past this many a second. */
-const SURGE_APART = 3.5;
-const SURGE_LONG = 0.45;
-const SURGE_RATE = 2.2;
+/** Flecks are laid in rows this far apart, so many a row, all moving this fast, in tube radii and tube radii a second. */
+const FLECK_ROWS = 0.5;
+const FLECKS_A_ROW = 4;
+const FLECK_SPEED = 7.5;
+/** How long a fleck is, and how thick either side of its middle, at least and at most, in tube radii. */
+const FLECK_LONG = [0.6, 1.8] as const;
+const FLECK_THICK = [0.07, 0.2] as const;
 
-/** Each surge of fuel in a tube, as where it starts and ends along it, all moving towards the block. */
-export function tubeSurges(spec: ModuleSpec, tube: TubePose, each: (x0: number, x1: number) => void): void {
+/** A fleck in the fuel: its ends along the tube, how far round from the top of it, radians, its half thickness, and whether it is the lighter kind. */
+export type EachFleck = (x0: number, x1: number, round: number, thick: number, light: boolean) => void;
+
+/** The flecks that roughen the fuel flowing in a tube, each keeping its shape as it moves towards the block. */
+export function tubeFlecks(spec: ModuleSpec, tube: TubePose, each: EachFleck): void {
     if (tube.flow === TubeFlow.None) return;
+    const radius = tubeRadius(spec);
     const from = tubeNozzle(spec);
-    const apart = SURGE_APART * tubeRadius(spec);
-    const moved = (tube.time * SURGE_RATE) % 1;
-    for (let k = Math.floor(from / apart); (k - moved) * apart < tube.tip; k++) {
-        const x0 = Math.max(from, (k - moved) * apart);
-        const x1 = Math.min(tube.tip, (k - moved + SURGE_LONG) * apart);
-        if (x1 > x0) each(x0, x1);
+    const apart = FLECK_ROWS * radius;
+    const moved = tube.time * FLECK_SPEED * radius;
+    const between = ([least, most]: readonly [number, number], share: number): number => (least + (most - least) * share) * radius;
+    for (let row = Math.floor((from + moved - FLECK_LONG[1] * radius) / apart) - 1; row * apart - moved < tube.tip; row++) {
+        for (let k = 0; k < FLECKS_A_ROW; k++) {
+            const start = (row + hash(row, k, 41)) * apart - moved;
+            const x0 = Math.max(from, start);
+            const x1 = Math.min(tube.tip, start + between(FLECK_LONG, hash(row, k, 42)));
+            if (x1 <= x0) continue;
+            each(x0, x1, Math.PI * (hash(row, k, 43) - 0.5), between(FLECK_THICK, hash(row, k, 44)), hash(row, k, 45) < 0.5);
+        }
     }
 }
 
