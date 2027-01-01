@@ -110,16 +110,16 @@ describe("a claw", () => {
     });
 
     it("is likelier to take torn metal than sound", () => {
-        expect(clawRate(1, CLAW_FIRM, 0)).toBeCloseTo(CLAW_GRIP_RATE, 9);
-        expect(clawRate(0, CLAW_FIRM, 0)).toBeGreaterThan(clawRate(1, CLAW_FIRM, 0));
+        expect(clawRate(1, 1, CLAW_FIRM)).toBeCloseTo(CLAW_GRIP_RATE, 9);
+        expect(clawRate(0, 1, CLAW_FIRM)).toBeGreaterThan(clawRate(1, 1, CLAW_FIRM));
     });
 
-    it("is likeliest to close pressed in firmly, but not harder than its arms can stop", () => {
-        const best = clawRate(1, CLAW_FIRM, 0);
-        expect(clawRate(1, 0, 0)).toBeGreaterThan(0);
-        expect(clawRate(1, 0, 0)).toBeLessThan(best / 2);
-        expect(clawRate(1, 10 * CLAW_FIRM, 0)).toBeCloseTo(best, 9);
-        expect(clawRate(1, 10 * CLAW_FIRM, 1)).toBeLessThan(best / 2);
+    it("is likelier to close the further in its arms are, and the more firmly pressed", () => {
+        const best = clawRate(1, 1, CLAW_FIRM);
+        expect(clawRate(1, 0.5, CLAW_FIRM)).toBeCloseTo(best / 2, 9);
+        expect(clawRate(1, 1, 0)).toBeGreaterThan(0);
+        expect(clawRate(1, 1, 0)).toBeLessThan(best / 2);
+        expect(clawRate(1, 2, 10 * CLAW_FIRM)).toBeCloseTo(best, 9);
     });
 });
 

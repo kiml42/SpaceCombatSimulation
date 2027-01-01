@@ -1133,12 +1133,10 @@ inside any one file is not contiguous.
   slack when the claw is destroyed and stay where they were when no working core reaches it or its fittings are
   going in or out. Their movement is only drawn (`render/clawPose.ts`): each spreads as something
   comes in ahead and draws in as it sinks among them, its point kept on the surface. It closes on whatever its arms meet within 45° — a
-  wreck's or an enemy's module, sound or torn, never a friend still under control — once they have sunk
-  `CLAW_GRIP_DEPTH` of their reach in (§4 Collision), or have stopped short of it, so a slow or light ship takes
-  hold too. **Whether it closes is rolled all the while its arms are in** (`clawRate`), up to `CLAW_GRIP_RATE` times a
+  wreck's or an enemy's module, sound or torn, never a friend still under control. **Whether it closes is rolled all the while its arms are in** (`clawRate`), up to `CLAW_GRIP_RATE` times a
   second on a sound module and twice that on a spent one, so one that stays in contact takes hold and one that bounces
-  off seldom does. It closes most readily pressed in firmly, at `CLAW_FIRM` or more for each metre of its width: less so barely
-  touching, and less the nearer it comes to being more than its arms can stop. Driven past the depth it closes at, its
+  off seldom does, the less so the faster it came, having less time in. It closes most readily with its arms `CLAW_GRIP_DEPTH` of their
+  reach in (§4 Collision) and pressed in at `CLAW_FIRM` or more for each metre of its width. Driven deeper than that, its
   arms bend, which damages it, and one going in too fast for them to stop hits with its block. So a pilot leans on a
   claw that is in, for `CLAW_LEAN_TIME`, before backing off to come again. Closing takes `CLAW_BITE` of the module's capacity, and the two become one body joined by a
   seam across the claw's whole jaw that holds `DOCK_HOLD` times a hook's. Where there is fuel to be had, tank or
@@ -1177,7 +1175,7 @@ inside any one file is not contiguous.
   grip it, drink it and take it apart. A claw goes only for what it shares a layer with: a thin one never for a fighter or a piece of one, which flies above the deck. The time to take it
   apart is reckoned at its robots' `ROBOT_REPAIR_RATE`. The claw grips it and holds on while its robots work. It points
   its claw at the source and comes in down a stopping curve that ends not at rest but at
-  `(CLAW_SPEED_LOW + CLAW_SPEED_HIGH) / 2`, planned on the thrust it actually has astern; touching without taking hold, it backs off for
+  `clawArrival`, planned on the thrust it actually has astern; touching without taking hold, it backs off for
   `CLAW_RETRY` and comes again. A ship under control and larger than itself lying across its way — the friend
   it has just left, say — it first circles outside that ship's radius, as a fighter does a carrier for a pad,
   until the line is clear; not one so near the source that circling it would reach the source, nor a rival
