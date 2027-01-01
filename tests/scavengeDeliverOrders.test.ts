@@ -73,12 +73,12 @@ describe("a ship told to scavenge", () => {
         expect(learns()).toBe(team === 1);
     });
 
-    it("keeps hold of an enemy out of fuel that can still shoot, and takes it apart", () => {
+    it.each([0, 2, 3.9, 4.7])("keeps hold of an enemy out of fuel that can still shoot, and takes it apart, facing %f", (angle) => {
         const empty = (m: Placement): Placement => ("kind" in m && m.kind === "core" ? { ...m, fill: 0 } : m);
         const dry = { ...HEAVY_RAIDER, modules: HEAVY_RAIDER.modules.map(empty) };
         const run = makeBattle({ seed: 1 }, (ships, world) => {
             const s = ships.spawn(world, { design: compileBlueprint(CLAWED), x: -200, y: 30, angle: 0 });
-            const w = ships.spawn(world, { design: compileBlueprint(dry), x: 0, y: 0, angle: 2, team: 1 });
+            const w = ships.spawn(world, { design: compileBlueprint(dry), x: 0, y: 0, angle, team: 1 });
             return { s, w };
         });
         const { ships } = run;

@@ -1166,7 +1166,7 @@ inside any one file is not contiguous.
   not gone for, nor one spinning so fast that being carried round with it at its gate would take more than
   half its thrust towards its jaws (`SPIN_HOLD`), the pull in that carries it round. **It goes for metal too**, with robots of its own, once its claw's piece of hull is down to
   `scavengeMetalBelow` of a full load of metal (zero, never, by default), until its holds are full: a wreck,
-  a hulk nobody is mending, or an enemy that can no longer move, is then worth what its robots would bring home of it as well, its mass less
+  a hulk nobody is mending, or an enemy that can no longer move, armed or not, is then worth what its robots would bring home of it as well, its mass less
   its fuel and `DISASSEMBLY_WASTE`, counted at `fuelPerMetal` kilograms of fuel a kilogram (one by default),
   since whether a tonne of metal is worth a tonne of fuel depends on which is scarce. The stock **Salvager**
   flies it: a claw on the bow, a robot bay, and two holds sent out empty, going for metal below nine tenths
