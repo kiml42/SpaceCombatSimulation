@@ -339,6 +339,7 @@ export class ThreeCanvas {
         core: readonly [number, number, number],
         cut: readonly [number, number, number],
         side: FlameHalf,
+        throat = 0,
     ): void {
         const { m, globalAlpha } = this.state;
         this.volumes.flame(
@@ -353,6 +354,7 @@ export class ThreeCanvas {
             core,
             cut,
             side,
+            throat,
         );
     }
 
