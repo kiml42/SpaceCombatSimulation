@@ -4,7 +4,7 @@ import { NO_TARGET } from "../sim/ships.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE, GUNSHIP, SALVAGER, SCAVENGER, TANKER } from "../scenarios/blueprints.js";
 import { give } from "../scenarios/commands.js";
-import { RAIDER_SHIP } from "../scenarios/prologue.js";
+import { CLAWED, HEAVY_RAIDER, RAIDER_SHIP } from "../scenarios/prologue.js";
 import { PICKET } from "../scenarios/tanker.js";
 
 /** Ships told to fill their claws, or to give a friend what they can spare (ROADMAP.md §8 step 14, slice 2). */
@@ -71,6 +71,27 @@ describe("a ship told to scavenge", () => {
         const learns = (): boolean => (ships.takenApart[run.s]!.hullGun?.parts ?? 0) > 0.9;
         runUntil(run, learns, 240);
         expect(learns()).toBe(team === 1);
+    });
+
+    it("keeps hold of an enemy out of fuel that can still shoot, and takes it apart", () => {
+        const empty = (m: Placement): Placement => ("kind" in m && m.kind === "core" ? { ...m, fill: 0 } : m);
+        const dry = { ...HEAVY_RAIDER, modules: HEAVY_RAIDER.modules.map(empty) };
+        const run = makeBattle({ seed: 1 }, (ships, world) => {
+            const s = ships.spawn(world, { design: compileBlueprint(CLAWED), x: -200, y: 30, angle: 0 });
+            const w = ships.spawn(world, { design: compileBlueprint(dry), x: 0, y: 0, angle: 2, team: 1 });
+            return { s, w };
+        });
+        const { ships } = run;
+        give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.w }, append: false });
+        const held = (): boolean => ships.body(run.s) === ships.body(run.w);
+        runUntil(run, held, 120);
+        expect(held()).toBe(true);
+        expect(ships.canShoot(run.w)).toBe(true);
+        for (let t = 0; t < 30 * 60; t++) {
+            run.step();
+            expect(held()).toBe(true);
+        }
+        expect(Object.values(ships.takenApart[run.s]!).some((kind) => kind.parts > 0)).toBe(true);
     });
 
     it("does not count a gun platform built without engines as out of fuel", () => {
