@@ -50,6 +50,7 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
     const b = bodies.indexOf(ships.bodyIds[i]!);
     // Back to what it was told to scavenge, which it has kept hold of all along.
     if (shipOrders.holdOrder(ships, i) === 0) ships.salvaging[i] = shipClaw.heldBy(ships, i, b);
+    else if (ships.errandOf(i) === "scavenge" && ships.mooredClaw[i]! >= 0 && !ships.sentAway(i)) ships.salvaging[i] = ships.parkedOn[i]!;
     const held = ships.salvaging[i]!;
     const hb = held !== NO_TARGET && ships.alive[held] === 1 ? bodies.indexOf(ships.bodyIds[held]!) : -1;
     // On an errand, it takes on or gives all it can whatever its doctrine's thresholds.
@@ -68,8 +69,9 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
     }
     if (errand !== undefined && ships.errandDocked[i] === 1) {
         // Let go: it has had all that dock or source would give, or given all it
-        // could. Sent nowhere in particular, it scavenges or delivers on.
-        if (ordered || only !== NO_TARGET) {
+        // could. Sent nowhere in particular, it scavenges or delivers on, and a
+        // wreck it was told to scavenge has only been knocked out of its claw.
+        if (ordered || (only !== NO_TARGET && !toldToHold(ships, i, only))) {
             finishErrand(ships, i);
             return;
         }
@@ -152,10 +154,12 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
     // Mending only makes it more whole, so nothing need hold it to the trip.
     const hurt =
         repairs && (ordered ? wholeness(ships, b, i) < 1 : wholeness(ships, b, i) <= approach.repairBelow || disarmed(ships, i, b));
+    // Its holds full, it still goes for a wreck it was told to, to have by it for when they are not.
+    const toHold = scavengeOrder && toldToHold(ships, i, only);
     const going = ordered
         ? room > 0 || metalRoom > 0 || recharging || hurt
         : scavengeOrder
-          ? room > 0 || metalRoom > 0
+          ? room > 0 || metalRoom > 0 || toHold
           : thirsty ||
             empty ||
             hungry ||
@@ -194,9 +198,11 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
                 ships.dockPort[i]! >= 0 ||
                 ships.shipByBody[hb] !== held ||
                 !(
-                    (room > 0 && fuelOffered(ships, i, held, hb)) ||
-                    (metalRoom > 0 && strippableWreck(ships, i, held)) ||
-                    (anchors && ships.isAsteroid(held))
+                    ((room > 0 || toHold) && fuelOffered(ships, i, held, hb)) ||
+                    ((metalRoom > 0 || (toHold && strips)) && strippableWreck(ships, i, held)) ||
+                    (anchors && ships.isAsteroid(held)) ||
+                    // A claw alone melts ice out.
+                    (toHold && ships.isAsteroid(held) && rockHeld(ships, hb, ships.designs[held]!).ice > 0)
                 );
         if (lost && scavengeOrder && only !== NO_TARGET) {
             // Gone, or with nothing more to give: what it was sent to is done with.
@@ -278,6 +284,26 @@ export function fuelOffered(ships: Ships, i: number, t: number, tb: number): boo
 export function sentToDrink(ships: Ships, i: number, t: number): boolean {
     const given = ships.getCurrentOrder(i);
     return given?.errand === "scavenge" && given.target === t;
+}
+
+/** Whether ship `i` is at work on an order to scavenge `t` by name, and `t` is a wreck, an enemy or a rock: it holds on to that until told otherwise. */
+export function toldToHold(ships: Ships, i: number, t: number): boolean {
+    return t !== NO_TARGET && sentToDrink(ships, i, t) && drinkable(ships, i, t);
+}
+
+/**
+ * Whether ship `i`, with `source` in the claw at `claw` of body `b` and nothing it can take from it now, holds on because
+ * it was told to scavenge it. Sent nowhere in particular, it does while there is more there than it has room for, and
+ * otherwise goes on to the next. A friend still flying it lets go of once that has no more than its reserve.
+ */
+export function keepsHold(ships: Ships, b: number, i: number, source: number, claw: number, fuel: number): boolean {
+    const at = shipOrders.holdOrder(ships, i);
+    if (at < 0 || (source !== i && !drinkable(ships, i, source))) return false;
+    if (at > 0) return true;
+    if (ships.getCurrentOrder(i)!.target === NO_TARGET && !(fuel > 0)) {
+        if (!shipRebuild.hasRobots(ships, b, i) || !shipRebuild.strippable(ships, i, b, ships.hullDesign[b]!, claw, true)) return false;
+    }
+    return shipOrders.carryOn(ships, i, true);
 }
 
 export function canDeliver(ships: Ships, b: number, port: number, above: number): boolean {
@@ -718,8 +744,8 @@ export function heldRock(ships: Ships, bodies: Bodies, f: number): number {
 /**
  * Work the rock moored ship `f` holds, and say whether it keeps hold: its
  * robots taking it apart while its holds have room, or its claw melting
- * the ice out. It lets go once neither can, or it is given an order, when
- * its robots are back; at once if its claw can no longer grip or what it
+ * the ice out. Told to mine it, it keeps hold when neither can. Otherwise it lets go then, or once it is given another
+ * order, when its robots are back; at once if its claw can no longer grip or what it
  * held is gone; and, unless it is anchored to build, once an armed enemy is
  * in reach, waiting only for its companion. Its tube comes in before it goes.
  */
@@ -745,20 +771,30 @@ export function tendMoored(ships: Ships, world: World, f: number): boolean {
     if (!ordered && heatAcross(ships, bodies, fb, claw, cb, held, working * world.dt)) return true;
     // Anchored while it builds, it holds on until what it builds is let go.
     if (!ordered && shipBuild.wantsAnchor(ships, bodies, f)) return true;
+    if (!ordered && keepsRock(ships, f, fb, claw, cb)) return true;
     // Done, but for its robots out on the rock, which it waits for.
     if (!shipRobots.anyAway(ships, fb, f)) return ships.clawTubes.drawIn(fb, claw);
     shipRobots.recallAway(ships, fb, ships.hullDesign[fb]!, f, cb);
     return true;
 }
 
+/** As `keepsHold`, for the rock, body `cb`, ship `f` is moored to. It takes no rock along: any order queued next parts them. */
+function keepsRock(ships: Ships, f: number, fb: number, claw: number, cb: number): boolean {
+    const given = ships.getCurrentOrder(f);
+    if (given?.errand !== "scavenge") return false;
+    if (given.target === NO_TARGET && !(shipRebuild.hasRobots(ships, fb, f) && strippableAcross(ships, f, fb, claw, cb, true)))
+        return false;
+    return shipOrders.carryOn(ships, f, false);
+}
+
 /**
  * Whether moored ship `f`'s robots could take anything of its rock, body
  * `cb`, apart for what the holds on its claw's piece of hull, at `into` of
- * body `fb`, have room for.
+ * body `fb`, have room for, or `roomy`, were there room.
  */
-export function strippableAcross(ships: Ships, f: number, fb: number, into: number, cb: number): boolean {
-    const metalRoom = ships.metal.pieceRoom(fb, into) > ROBOT_SPENT;
-    const fuelRoom = ships.fuel.pieceRoom(fb, into) > ROBOT_SPENT;
+export function strippableAcross(ships: Ships, f: number, fb: number, into: number, cb: number, roomy = false): boolean {
+    const metalRoom = roomy || ships.metal.pieceRoom(fb, into) > ROBOT_SPENT;
+    const fuelRoom = roomy || ships.fuel.pieceRoom(fb, into) > ROBOT_SPENT;
     if (!metalRoom && !fuelRoom) return false;
     const rd = ships.hullDesign[cb];
     if (rd === null || rd === undefined) return false;

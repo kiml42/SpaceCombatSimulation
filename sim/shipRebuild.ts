@@ -521,11 +521,11 @@ export function refitInPlace(ships: Ships, world: World, b: number, m: number, i
 /**
  * Whether ship `owner` has wreckage on body `b` its robots could take apart,
  * one that can come off without cutting the rest loose (`staysWhole`), and
- * room in the holds on its piece of hull at module `into` to bring it home to.
+ * room in the holds on its piece of hull at module `into` to bring it home to, or `roomy`, were there room.
  */
-export function strippable(ships: Ships, owner: number, b: number, design: ShipDesign, into: number): boolean {
-    const metalRoom = ships.metal.pieceRoom(b, into) > ROBOT_SPENT;
-    const fuelRoom = ships.fuel.pieceRoom(b, into) > ROBOT_SPENT;
+export function strippable(ships: Ships, owner: number, b: number, design: ShipDesign, into: number, roomy = false): boolean {
+    const metalRoom = roomy || ships.metal.pieceRoom(b, into) > ROBOT_SPENT;
+    const fuelRoom = roomy || ships.fuel.pieceRoom(b, into) > ROBOT_SPENT;
     if (!metalRoom && !fuelRoom) return false;
     for (let m = 0; m < design.modules.length; m++) {
         if (wreckage(ships, owner, b, m) && comesOff(ships, owner, b, design, m) && minable(design, m, metalRoom, fuelRoom)) return true;

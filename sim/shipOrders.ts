@@ -254,6 +254,31 @@ export function holdOrder(ships: Ships, i: number): number {
 }
 
 /**
+ * Ship `i`, scavenging what it holds, can take no more of it for now: on to the orders queued behind that one, if any.
+ * The wreck comes along on those it can be held through (`orderHolding`), and is let go for the next it cannot. Says
+ * whether it keeps hold.
+ */
+export function carryOn(ships: Ships, i: number, tows: boolean): boolean {
+    const orders = ships.orders[i]!;
+    if (orders.length === 1) return true;
+    let past = 1;
+    if (tows) while (past < orders.length && takesAlong(orders[past]!)) past++;
+    const scavenging = orders[0]!;
+    shipForage.finishErrand(ships, i);
+    if (past === 1) {
+        letGo(ships, i);
+        return false;
+    }
+    orders.splice(past - 1, 0, scavenging);
+    return true;
+}
+
+/** Whether a ship keeps hold of what it was told to scavenge to do this. */
+function takesAlong(order: Order): boolean {
+    return order.errand === undefined && !order.ram && order.flee !== true;
+}
+
+/**
  * Give ship `i` an order to fight or fly, which `push` adds, after its others or instead of them. Told to scavenge what
  * is in its claw, it keeps that order last, so it takes the wreck along and carries on with it afterwards.
  */
@@ -389,7 +414,8 @@ export function pushDock(ships: Ships, i: number, friend: number): boolean {
  * Add an order to fill its claw: from `source` (a wreck, an enemy, a friend
  * out of control, or one still flying, which gives only fuel above its own
  * reserve), or with `NO_TARGET` from source after source as its doctrine
- * would choose, until it is full. False, and nothing added, for a ship with
+ * would choose. A wreck or rock named is held until the ship is told otherwise, its holds full or
+ * not (`shipForage.keepsHold`). False, and nothing added, for a ship with
  * no claw, or a source on no side.
  */
 export function pushScavenge(ships: Ships, i: number, source: number): boolean {
@@ -399,7 +425,17 @@ export function pushScavenge(ships: Ships, i: number, source: number): boolean {
         (source === i || ships.alive[source] !== 1 || (ships.team[source] === NEUTRAL_TEAM && !ships.isAsteroid(source)))
     )
         return false;
-    return pushErrand(ships, i, "scavenge", source);
+    if (!pushErrand(ships, i, "scavenge", source)) return false;
+    // A claw already drawing its tube in to let go of it does not after all.
+    const b = ships.bodyStore === null ? -1 : ships.bodyStore.indexOf(ships.bodyIds[i]!);
+    if (b < 0) return true;
+    if (ships.mooredClaw[i]! >= 0) ships.clawTubes.hold(b, ships.mooredClaw[i]!);
+    else if (holdOrder(ships, i) >= 0) {
+        for (const seam of ships.hullDesign[b]!.seams!) {
+            if (seam.dock === "claw" && ships.pilotAt(b, seam.a) === i) ships.clawTubes.hold(b, seam.a);
+        }
+    }
+    return true;
 }
 
 /**
