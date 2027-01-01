@@ -81,6 +81,8 @@ export interface SceneStep {
     readonly fetch?: Fetch;
     /** What else happens as it begins, once who arrives is there. */
     readonly begins?: Orders;
+    /** What else happens while it is played, asked each time the battle is looked at: nothing, most of the time. */
+    readonly keeps?: Orders;
     readonly goal: Goal;
 }
 
@@ -353,6 +355,10 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
                 this.lost = lossOf(player) ?? (this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
             }
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) fetchBack(this);
+            if (step?.keeps !== undefined && this.ran % LOOK_EVERY === 0) {
+                const player = look(this);
+                if (player !== undefined) for (const command of step.keeps(player, seen)) give(this, command);
+            }
             if (step === undefined || !met(step.goal, this)) return;
             goOn(this);
             this.begin();

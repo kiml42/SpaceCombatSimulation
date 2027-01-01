@@ -165,6 +165,13 @@ describe("the prologue", () => {
             expect(run.playing).toBe(stepAt("left_behind"));
             while (!run.probe.here) run.step();
             expect(run.playing).toBe(stepAt("gunship_beaten"));
+            // Missed as well, it is followed by another.
+            while (!run.probe.coming) run.step();
+            for (let i = 0; i < 60; i++) run.step();
+            const then = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells, undefined, run.probe);
+            expect(steps[run.playing]!.remarks!(shipIn(then, PLAYER)!, then, spentOn(run))).toContain("gone without us too");
+            while (!run.probe.here) run.step();
+            expect(run.playing).toBe(stepAt("gunship_beaten"));
             bodies.x[b] = run.probe.middle.x + 80;
             bodies.y[b] = run.probe.middle.y;
             while (run.probe.here) run.step();

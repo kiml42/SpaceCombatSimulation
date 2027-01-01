@@ -897,6 +897,13 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "And there's another ring. Same as before: out of it until the probe lands, then all of us inside before it goes.",
         ],
         begins: callProbe,
+        // However many go without them, there is always another.
+        keeps: (player, seen) => (isLeftBehind(seen) && seen.jump!.age > FLASH_FADES ? callProbe(player, seen) : []),
+        remarks: (_, { probe }, spent) =>
+            probe?.coming === true && spent > PROBE_STOP.comesIn + PROBE_STOP.stays && probe.seconds > PROBE_STOP.comesIn - 20
+                ? "That one's gone without us too. There's another ring, though. They must run to a timetable."
+                : undefined,
+        remarksAgain: true,
         // Worded afresh, as nothing is said twice.
         hints: [
             {
