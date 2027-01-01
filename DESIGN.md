@@ -1371,7 +1371,7 @@ inside any one file is not contiguous.
   complexity and a Catamaran's main engine almost all mass, so small parts are slow to replace without large
   repairs slowing much: it adds 7% to the `mending` scenario.
   **Robots take apart what is not their ship's own**, once nothing is left to mend or rebuild: hull on the
-  same body that nobody flies, that a ship with no control, or an enemy that can neither move nor shoot, flies and no robots of its own are mending, or a
+  same body that nobody flies, that a ship with no control, or an enemy that can no longer move, armed or not, flies and no robots of its own are mending, or a
   piece their own ship hooked on rather than set out with — never any other ship under control, friend or foe, nor
   one being built on a pad or slipway, which has no working core or robots of its own yet either, save a ship
   lodged on the rock a moored ship mines: an enemy's whatever it can still do, a friend's once it is mission
