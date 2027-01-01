@@ -343,6 +343,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 wantAngle = atan2(ROUTE.y - bodies.y[b]!, ROUTE.x - bodies.x[b]!) - jaws;
             } else {
                 const standOff = ships.now - ships.touchedSource[i]! < CLAW_RETRY / dt;
+                const clawIn = !standOff && ships.now - ships.clawInAt[i]! < 3;
                 let radial: number;
                 // Lining up square takes turning both ways: one that cannot stop a turn closes on the middle.
                 // So does one whose source spins too fast to line up with, taking whichever face comes round to it,
@@ -363,10 +364,10 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                     wantAngle = ships.gripHeading;
                 } else {
                     wantAngle = shipClaw.jawsBearing(ships, bodies, i, b, tb, claw) - jaws;
-                    const backs = !onward && !ships.isAsteroid(target) && shipClaw.backsOff(ships, bodies, i, b, tb);
+                    const backs = !onward && !clawIn && !ships.isAsteroid(target) && shipClaw.backsOff(ships, bodies, i, b, tb);
                     radial = shipClaw.grapple(ships, bodies, i, b, tb, claw, wantAngle, standOff || backs);
                     const burn =
-                        (sidelong && onward) || backs || ships.isAsteroid(target)
+                        (sidelong && onward) || backs || clawIn || ships.isAsteroid(target)
                             ? NaN
                             : shipClaw.turnToBurn(ships, bodies, i, b, tb, claw, sidelong, onward);
                     if (burn === burn) {
@@ -374,6 +375,12 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                         ships.gripClosing[i] = shipClaw.TURNED_TO_BURN;
                     } else if (backs) ships.gripClosing[i] = shipClaw.BACKING_OFF;
                     else ships.gripClosing[i] = shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) ? shipClaw.GOING_STRAIGHT_IN : 0;
+                }
+                // With its claw in, it leans on it until it closes.
+                if (clawIn && onward) {
+                    const bow = bodies.angle[b]! + jaws;
+                    ships.urgeVx += cos(bow) * CLAW_LEAN * ships.urgeWeight;
+                    ships.urgeVy += sin(bow) * CLAW_LEAN * ships.urgeWeight;
                 }
                 // An asteroid comes on in its orbit: match its motion on the mains first, then turn the jaws to it.
                 if (ships.isAsteroid(target)) wantAngle = shipClaw.matchOrbit(ships, bodies, i, b, tb, wantAngle, radial);
@@ -2680,6 +2687,9 @@ const THEIR_CIRCLE: HitCircle = { x: 0, y: 0, vx: 0, vy: 0, r: 0 };
 const CORNER_FLOOR = 0.1;
 
 /** The corner a ship closing on its target makes for, when it has one. */
+/** How much faster than it means to touch down a pilot pushes on once its claw is in, m/s, to lean on it. */
+const CLAW_LEAN = 1;
+
 const ROUTE: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
 
 /** Fly body `b` through `at` at `speed` relative to it, not stopping there, wanting it by `weight`. */
