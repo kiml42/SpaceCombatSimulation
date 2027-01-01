@@ -141,6 +141,42 @@ export const PlentyOfMetal: Story = {
     },
 };
 
+/** Changing what a part is told to do takes no work; changing how it is made says it will be rebuilt, until it is changed back. */
+export const RebuiltForASetting: Story = {
+    args: { ...InABattle.args, onSwing: fn(() => Promise.resolve()) },
+    play: async ({ args, canvasElement }) => {
+        await waitFor(() => expect(canvasElement.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
+        const seat = mocked(args.onSwing!).mock.calls[0]![0]!;
+        const fin = args.blueprint.modules.find((part) => "kind" in part && part.kind === "tank" && part.y === 6.5)!;
+        const at = fromFrame(args.battle!.frame, fin.x, fin.y);
+        const across = toFrame(seat, at.x, at.y);
+        const view = canvasElement.querySelector("#refitView")!;
+        // A pointer that isn't real can't be captured.
+        view.setPointerCapture = () => {};
+        const press = { clientX: seat.left + across.x * seat.scale, clientY: seat.top - across.y * seat.scale };
+        await userEvent.pointer([{ keys: "[MouseLeft]", target: view, coords: press }]);
+        const set = async (id: string, value: string): Promise<void> => {
+            const box = await waitFor(() => {
+                const found = canvasElement.querySelector<HTMLInputElement>(id);
+                if (found === null) throw new Error(`no ${id}`);
+                return found;
+            });
+            await userEvent.clear(box);
+            await userEvent.type(box, value);
+        };
+        await userEvent.click(await within(canvasElement).findByText("More settings"));
+        await set("#propPriority", "7");
+        await expect(canvasElement.querySelector("#propPriority")).toHaveValue(7);
+        await expect(canvasElement.querySelector("#rebuilt")).toBeNull();
+        await expect(canvasElement.querySelector("#refit")).toBeNull();
+
+        await set("#propReinforcement", "2");
+        await waitFor(() => expect(canvasElement.querySelector("#rebuilt")).toHaveTextContent("because you changed its reinforcement."));
+        await set("#propReinforcement", "1");
+        await waitFor(() => expect(canvasElement.querySelector("#rebuilt")).toBeNull());
+    },
+};
+
 /** Held to what is unlocked, with what is known of but locked there to be seen, and the rest left out. */
 export const Locked: Story = {
     args: { unlocked: ["engine"], known: { hullGun: 0.4 } },

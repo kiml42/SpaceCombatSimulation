@@ -242,6 +242,7 @@ export function ShipWorkbench({
                                         key={panelKey}
                                         editing={editing}
                                         spec={placement}
+                                        standing={drawing?.refit !== undefined}
                                         library={library}
                                         inFleet={inFleet}
                                         allowed={allowed}

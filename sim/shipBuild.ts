@@ -45,8 +45,8 @@ import { NONE } from "./none.js";
 /**
  * Refit ship `i` to `to`, a design compiled from a blueprint: from now on it
  * builds to that rather than to what it set out as. A module of its hull
- * that is a module of `to` by key (`ShipDesign.keys`), laid out the same, is
- * kept as that module; the rest of its own hull comes down, and what `to`
+ * that is a module of `to` by key (`ShipDesign.keys`), made the same, is
+ * kept as that module, with the settings it has there (`refitSettings.ts`); the rest of its own hull comes down, and what `to`
  * has that it has not is built, as robots build back what a ship has lost,
  * building before taking down, and a wall waiting while anything of its own
  * hull is in the way. Its cores, robot bays and generators come down last

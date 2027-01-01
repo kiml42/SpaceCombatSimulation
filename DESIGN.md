@@ -1342,10 +1342,13 @@ inside any one file is not contiguous.
   is hit is mended before any more is built, and one cut away again is lost again. Each hull of the Catamaran carries a bay, a hold and a generator enough to rebuild the
   other, so either half of one cut in two grows back into the whole ship, in about three quarters of an hour.
   **A ship can be refitted to another design** (`Ships.refit`, a command), and from then on builds to it:
-  a module of its hull that is a module of the new design by key (`ShipDesign.keys`) and laid out the same
-  is kept, as that module, and failing a key, one laid out the same that nothing else is kept as, so a
-  module moved out of an assembly is kept too; what the new design has that the hull has not, its robots build, as they build
-  back what is lost; and the rest of its own hull is wreckage to them, taken down as a wreck is, a module
+  a module of its hull that is a module of the new design by key (`ShipDesign.keys`) and made the same
+  is kept, as that module, and failing a key, one made the same that nothing else is kept as, so a
+  module moved out of an assembly is kept too. Its **settings** (`sim/refitSettings.ts`) are not how it is made, and
+  change at once with no work: its doctrine, priorities, main battery and weapon engine marks, what a gun's shells are
+  set to, a turret's traverse limits, and what a pad or slipway builds. Changing anything else rebuilds it, which the ship
+  editor in a battle says on the module's panel as it is changed. What the new design has that
+  the hull has not, its robots build, as they build back what is lost; and the rest of its own hull is wreckage to them, taken down as a wreck is, a module
   at a time from the far end inwards. Building comes first, as it does before taking a wreck apart, but not
   where anything of the hull is in the way: that comes down first, and a wall waits while anything is. A
   module coming down first pours what it holds — fuel, metal and charge — into the rest of the stores on its
