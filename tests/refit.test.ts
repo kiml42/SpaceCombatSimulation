@@ -313,6 +313,36 @@ describe("a refit taking a tank down", () => {
         expect(run.ships.currentStructure(run.a).modules.filter((m) => m.spec.kind === "tank").length).toBe(1);
         expect(run.ships.fuel.left(b())).toBeCloseTo(before, 6);
     });
+
+    it("keeps emptying it into the rest as they make room, before it comes down", () => {
+        const tank = { kind: "tank", y: 3.5, length: 5, width: 4 } as const;
+        const tanked = settleIds({
+            ...MENDER,
+            name: "Tanked",
+            modules: [...MENDER.modules, { ...tank, x: 9, fill: 0.9 }, { ...tank, x: 14 }, { ...tank, x: 19 }],
+        });
+        const lighter: Blueprint = { ...tanked, name: "Lighter", modules: tanked.modules.slice(0, -2) };
+        const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => ({
+            a: ships.spawn(world, { design: compileBlueprint(tanked), x: 0, y: 0 }),
+        }));
+        const { ships } = run;
+        const b = run.world.bodies.indexOf(ships.body(run.a));
+        const tanks = ships.currentStructure(run.a).modules.flatMap(({ spec }, m) => (spec.kind === "tank" && spec.y > 1 ? [m] : []));
+        const [stays, ...go] = tanks.sort(
+            (p, q) => ships.currentStructure(run.a).modules[p]!.x - ships.currentStructure(run.a).modules[q]!.x,
+        );
+        const held = (): number => go.reduce((sum, m) => sum + ships.fuel.held(b, m), 0);
+        const room = ships.fuel.held(b, go[0]!) - ships.fuel.held(b, stays!);
+        const before = held();
+        expect(room).toBeGreaterThan(1);
+        expect(ships.refit(run.world, run.a, compileBlueprint(lighter))).toBeNull();
+        run.step();
+        expect(held()).toBeCloseTo(before - room, 3);
+        // More room made, and more goes in.
+        ships.fuel.setHeld(b, stays!, ships.fuel.held(b, stays!) - 100);
+        run.step();
+        expect(held()).toBeCloseTo(before - room - 100, 3);
+    });
 });
 
 describe("a refit between the Catamaran and the Beam Catamaran", () => {

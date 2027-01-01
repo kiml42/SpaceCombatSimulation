@@ -1353,10 +1353,14 @@ inside any one file is not contiguous.
   editor in a battle says on the module's panel as it is changed. What the new design has that
   the hull has not, its robots build, as they build back what is lost; and the rest of its own hull is wreckage to them, taken down as a wreck is, a module
   at a time from the far end inwards. Building comes first, as it does before taking a wreck apart, but not
-  where anything of the hull is in the way: that comes down first, and a wall waits while anything is. A
-  module coming down first pours what it holds — fuel, metal and charge — into the rest of the stores on its
+  where anything of the hull is in the way: that comes down first, and a wall waits while anything is. Its own hull
+  comes down before a wreck does, as far as there is room round it for the robots, whatever `stripPriority` says. What is to come
+  down empties its fuel and metal into what stays whenever that has room, from the moment the refit is ordered, and a
+  module coming down first pours the rest of what it holds, charge too, into the other stores on its
   piece of hull, as far as they have room (`Store.spill`), and what its robots bring home that the holds
-  have no room for is thrown away. A module whose walls, shape, place and mass, are those of one the new
+  have no room for is thrown away. A refit leaves the working guns on that piece the metal to go on firing for
+  `AMMO_KEPT`, 10 seconds, or one shot if that is more (`ammoReserve`): its robots build only with what is over that, and with
+  nothing to salvage it waits part built. Mending may still use it. A module whose walls, shape, place and mass, are those of one the new
   design builds there is refitted in place instead: its fittings come out and the new ones go in, so a
   turret that could not come down without cutting loose what is built on beyond it becomes a beam turret.
   A refit may move or replace its cores and robot bays: they and its
@@ -1394,8 +1398,8 @@ inside any one file is not contiguous.
   doctrine's `stripPriority` (0 by default), crowd first onto the parts with the highest `priority`: a wreck's
   gun before its plating. Its own hull, coming down in a refit, is not taken in that order. What comes off goes into the robot, less `DISASSEMBLY_WASTE`, up to
   `ROBOT_LOAD`; full, or short of charge, it carries it home and puts it in the holds on its bay's piece of
-  hull, as far as they have room, and a robot goes out to strip only while they have some. It may build
-  with what it has taken off instead of carrying it home first. The waste, and anything else a module held, are discarded. A ship with
+  hull, as far as they have room, and a robot goes out to strip only while they have some. With a
+  full load and something to mend or build, it goes straight there instead. The waste, and anything else a module held, are discarded. A ship with
   nothing left of it is gone, and the body passes to one that has some. A claw closes on a wreck its robots
   could take apart, as it does on one with fuel it has room for, and holds on while its robots have the
   charge and the holds the room.

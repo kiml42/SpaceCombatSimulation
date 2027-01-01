@@ -1,4 +1,5 @@
 import {
+    ammoKept,
     contactWidth,
     DISASSEMBLY_WASTE,
     firingPeriod,
@@ -99,15 +100,18 @@ export function refitMetal(plan: RefitPlan, design: ShipDesign, metal: ShipMetal
         lost += Math.max(0, held - room);
         held = Math.min(room, held + part.kg * (1 - DISASSEMBLY_WASTE));
     };
-    const spend = (kg: number): void => {
+    // Its robots leave the guns that are up something to fire: `ammoKept`.
+    const ammoFor = (up: (m: number) => boolean): number =>
+        total(design.turrets.filter(({ module }) => up(module)).map(({ gun }) => ammoKept(gun)));
+    const spend = (kg: number, kept: number): void => {
         held -= kg * (1 + REPAIR_WASTE);
         // What comes down is used as it comes off, wanting no room.
-        for (let part; held < 0 && (part = down.find(({ last }) => !last)) !== undefined;) takeDown(part);
-        if (held < 0) short -= held;
-        held = Math.max(0, held);
+        for (let part; held < kept && (part = down.find(({ last }) => !last)) !== undefined;) takeDown(part);
+        if (held < kept) short += kept - held;
+        held = Math.max(kept, held);
     };
 
-    spend(Math.max(0, owed) + Math.max(0, berths - metal.robots) * ROBOT_MASS);
+    spend(Math.max(0, owed) + Math.max(0, berths - metal.robots) * ROBOT_MASS, 0);
     const near = modules.map((): number[] => []);
     for (const { a, b } of joints(design)) {
         near[a]!.push(b);
@@ -118,14 +122,17 @@ export function refitMetal(plan: RefitPlan, design: ShipDesign, metal: ShipMetal
         // Built out from what is up already.
         const next = [...todo.keys()].find((m) => clear(m) && near[m]!.some((other) => !todo.has(other)));
         if (next !== undefined) {
-            spend(todo.get(next)!);
+            spend(
+                todo.get(next)!,
+                ammoFor((m) => !todo.has(m)),
+            );
             todo.delete(next);
             room += modules[next]!.stats.metal;
         } else if (down.length > 0) {
             takeDown(down.find(({ last }) => !last) ?? down[0]!);
         } else {
             // Joined to nothing that is up: its layout is at fault, and that is said elsewhere.
-            spend(total(todo.values()));
+            spend(total(todo.values()), 0);
             todo.clear();
         }
     }

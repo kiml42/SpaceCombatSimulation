@@ -145,9 +145,10 @@ export class Store {
     /**
      * Move what module `module` holds into the other stores on its piece of
      * hull, lowest tier first, as far as they have room, and say how much went:
-     * emptying it before it is taken down. What has no room stays in it.
+     * emptying it before it is taken down. What has no room stays in it, and
+     * none goes into a module `not` marks with a 1.
      */
-    spill(bodyIndex: number, module: number): number {
+    spill(bodyIndex: number, module: number, not: Uint8Array | null = null): number {
         const pieceOf = this.pieceOf[bodyIndex];
         if (pieceOf === null || pieceOf === undefined) return 0;
         const contents = this.contents[bodyIndex]!;
@@ -162,7 +163,7 @@ export class Store {
             const start = tier > 0 ? ends[tier - 1]! : 0;
             for (let k = start; k < ends[tier]! && left > 0; k++) {
                 const m = stores[k]!;
-                if (m === module) continue;
+                if (m === module || (not !== null && not[m] === 1)) continue;
                 const space = ceiling[m]! - contents[m]!;
                 if (!(space > 0)) continue;
                 const give = space < left ? space : left;

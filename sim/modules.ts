@@ -2178,6 +2178,15 @@ export function firingPeriod(gun: GunStats): number {
     return (charging > gun.cycleTime ? charging : gun.cycleTime) / gun.barrelCount;
 }
 
+/** How long a refit leaves a ship's guns the metal to go on firing for, s. */
+export const AMMO_KEPT = 10;
+
+/** The metal a refit leaves for `gun`, kg: `AMMO_KEPT` of firing, or one shot of a gun slower than that. */
+export function ammoKept(gun: GunStats): number {
+    const shot = shotMetal(gun);
+    return shot > 0 ? max(shot, (AMMO_KEPT * gun.casing) / firingPeriod(gun)) : 0;
+}
+
 /** Everything the scaling laws derive from a module's geometry. */
 export interface ModuleStats {
     /**

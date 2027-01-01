@@ -178,6 +178,7 @@ export function tend(ships: Ships, world: World): void {
             if (robots[r] !== robot) r--;
         }
         if (buildRobots(ships, b, design, robots, dt)) mended = true;
+        if (emptyGoing(ships, b, design)) mended = true;
         if (mended) {
             shipBreakup.settleMass(ships, bodies, b);
             shipBreakup.discardFrom(ships, bodies, b, mass, inertia);
@@ -198,6 +199,34 @@ export function tend(ships: Ships, world: World): void {
         const rb = ships.rockSteps.pop()!;
         if (bodies.alive[rb] === 1) shipRebuild.stepDown(ships, world, rb, m);
     }
+}
+
+/** Which modules of a body are no part of what its refits keep, 1 for each: kept, so looking allocates nothing. */
+let going = new Uint8Array(0);
+
+/**
+ * Pour the fuel and metal in what a refit is to take down of a ship's own
+ * hull into what it keeps, whenever that has room, so less is lost when it
+ * comes down. Says whether any moved.
+ */
+function emptyGoing(ships: Ships, b: number, design: ShipDesign): boolean {
+    const n = design.modules.length;
+    if (going.length < n) going = new Uint8Array(n);
+    let any = false;
+    for (let m = 0; m < n; m++) {
+        const owner = ships.pilotAt(b, m);
+        going[m] = owner >= 0 && ships.refitting[owner] === 1 && shipRebuild.wreckage(ships, owner, b, m) ? 1 : 0;
+        if (going[m] === 1) any = true;
+    }
+    if (!any) return false;
+    let moved = 0;
+    for (let m = 0; m < n; m++) {
+        if (going[m] !== 1) continue;
+        const owner = ships.pilotAt(b, m);
+        if (design.pieces !== undefined && design.pieces[m] !== shipRebuild.ownPiece(ships, owner, b)) continue;
+        moved += ships.fuel.spill(b, m, going) + ships.metal.spill(b, m, going);
+    }
+    return moved > 0;
 }
 
 /** Send the companion home from wherever it is, if it is not home or on its way. */
@@ -297,6 +326,7 @@ export function buildRobots(ships: Ships, b: number, design: ShipDesign, robots:
         const kept = robotsKept(design.modules[m]!.spec, design.modules[m]!.stats, ships.isMoored(owner));
         const missing = min(kept - assigned, berths - aboard);
         let metal = missing > 0 ? shipSupply.allowed(ships, Resource.Metal, b, m, Claim.Robots, missing * cost) : 0;
+        if (missing > 0) metal -= shipSupply.ammoReserve(ships, owner, b, m);
         while (assigned < kept && aboard < berths && metal >= cost) {
             ships.metal.drain(b, m, cost);
             shipSupply.took(ships, Resource.Metal, b, m, Claim.Robots, cost);
@@ -597,8 +627,10 @@ function handle(ships: Ships, b: number, design: ShipDesign, robot: Robot, owner
             if (put < kg || !(kg < -room)) robot.handling = Handling.Settled;
             return put > 0;
         }
+        const mends = robot.build < 0 && robot.target >= 0 && ships.damage.absorbedAt(b, robot.target) > 0;
+        const kept = mends ? 0 : shipSupply.ammoReserve(ships, owner, b, robot.bay);
         const spare = shipSupply.allowed(ships, Resource.Metal, b, robot.bay, Claim.Mend, room, jobPriority(ships, design, robot, owner));
-        const got = ships.metal.drain(b, robot.bay, min(room, most, spare));
+        const got = ships.metal.drain(b, robot.bay, max(0, min(room, most, spare - kept)));
         shipSupply.took(ships, Resource.Metal, b, robot.bay, Claim.Mend, got);
         robot.metal += got;
         // All it wants, or all there is to be had: off with it, or with none, to look for something else.
@@ -1082,13 +1114,14 @@ export function sendToBuild(
     pick.dist = Infinity;
     // Refitted, what flies and works on the ship goes up first, to get more of the work going sooner.
     const refit = ships.refitting[owner] === 1;
+    const ammo = shipSupply.ammoReserve(ships, owner, b, robot.bay);
     for (let m = 0; m < design.modules.length; m++) {
         if (!Number.isFinite(dist[m]!) || !ships.ownsAt(owner, b, m) || shipRebuild.wreckage(ships, owner, b, m)) continue;
         if (design.modules[m]!.shell === undefined && !(ships.damage.unbuiltAt(b, m) > 0)) continue;
         const done = builtShare(ships, b, design, rebuild, m);
         const { stats } = originOf(design, m).design.modules[originOf(design, m).module]!;
         // Building takes metal: a trip's worth not to be had, nothing to build with.
-        if (affords(ships, b, design, launch, m, -1, robot, (1 - done) * dryMass(stats) * (1 + REPAIR_WASTE)))
+        if (affords(ships, b, design, launch, m, -1, robot, (1 - done) * dryMass(stats) * (1 + REPAIR_WASTE), ammo))
             consider(pick, design, launch, robots, robot, dist, refit, m, -1, originTier(design, m), done);
     }
     if (rebuild.frame >= 0) {
@@ -1105,7 +1138,7 @@ export function sendToBuild(
                 if (rebuild.at[l]! >= 0 || m < 0 || !Number.isFinite(dist[m]!) || !ships.ownsAt(owner, b, m)) continue;
                 const { stats } = launch.modules[l]!;
                 const needs = dryMass(stats) * (1 + REPAIR_WASTE) - rebuild.laid[l]!;
-                if (shipRebuild.wreckage(ships, owner, b, m) || !affords(ships, b, design, launch, m, l, robot, needs)) continue;
+                if (shipRebuild.wreckage(ships, owner, b, m) || !affords(ships, b, design, launch, m, l, robot, needs, ammo)) continue;
                 if (design.modules[m]!.shell !== undefined || originOf(design, m).design !== compiled) continue;
                 // Refitted, what is in the way comes down before this goes up.
                 if (ships.refitting[owner] === 1 && shipRebuild.inTheWay(design, rebuild, launch, l)) continue;
@@ -1210,7 +1243,8 @@ function consider(
  * `launch`, built against module `m` of body `b`, or on `m` itself where -1:
  * what that work's claim may take from the piece of hull there (`allowed`),
  * with what the robot has in its hold, against a robot's load, or `needs` if
- * the work wants less. A robot short of it goes mining instead.
+ * the work wants less. A robot short of it goes mining instead. `kept` is
+ * left for the guns (`ammoReserve`), even by a robot with enough in its hold.
  */
 function affords(
     ships: Ships,
@@ -1221,12 +1255,13 @@ function affords(
     l: number,
     robot: Robot,
     needs: number,
+    kept: number,
 ): boolean {
     // The companion starts on what an ordinary robot would, rather than wait for its bigger load.
     const trip = min(ROBOT_LOAD, needs);
-    if (!(trip > robot.metal) || jobKey(m, l) === loadedFor) return true;
+    if (jobKey(m, l) === loadedFor || (kept === 0 && !(trip > robot.metal))) return true;
     const { spec } = l >= 0 ? launch.modules[l]! : design.modules[m]!;
-    return robot.metal + shipSupply.allowed(ships, Resource.Metal, b, m, Claim.Mend, 0, partPriority(spec)) >= trip;
+    return robot.metal + shipSupply.allowed(ships, Resource.Metal, b, m, Claim.Mend, 0, partPriority(spec)) - kept >= trip;
 }
 
 /** Work on part `l`, or on module `m` where -1, as one number. */
@@ -1265,7 +1300,7 @@ export function sendOut(ships: Ships, b: number, design: ShipDesign, robots: Rob
         if (shipRebuild.wreckage(ships, owner, b, m)) continue;
         // Nothing to mend it with: no sense walking there.
         const mendMetal = ships.damage.repairMetal(b, m, ships.damage.absorbedAt(b, m)) * (1 + REPAIR_WASTE);
-        if (mendMetal > ROBOT_SPENT && !affords(ships, b, design, design, m, -1, robot, mendMetal)) continue;
+        if (mendMetal > ROBOT_SPENT && !affords(ships, b, design, design, m, -1, robot, mendMetal, 0)) continue;
         const tier = repairTier(design, m);
         let crowd = 0;
         for (let k = 0; k < robots.length; k++) if (robots[k] !== robot && robots[k]!.target === m) crowd++;
@@ -1368,7 +1403,8 @@ const seamOver = (u: number, v: number): boolean => over(u) || over(v);
  * Give a robot wreckage to take apart, once there is nothing to mend or
  * build and its bay's holds have room for what it brings home: a module
  * whose going leaves the rest held on, so a wreck comes off from its far
- * end inwards and never drifts free. Fewest robots already at it first, less
+ * end inwards and never drifts free. What its ship's refit takes down of its
+ * own hull first, as far as there is room round it, then fewest robots already at it, less
  * what its priority counts for on a wreck (`stripPriority`), the nearest of
  * those. Says whether it found any.
  */
@@ -1385,8 +1421,9 @@ export function sendToStrip(
     const fuelRoom = ships.fuel.pieceRoom(b, robot.bay) > ROBOT_SPENT;
     if (!(metalRoom || fuelRoom) || !(robot.metal + robot.cargoFuel < loadOf(robot) - ROBOT_SPENT)) return false;
     const prizes = max(0, ships.doctrines[owner]!.approach.stripPriority);
-    const own = prizes > 0 ? shipRebuild.ownPiece(ships, owner, b) : -1;
+    const own = shipRebuild.ownPiece(ships, owner, b);
     let best = -1;
+    let bestRefit = false;
     let bestCrowd = Infinity;
     let bestDist = Infinity;
     for (let m = 0; m < design.modules.length; m++) {
@@ -1408,11 +1445,13 @@ export function sendToStrip(
         }
         let crowd = 0;
         for (let k = 0; k < robots.length; k++) if (robots[k] !== robot && robots[k]!.target === m) crowd++;
+        const isOwn = ships.pilotAt(b, m) === owner && (design.pieces?.[m] ?? 0) === own;
+        const refit = isOwn && crowd < robotsOn(design.modules[m]!.spec);
         // Not on its own hull, where a refit would take its guns and engines down first.
-        if (prizes > 0 && (ships.pilotAt(b, m) !== owner || (design.pieces?.[m] ?? 0) !== own))
-            crowd -= prizes * partPriority(design.modules[m]!.spec);
-        if (crowd < bestCrowd || (crowd === bestCrowd && dist[m]! < bestDist)) {
+        if (!isOwn) crowd -= prizes * partPriority(design.modules[m]!.spec);
+        if (refit !== bestRefit ? refit : crowd < bestCrowd || (crowd === bestCrowd && dist[m]! < bestDist)) {
             best = m;
+            bestRefit = refit;
             bestCrowd = crowd;
             bestDist = dist[m]!;
         }
@@ -1444,7 +1483,7 @@ export function stripOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
     }
     const room = loadOf(robot) - robot.metal - robot.cargoFuel;
     if (!(room > ROBOT_SPENT)) {
-        sendHome(ships, b, design, robot, owner);
+        bringIn(ships, b, design, robots, robot, owner);
         return false;
     }
     const lift = (workRate(robot) / DAMAGE_ENERGY_PER_KG) * dt;
@@ -1488,8 +1527,15 @@ export function stripOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
         if (!own) shipRebuild.countTaken(ships, owner, step, kg);
     }
     if (done + (kg > 0 ? kg : 0) >= step.kg - ROBOT_SPENT) ships.stripped[b] = m;
-    if (short || !(loadOf(robot) - robot.metal - robot.cargoFuel > ROBOT_SPENT)) sendHome(ships, b, design, robot, owner);
+    if (short) sendHome(ships, b, design, robot, owner);
+    else if (!(loadOf(robot) - robot.metal - robot.cargoFuel > ROBOT_SPENT)) bringIn(ships, b, design, robots, robot, owner);
     return kg > 0;
+}
+
+/** Send a robot with a full load straight to what wants mending or building with it, or home if nothing does. */
+function bringIn(ships: Ships, b: number, design: ShipDesign, robots: Robot[], robot: Robot, owner: number): void {
+    sendOut(ships, b, design, robots, robot, owner);
+    if (robot.target < 0) sendHome(ships, b, design, robot, owner);
 }
 
 export function walkScratch(ships: Ships, n: number): { dist: Float64Array; prev: Int32Array } {

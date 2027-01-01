@@ -9,7 +9,7 @@ import { Claim, Resource } from "./supply.js";
 import { length, max, min } from "./math.js";
 import type { Store } from "./store.js";
 import type { World } from "./world.js";
-import { DOCK_POWER_PER_METRE, PAD_REPAIR_PER_AREA, SLIPWAY_BUILD_PER_METRE, partPriority } from "./modules.js";
+import { DOCK_POWER_PER_METRE, PAD_REPAIR_PER_AREA, SLIPWAY_BUILD_PER_METRE, ammoKept, partPriority } from "./modules.js";
 import * as shipRebuild from "./shipRebuild.js";
 import * as shipWeld from "./shipWeld.js";
 import { type Ships, short, repairTier, NO_TARGET } from "./ships.js";
@@ -568,6 +568,23 @@ export function metalReserve(ships: Ships, b: number, m: number): number {
     const owner = ships.pilotAt(b, m);
     const kept = owner < 0 ? 0 : ships.doctrines[owner]!.approach.metalReserve;
     return kept > 0 ? kept * (ships.metal.pieceHeld(b, m) + ships.metal.pieceRoom(b, m)) : 0;
+}
+
+/**
+ * The metal the refit of ship `owner` leaves on module `m`'s piece of hull for
+ * the guns there that work (`ammoKept`), kg: none for a ship never refitted,
+ * nor for its mending, which takes all there is.
+ */
+export function ammoReserve(ships: Ships, owner: number, b: number, m: number): number {
+    if (ships.refitting[owner] !== 1) return 0;
+    const pieces = ships.hullDesign[b]!.pieces;
+    let kg = 0;
+    for (const { gun, module } of ships.designs[owner]!.turrets) {
+        if (!ships.ownsAt(owner, b, module) || (pieces !== undefined && pieces[module] !== pieces[m])) continue;
+        if (ships.damage.unbuiltAt(b, module) > 0 || !(ships.damage.remaining(b, module, DamageEffect.FireRate) > 0)) continue;
+        kg += ammoKept(gun);
+    }
+    return kg;
 }
 
 /**
