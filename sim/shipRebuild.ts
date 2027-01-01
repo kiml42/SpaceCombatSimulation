@@ -13,6 +13,7 @@ import * as shipRobotViews from "./shipRobotViews.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipDocking from "./shipDocking.js";
+import * as shipForage from "./shipForage.js";
 import * as shipRobots from "./shipRobots.js";
 import { ROBOT_SPENT, workforce } from "./shipRobots.js";
 import { NONE } from "./none.js";
@@ -57,6 +58,11 @@ export interface Rebuild {
     readonly frame: number;
     /** Walls each launch module's next shell step has had, kg: kept while the hull is remade. */
     readonly work: Float64Array;
+    /**
+     * Metal robots have laid towards each launch module's next shell step, kg,
+     * waste and all. Off the hull's mass, as discarded, until the step goes up.
+     */
+    readonly laid: Float64Array;
     /** Each hull module's launch module a refit fits out in its walls (`swapFor`), or -1; worked out when first asked. */
     swaps: Int32Array | null;
     /** What `startOf` has worked out, by launch module and hull module: null where there is nothing to lay it out by. */
@@ -114,6 +120,7 @@ export function rebuildFor(ships: Ships, i: number, design: ShipDesign): Rebuild
         at,
         frame,
         work: known?.work ?? new Float64Array(launch.modules.length),
+        laid: known?.laid ?? new Float64Array(launch.modules.length),
         swaps: null,
         starts: new Map<number, Start | null>(),
     };
@@ -164,7 +171,7 @@ export function inTheWay(design: ShipDesign, rebuild: Rebuild, launch: ShipDesig
 /**
  * Put up the next step of the walls of launch module `l` of ship `i`, built
  * from module `from` of its hull, once robots or a pad have put the work in
- * and the piece of hull `payer` is on can pay for the metal: a shell first laid against `from`,
+ * and the piece of hull `payer` is on can pay for what metal robots have not laid (`Rebuild.laid`): a shell first laid against `from`,
  * growing across the module, and at its last step the module itself, whole
  * but for its fittings. Not while anything else is in the way of it. The
  * payer is on body `payB`, the carrier a fighter is parked on, or -1 for its own.
@@ -219,14 +226,15 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
         const other = ships.designOf(j);
         if (other !== null && moduleOverlapsHull(next, at, x, y, bodies.angle[b]!, bodies, j, other)) return;
     }
-    const cost = wall * (1 + REPAIR_WASTE);
+    const owing = wall * (1 + REPAIR_WASTE) - rebuild.laid[l]!;
+    const cost = owing > ROBOT_SPENT ? owing : 0;
     if (payB >= 0) {
         // On a pad, paid for by the carrier, which carries it.
         if (shipSupply.allowed(ships, Resource.Metal, payB, payer, Claim.Pads, cost) < cost) return;
         const carried = bodies.mass[payB]!;
         const turning = bodies.inertia[payB]!;
         shipSupply.took(ships, Resource.Metal, payB, payer, Claim.Pads, ships.metal.drain(payB, payer, cost));
-        rebuild.work[l] = 0;
+        rebuild.work[l] = rebuild.laid[l] = 0;
         regrow(ships, world, p, b, design, next, at, i);
         if (share >= 1 - 1e-9) ships.damage.unfit(b, at, fittingOf(whole.stats));
         shipBreakup.settleMass(ships, bodies, b);
@@ -245,7 +253,7 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
     const mass = bodies.mass[b]!;
     const inertia = bodies.inertia[b]!;
     shipSupply.took(ships, Resource.Metal, b, payer, claim, ships.metal.drain(b, payer, cost));
-    rebuild.work[l] = 0;
+    rebuild.work[l] = rebuild.laid[l] = 0;
     regrow(ships, world, p, b, design, next, at, i);
     if (share >= 1 - 1e-9) ships.damage.unfit(b, at, fittingOf(whole.stats));
     shipBreakup.settleMass(ships, bodies, b);
@@ -347,7 +355,7 @@ export function wreckage(ships: Ships, i: number, b: number, m: number): boolean
     if (owner < 0 || ships.alive[owner] === 0 || ships.derelict[owner] === 1) return true;
     // Being built on a pad or slipway, it has no working core or robots yet, and is not wreckage for that.
     if (ships.unfinished[owner] === 1) return false;
-    return !ships.hasControl(owner) && !hasRobots(ships, b, owner);
+    return shipForage.isHulkTo(ships, i, owner) && !hasRobots(ships, b, owner);
 }
 
 /** The piece of body `b` ship `i` is flown from: that of a core of its own, a working one first. */

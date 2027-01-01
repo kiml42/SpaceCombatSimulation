@@ -37,6 +37,8 @@ external entity Ship {
     grips: Ship?                     -- what its claw has hold of
     engine_count: Integer
     has_control: Boolean             -- a working core flies it; false makes it a wreck
+    is_stranded: Boolean             -- still flown, with no engine that can burn
+    is_out_of_guns: Boolean          -- none on it, or on what has broken off it
     can_fight: Boolean               -- false once it is out of control, can neither shoot nor move, or has no guns and is going away for good
     is_beaten: Boolean               -- out of control for a minute with an enemy that can fight still about
     is_stripped: Boolean             -- nothing of it is left to take apart
@@ -89,11 +91,11 @@ enum ModuleKind {
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
     waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
-    | grabbing_wreck | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
+    | grabbing_wreck | claiming_loose_gun | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | still_unarmed | attacked | scavenging | leaving | left_behind | leaving_later | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
-enum ScriptedJob { build_first_engine | build_second_engine | take_claw | strip_gun_derelict | build_gun }
+enum ScriptedJob { build_first_engine | build_second_engine | take_claw | strip_gun_derelict | strip_raider | build_gun }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -160,6 +162,7 @@ entity Prologue {
     gun_derelict: Ship
     raider: Ship?
     probe: FtlProbe?
+    fleet_is_beaten: Boolean         -- nothing that came as the first probe landed can fight
     step: PrologueStep
     status: playing | lost | complete
 
@@ -194,7 +197,13 @@ entity Prologue {
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
     has_grabbed_wreck: step = grabbing_wreck and player_ship.grips = gun_derelict
     gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped
+    no_gun_to_learn: step in {grabbing_wreck, claiming_gun_derelict} and gun_derelict.is_out_of_guns and hull_gun not in campaign.unlocked_kinds
+    raider_run_dry: step = outlasting_raider and raider.is_stranded
+    raiders_gun_won: step = taking_raiders_gun and hull_gun in campaign.unlocked_kinds
+    raiders_gun_lost: step = taking_raiders_gun and raider.is_out_of_guns and hull_gun not in campaign.unlocked_kinds
+    raiders_outlived: step = still_unarmed and raider.is_stranded
     raider_beaten: step = attacked and not raider.can_fight
+    fleet_beaten: step = left_behind and fleet_is_beaten
     is_safe: step = in_bubble and not probe.has_enemy_aboard
 }
 
@@ -318,7 +327,8 @@ rule StepBegins {
 }
 
 -- Until then the core tries again and again to restart, counting as it goes. The first try is cut
--- off, so what the player does before the second is there to read whole counts only once it is.
+-- off, so nothing the player does before the second is typed out counts. After that it is answered
+-- at once, cutting short the try being typed.
 rule PlayerStirs {
     when: PlayerDoesAnything(prologue)
     requires: prologue.step = waking
@@ -472,6 +482,8 @@ rule WreckGrabbed {
     ensures: prologue.campaign.companion.scripted_job = strip_gun_derelict
 
     @guidance
+        -- A gun knocked off in one piece is pointed out, and may be grabbed instead of the wreck
+        -- (claiming_loose_gun): there is then no more metal to stay for before the raider comes.
         -- With both guns gone and too little learnt from them, the companion says so. The
         -- page, not the companion, says that the player can go back: nobody in the story knows of it.
         -- The claw drains the derelict's fuel, and the companion walks across. What is left of
@@ -484,6 +496,58 @@ rule RaiderAttacks {
     ensures: StepReached(prologue: prologue, next: attacked)
     ensures: prologue.raider = small_raider(prologue.region)   -- black box: core, engine and hull gun
     ensures: prologue.campaign.companion.scripted_job = build_gun
+}
+
+-- With no gun, the player gets a raider with little fuel: it chases until it runs dry, and is then salvage.
+rule RaiderComesAnyway {
+    when: prologue: Prologue.no_gun_to_learn
+    ensures: StepReached(prologue: prologue, next: outlasting_raider)
+    ensures: prologue.raider = dry_raider(prologue.region)   -- black box: as small_raider, a tenth full
+
+    @guidance
+        -- The companion says first whether the guns were taken apart to no use or smashed.
+}
+
+rule RaiderRunsDry {
+    when: prologue: Prologue.raider_run_dry
+    ensures: StepReached(prologue: prologue, next: taking_raiders_gun)
+    ensures: prologue.campaign.companion.scripted_job = strip_raider
+
+    @guidance
+        -- Knocked out before it runs dry, it is stripped all the same, in other words.
+        -- With its gun lost by then, RaidersGunLost follows at once.
+}
+
+-- That raider is beaten already. The companion says as soon as it has learnt the gun, and asks for
+-- one: a small one can be built at once, or more metal had from the raider first by keeping hold of it.
+rule RaidersGunWon {
+    when: prologue: Prologue.raiders_gun_won
+    ensures: StepReached(prologue: prologue, next: attacked)
+    ensures: prologue.campaign.companion.scripted_job = build_gun
+}
+
+-- Unarmed for good, the player meets the last two raiders all the same, and will probably be killed.
+rule RaidersGunLost {
+    when: prologue: Prologue.raiders_gun_lost
+    ensures: StepReached(prologue: prologue, next: still_unarmed)
+}
+
+-- Once both are out of fuel, or have been held out against for seven minutes.
+rule RaidersOutlived {
+    when: prologue: Prologue.raiders_outlived
+    ensures:
+        prologue.probe = FtlProbe.created(
+            region: prologue.region,
+            arrives_at: now + config.arrival_warning,
+            departs_at: now + config.arrival_warning + config.probe_stay,
+            aboard: {},
+            status: arriving
+        )
+        StepReached(prologue: prologue, next: scavenging)
+
+    @guidance
+        -- Only the prologue times a probe to suit the player. Later ones keep their timetable,
+        -- and may arrive with enemies aboard.
 }
 
 rule RaiderBeaten {
@@ -524,7 +588,42 @@ rule PlayerLeaves {
             if prologue.player_ship in probe.aboard and companion_aboard(probe, prologue.campaign.companion):
                 StepReached(prologue: prologue, next: in_bubble)
             else:
-                prologue.status = lost
+                StepReached(prologue: prologue, next: left_behind)
+
+    @guidance
+        -- Left behind, the player plays on: to fight the gunship, run from it or retry.
+}
+
+rule FleetBeaten {
+    when: prologue: Prologue.fleet_beaten
+    ensures:
+        prologue.probe = FtlProbe.created(
+            region: prologue.region,
+            arrives_at: now + config.arrival_warning,
+            departs_at: now + config.arrival_warning + config.probe_stay,
+            aboard: {},
+            status: arriving
+        )
+        StepReached(prologue: prologue, next: leaving_later)
+}
+
+-- However many go without them, there is always another.
+rule PlayerLeavesLater {
+    when: ProbeDeparted(probe)
+    for prologue in Prologue where step = leaving_later:
+        requires: prologue.probe = probe
+        requires: prologue.status = playing
+        ensures:
+            if prologue.player_ship in probe.aboard and companion_aboard(probe, prologue.campaign.companion):
+                StepReached(prologue: prologue, next: in_bubble)
+            else:
+                prologue.probe = FtlProbe.created(
+                    region: prologue.region,
+                    arrives_at: now + config.arrival_warning,
+                    departs_at: now + config.arrival_warning + config.probe_stay,
+                    aboard: {},
+                    status: arriving
+                )
 }
 
 rule BubbleIsSafe {

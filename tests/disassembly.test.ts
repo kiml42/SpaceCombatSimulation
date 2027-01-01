@@ -84,10 +84,10 @@ describe("taking wreckage apart", () => {
         let unloads = 0;
         for (let s = 0; s < 600 * 60; s++) {
             const before = held(run);
-            const cargo = robots().map((r) => r.cargo);
+            const cargo = robots().map((r) => r.metal);
             run.step();
-            const after = robots().map((r) => r.cargo);
-            for (const r of robots()) expect(r.cargo).toBeLessThanOrEqual(ROBOT_LOAD + 1e-6);
+            const after = robots().map((r) => r.metal);
+            for (const r of robots()) expect(r.metal).toBeLessThanOrEqual(ROBOT_LOAD + 1e-6);
             carried = Math.max(carried, ...after);
             if (held(run) > before + 1e-6) {
                 // What went into the holds came out of robots that had got home.

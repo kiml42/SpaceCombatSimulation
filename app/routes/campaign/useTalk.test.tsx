@@ -17,6 +17,7 @@ function talking(first: number, isRead = false, starts = true) {
     const view = { issue, setRunning: (running: boolean) => update({ running }) } as unknown as BattleView;
     let props = {
         step: first,
+        skipped: [] as readonly number[],
         remark: "",
         hints: [] as readonly string[],
         call: null as readonly string[] | null,
@@ -34,9 +35,9 @@ function talking(first: number, isRead = false, starts = true) {
         rerender(props);
     };
     /** The battle steps into step `step` of the scene, and the page sees it. */
-    const reach = (step: number): void => {
+    const reach = (step: number, skipped: readonly number[] = props.skipped): void => {
         act(() => result.current.stepped({ playing: step, ran: 600, finished: [600], lost: null } as unknown as ScenePlay));
-        update({ step });
+        update({ step, skipped });
     };
     const readAll = (): void => {
         while (result.current.waits === "reading") act(() => result.current.answer());
@@ -62,33 +63,25 @@ describe("what the companion says", () => {
         expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
     });
 
-    it("listens for an answer once one try has been there to read whole, keeping one given sooner until then", () => {
-        for (const isEarly of [true, false]) {
-            const { talk, issue } = talking(0);
-            if (isEarly) act(() => talk().answer());
-            act(() => vi.advanceTimersByTime(3000));
-            expect(talk().said.at(-1)).toBe("core restart: attempt 42");
-            act(() => vi.advanceTimersByTime(500));
-            expect(issue).not.toHaveBeenCalled();
-            act(() => vi.advanceTimersByTime(1000));
-            expect(issue).toHaveBeenCalledTimes(isEarly ? 1 : 0);
-            if (!isEarly) act(() => talk().answer());
-            expect(issue).toHaveBeenCalledTimes(1);
-        }
+    it("listens for an answer once the second try has been typed out, and not before", () => {
+        const { talk, issue } = talking(0);
+        act(() => talk().answer());
+        act(() => vi.advanceTimersByTime(3000));
+        expect(talk().said.at(-1)).toBe("core restart: attempt 42");
+        act(() => talk().answer(10));
+        act(() => vi.advanceTimersByTime(1000));
+        expect(issue).not.toHaveBeenCalled();
+        act(() => talk().answer());
+        expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
     });
 
-    it("takes an answer given just as a try has been there to read whole", () => {
-        const { talk, issue } = talking(0);
-        act(() => vi.advanceTimersByTime(3000));
-        act(() => {
-            const { answer } = talk();
-            // Whole by now, and the page not drawn again since.
-            vi.advanceTimersByTime(1500);
-            answer();
-        });
-        act(() => vi.advanceTimersByTime(100));
-        expect(issue).toHaveBeenCalledTimes(1);
+    it("cuts off the try an answer comes in the middle of", () => {
+        const { talk, issue, reach } = talking(0);
+        for (let i = 0; i < 2; i++) act(() => vi.advanceTimersByTime(3000));
+        act(() => talk().answer(9));
         expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
+        reach(GREETING);
+        expect(talk().said).toEqual(["rt: attempt 41", "core restart: attempt 42", "core rest", says(GREETING)[0]]);
     });
 
     it("comes a line at a time, the battle held from the step it begins on until the last is read", () => {
@@ -133,6 +126,25 @@ describe("what the companion says", () => {
         expect(talk().said).toEqual([...says(GREETING), ...says(NEXT)]);
         reach(NEXT + 1);
         expect(talk().waits).toBe("reading");
+    });
+
+    it("says nothing of steps the story left out, and waits over the words of another way through it", () => {
+        const [loose, claiming, wasted, destroyed] = ["claiming_loose_gun", "claiming_gun_derelict", "guns_wasted", "guns_destroyed"].map(
+            stepAt,
+        ) as [number, number, number, number];
+        const { talk, reach, readAll, update } = talking(stepAt("grabbing_wreck"), true);
+        const from = talk().said.length;
+        reach(destroyed, [loose, claiming, wasted]);
+        readAll();
+        expect(talk().said.slice(from)).toEqual(says(destroyed));
+        act(() => update({ step: stepAt("grabbing_wreck"), skipped: [] }));
+        reach(claiming, [loose]);
+        expect(talk().waits).toBe("reading");
+        readAll();
+        reach(wasted);
+        expect(talk().waits).toBe("reading");
+        readAll();
+        expect(talk().said.slice(from)).toEqual([...says(claiming), ...says(wasted)]);
     });
 
     it("says again that the wreck is let go of, each time it is", () => {

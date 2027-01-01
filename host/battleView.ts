@@ -51,6 +51,7 @@ import {
     selectionBounds,
     type Bounds,
     withProbe,
+    frameOpening,
     type Camera,
     type Covered,
     type JumpAnchor,
@@ -229,6 +230,8 @@ export interface BattleView {
     pick(ships: readonly number[]): void;
     /** Keep these ships framed too, by the simulation's index, while the view frames what is picked. */
     include(ships: readonly number[]): void;
+    /** Open the view out no faster than the player (`playAs`) comes to see, `metres` round their ship so far; null once they see everything. */
+    openTo(metres: number | null): void;
     /** Frame these ships, by the simulation's index, while none is picked, rather than everything. */
     frameOn(ships: readonly number[]): void;
     /**
@@ -423,6 +426,8 @@ export function battleView(
     let lookedAtProbe = -Infinity;
     /** Ships framed with the picked ones. */
     let included: readonly number[] = [];
+    /** How far round the player's ship the view has opened out (`openTo`). */
+    let opening: number | null = null;
     /** Ships framed while none is picked (`frameOn`). */
     let home: readonly number[] = [];
     /** The ship the player is (`playAs`). */
@@ -549,6 +554,15 @@ export function battleView(
         stepped(battle);
     };
 
+    /**
+     * World point `x`, `y` as the overlays are found by: on screen, as the 2D view lays the battle out, which in 3D is
+     * not where it lands on the deck.
+     */
+    const overlaid = (x: number, y: number): { sx: number; sy: number } => {
+        const p = canvasAt(canvas, camera, x, y);
+        return { sx: camera.x + p.px / camera.scale, sy: camera.y - p.py / camera.scale };
+    };
+
     viewGestures(
         canvas,
         camera,
@@ -556,11 +570,7 @@ export function battleView(
             autoFrame = false;
         },
         (x, y, reach, shift, queue) => {
-            // The overlays are found on screen as the 2D view lays the battle out, so the point is
-            // handed to them as that view would have it, which in 3D is not where it lands on the deck.
-            const p = canvasAt(canvas, camera, x, y);
-            const sx = camera.x + p.px / camera.scale;
-            const sy = camera.y - p.py / camera.scale;
+            const { sx, sy } = overlaid(x, y);
             // Shift on a tile adds its ships to the selection, or lets them go.
             const shiftedTile =
                 shift && armed === null ? overlayTileAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy) : null;
@@ -612,7 +622,11 @@ export function battleView(
         },
         {
             commanded(x, y, reach, queue) {
-                const ship = shipViewAt(snapshot, x, y, reach);
+                // As for a click, a tile or close-up before what it covers.
+                const { sx, sy } = overlaid(x, y);
+                const shown = overlayAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy);
+                if (shown === PROBE_COMING) return;
+                const ship = shown >= 0 ? viewByBody(snapshot, shown) : shipViewAt(snapshot, x, y, reach);
                 const side = orderSide(snapshot);
                 // A companion adrift, or on a piece that came away, is nobody's ship, but its own can go for it.
                 const adrift = snapshot.ships
@@ -624,7 +638,7 @@ export function battleView(
                             Math.hypot(leap.x - x, leap.y - y) <= Math.max(reach, ADRIFT_REACH),
                     );
                 // An armed verb goes to a ship there first: the companion may be on the very piece to be scavenged.
-                if (adrift !== undefined && side !== null && ordersAllowed && (armed === null || ship === null)) {
+                if (shown < 0 && adrift !== undefined && side !== null && ordersAllowed && (armed === null || ship === null)) {
                     issue({ kind: "order", ships: [adrift.ship!], order: { kind: "recover", target: NO_TARGET }, append: false });
                     armed = null;
                     return;
@@ -638,11 +652,16 @@ export function battleView(
                 }
                 // An asteroid or a wreck, an enemy with nothing flying it among them, is mined by those with a claw, and gone to by
                 // the rest, as is anything else on no side.
-                const wreck = ship.isDerelict || (!ship.hasControl && ship.team !== side && ship.team !== NEUTRAL_TEAM);
+                const isEnemy = ship.team !== side && ship.team !== NEUTRAL_TEAM;
+                const wreck = ship.isDerelict || (!ship.hasControl && isEnemy);
                 if (ship.probe === true) order("waypoint", ship, queue, armedCancel);
                 else if (ship.rock !== undefined || wreck) {
                     order("scavenge", ship, queue, armedCancel);
                     order("waypoint", ship, queue, armedCancel, (i) => !hasClaw(viewOf(snapshot, i)));
+                } else if (isEnemy && ship.stranded === true) {
+                    // Unable to get away, it is salvage to those with a claw, though a core still flies it.
+                    order("scavenge", ship, queue, armedCancel);
+                    order("attack", ship, queue, OrderCancelCondition.CompleteDisable, (i) => !hasClaw(viewOf(snapshot, i)));
                 } else if (ship.team === NEUTRAL_TEAM) order("waypoint", ship, queue, armedCancel);
                 else order(ship.team === side ? "defend" : "attack", ship, queue, OrderCancelCondition.CompleteDisable);
             },
@@ -981,7 +1000,10 @@ export function battleView(
             const around = framePicked ? pickedBounds(view, [...followed, ...included]) : null;
             const framing = around === null ? view.ships.slice(0, view.shipCount) : followed.flatMap((i) => viewOf(view, i) ?? []);
             // Framed exactly across a jump, rather than eased there in real time.
-            frameClear(camera, withProbe(around ?? view, view, framing), canvas.width, canvas.height, clear, jumped ? 1 : undefined);
+            const bounds = withProbe(around ?? view, view, framing);
+            const player = opening === null || you === null ? null : viewOf(view, you);
+            if (player === null || jumped) frameClear(camera, bounds, canvas.width, canvas.height, clear, jumped ? 1 : undefined);
+            else frameOpening(camera, bounds, player.x, player.y, opening!, canvas.width, canvas.height, clear);
         }
 
         // Flashes fade on the battle's clock, so a paused battle holds them.
@@ -1217,6 +1239,9 @@ export function battleView(
         },
         include(ships) {
             included = [...ships];
+        },
+        openTo(metres) {
+            opening = metres;
         },
         playAs(ship) {
             you = ship;

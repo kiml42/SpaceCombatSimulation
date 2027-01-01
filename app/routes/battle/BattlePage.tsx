@@ -113,8 +113,11 @@ const NOTES = [
     "The ring marks where the gravity well pulls at 1 m/s².",
 ];
 
+/* Each as wide as its longest text, so the bar beside them never moves under the pointer as the figures change. */
 const Readout = styled.output`
+    min-width: 40ch;
     margin-left: auto;
+    text-align: right;
     color: var(--colour-muted);
 
     @media (width <= 800px), (height <= 500px) {
@@ -123,7 +126,9 @@ const Readout = styled.output`
 `;
 
 const FrameRate = styled.output`
+    min-width: 7ch;
     margin-left: 1.5em;
+    text-align: right;
     color: var(--colour-muted);
 
     @media (width <= 800px), (height <= 500px) {

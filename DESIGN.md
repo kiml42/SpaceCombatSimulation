@@ -91,10 +91,10 @@ inside any one file is not contiguous.
   drawing, it goes where it is let go of, onto the hull as a drag of a module already there does, and is not
   added if let go of off the drawing. Either way it is sized for the ship (`sizedToShip`): as big as the module of its kind last selected, or
   else the last of its kind on it, or with none at its usual size scaled as though the ship were finished but for it — by the square root of the
-  ship's module area against 49 m², about five usual cores', rounded to 1, 2 or 5 times a power of ten — so a
-  turret on a bare core comes at half its usual length and width, and on a ship built out with structure and
+  ship's module area against 196 m², about a stock corvette's, rounded to 1, 2 or 5 times a power of ten — so a
+  turret on a bare core comes at a fifth of its usual length and width, and on a ship built out with structure and
   tanks bigger. It is the same size at any zoom; a pad, port or slipway, sized for the craft it takes, and
-  anything on a blank ship keep their usual size. Each side is then rounded (`neatSides`) to a multiple of
+  anything on a blank ship keep their usual size, and a robot bay always has room for a robot. Each side is then rounded (`neatSides`) to a multiple of
   twice every grid step the module would be laid out on by hand, so both its edges land on the grid: a 1.5 m
   side comes as 1.6 m, on 5 cm grids and finer. Every weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of the ship's area, not its mass, since one weapon is far heavier than another of the same size. With an assembly selected it goes into that assembly, and so into every copy. Modules are
   clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
@@ -1166,7 +1166,7 @@ inside any one file is not contiguous.
   not gone for, nor one spinning so fast that being carried round with it at its gate would take more than
   half its thrust towards its jaws (`SPIN_HOLD`), the pull in that carries it round. **It goes for metal too**, with robots of its own, once its claw's piece of hull is down to
   `scavengeMetalBelow` of a full load of metal (zero, never, by default), until its holds are full: a wreck,
-  or a hulk nobody is mending, is then worth what its robots would bring home of it as well, its mass less
+  a hulk nobody is mending, or an enemy that can no longer move, armed or not, is then worth what its robots would bring home of it as well, its mass less
   its fuel and `DISASSEMBLY_WASTE`, counted at `fuelPerMetal` kilograms of fuel a kilogram (one by default),
   since whether a tonne of metal is worth a tonne of fuel depends on which is scarce. The stock **Salvager**
   flies it: a claw on the bow, a robot bay, and two holds sent out empty, going for metal below nine tenths
@@ -1291,20 +1291,23 @@ inside any one file is not contiguous.
   is its berth, so it walks home onto its pad; on its way across a moored ship's claw to the rock it
   grips, or back, it is where the claw grips, on both, so it steps from hull to rock without moving. Over a broad module it
   keeps its own pace, up to `ROBOT_PACE_SPREAD` of the speed the module allows beyond `ROBOT_SPEED` slower, so a
-  crowd out on rock spreads out rather than marching in step. It is drawn over every capital hull and its mounts and under every fighter, flying or landed. It sets out with `ROBOT_LOAD` of metal and `ROBOT_CHARGE` it may spend, goes to
+  crowd out on rock spreads out rather than marching in step. It is drawn over every capital hull and its mounts and under every fighter, flying or landed. It carries up to `ROBOT_LOAD` in its hold and `ROBOT_CHARGE`, goes to
   the damaged module of its ship's that matters most — cores and robot bays, then engines and weapons, then the rest, the
   one fewest robots are after, the nearest of those, and never one already with as many robots as its block
   has room for (`robotsOn`, one to `ROBOT_WORK_AREA`) — and mends it at `ROBOT_REPAIR_RATE`, at a pad's costs:
-  `REPAIR_ENERGY_PER_JOULE` of what it carries, and the metal the module shed and `REPAIR_WASTE` more, drawn
-  from its piece of hull. It goes straight on to the next job, and home once it is short of either; its bay
-  refills it over `ROBOT_REFILL_TIME`, slower as the bay is damaged, charging it as fast from its piece,
-  reserves and all, and keeps it until it is full while the piece has the charge. Robots work only for the ship working their bay, on that
+  `REPAIR_ENERGY_PER_JOULE` of its charge, and the metal the module shed and `REPAIR_WASTE` more, **all of it
+  out of its own hold**. It goes straight on to the next job, and home once it is short of either. Only at home
+  does metal pass between it and the holds of its bay's piece of hull, a full load in `ROBOT_REFILL_TIME`: it
+  picks up what all the mending and building there is to do would take, and a little over (`METAL_OVER`), reserves and
+  all, if what it would do next takes metal, and otherwise puts down what it has, so an idle robot holds none and
+  the rest is there for the guns. What it holds is the hull's mass. It moves the metal itself, whatever state its bay is in; the bay
+  charges it, a full charge in the same time, slower as the bay is damaged, and keeps it until it is full while the piece has the charge. Robots work only for the ship working their bay, on that
   ship's modules, but on what they carry: a ship with no control, or a bay broken or cut off from command by
-  a spine torn ragged, stops none of them — only a bay that cannot refill them once they are spent, which is
-  how robots mend the very spine that cut their bay off. Spent, with no bay to refill them or no metal left
+  a spine torn ragged, stops none of them — only a bay that cannot charge them once they are spent, which is
+  how robots mend the very spine that cut their bay off. Spent, with no bay to charge them or no metal left
   on their piece of hull, they go home and stay there until something on the hull changes. They never set out
   to mend or build what needs more metal than their piece of hull can give that work for a trip (`affords`,
-  by its claim's allowance), and a moored ship's go mining instead, and look again when metal comes aboard
+  by its claim's allowance and what the robot already holds), and a moored ship's go mining instead, and look again when metal comes aboard
   as well as when the hull is hit. A weld or a cut
   remakes the hull and every robot that stays with it carries on where it was and about what it was about.
   One whose module, or whose bay, goes with another
@@ -1312,7 +1315,7 @@ inside any one file is not contiguous.
   home in it — though not one that goes to mend a module already destroyed. A lost robot's mass leaves the
   hull, counted as discarded. A working bay short of robots builds one at a time, over `ROBOT_BUILD_TIME`
   and slower as it is damaged, from a robot's mass of metal and `REPAIR_WASTE` more off its piece of hull,
-  waiting for the metal if it has none to spare; a new robot sets out only once its bay has filled it. The `mending` scenario has a battered Mender's four robots mend it whole in four
+  waiting for the metal if it has none to spare; a new robot sets out only once its bay has charged it. The `mending` scenario has a battered Mender's four robots mend it whole in four
   minutes; evolution's weight for a bay is a small 0.5, left to selection to keep where it pays.
   **Robots rebuild what their ship has lost**, once nothing is left to mend, back to the design it set out
   with: every module of a design remembers which module of a compiled design it is (`DesignModule.origin`),
@@ -1325,13 +1328,14 @@ inside any one file is not contiguous.
   a shell (`DesignModule.shell`), drawn and hit as structure, laid along the face it is built against and
   growing across the module in `SHELL_STEPS` steps — a strip of a box, a triangle of a triangle — each step
   a remade hull, as a severed one is. A kilogram of wall is the work of mending a kilogram's worth of
-  damage, at a robot's rate and charge, and a step is paid for when it goes up: its share of the module's
-  walls in metal and `REPAIR_WASTE` more, off the piece it is built from. A step waits while anything else
+  damage, at a robot's rate and charge. A step takes its share of the module's walls in metal and
+  `REPAIR_WASTE` more, which robots lay out of their holds as they work (`Rebuild.laid`, off the hull's mass
+  until the step goes up); a pad pays for whatever has not been laid as the step goes up. A step waits while anything else
   is in the way of it, wreckage included. **At the last step it is the module itself, whole but for its
   fittings**, which the robots then put in at the same rate and price; until they are all in, the module
   does nothing (`Damage.unbuiltAt`) and is drawn as broken as it is. A shell or a module being fitted that
   is hit is mended before any more is built, and one cut away again is lost again. Each hull of the Catamaran carries a bay, a hold and a generator enough to rebuild the
-  other, so either half of one cut in two grows back into the whole ship, in about half an hour.
+  other, so either half of one cut in two grows back into the whole ship, in about three quarters of an hour.
   **A ship can be refitted to another design** (`Ships.refit`, a command), and from then on builds to it:
   a module of its hull that is a module of the new design by key (`ShipDesign.keys`) and laid out the same
   is kept, as that module, and failing a key, one laid out the same that nothing else is kept as, so a
@@ -1364,8 +1368,8 @@ inside any one file is not contiguous.
   complexity and a Catamaran's main engine almost all mass, so small parts are slow to replace without large
   repairs slowing much: it adds 7% to the `mending` scenario.
   **Robots take apart what is not their ship's own**, once nothing is left to mend or rebuild: hull on the
-  same body that nobody flies, that a ship with no control flies and no robots of its own are mending, or a
-  piece their own ship hooked on rather than set out with — never a ship under control, friend or foe, nor
+  same body that nobody flies, that a ship with no control, or an enemy that can no longer move, armed or not, flies and no robots of its own are mending, or a
+  piece their own ship hooked on rather than set out with — never any other ship under control, friend or foe, nor
   one being built on a pad or slipway, which has no working core or robots of its own yet either, save a ship
   lodged on the rock a moored ship mines: an enemy's whatever it can still do, a friend's once it is mission
   killed. It is
@@ -1379,8 +1383,8 @@ inside any one file is not contiguous.
   doctrine's `stripPriority` (0 by default), crowd first onto the parts with the highest `priority`: a wreck's
   gun before its plating. Its own hull, coming down in a refit, is not taken in that order. What comes off goes into the robot, less `DISASSEMBLY_WASTE`, up to
   `ROBOT_LOAD`; full, or short of charge, it carries it home and puts it in the holds on its bay's piece of
-  hull, as far as they have room, and a robot goes out to strip only while they have some. What it carries
-  is the hull's mass until then. The waste, and anything else a module held, are discarded. A ship with
+  hull, as far as they have room, and a robot goes out to strip only while they have some. It may build
+  with what it has taken off instead of carrying it home first. The waste, and anything else a module held, are discarded. A ship with
   nothing left of it is gone, and the body passes to one that has some. A claw closes on a wreck its robots
   could take apart, as it does on one with fuel it has room for, and holds on while its robots have the
   charge and the holds the room.
@@ -1761,7 +1765,7 @@ inside any one file is not contiguous.
   clear of the ships (the Asteroid Field scene), and offered by the custom battle, evolution and the
   skirmish. Rock that meets rock slowly sticks, torn or not, and the two go on as one body: a minor onto a major rides its rail, and two majors never weld. A claw moors its ship to an asteroid, as a pad parks a fighter, and its robots cross onto the rock to mine it into one hold, ore as metal and ice as fuel, and a claw alone melts ice;
   scavenging goes for asteroids by what they hold (the Mining scene). An asteroid picked out in the
-  viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it.
+  viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it. A right-click on a ship's tile in the fleet strips, or on its close-up, orders as one on the ship itself does.
   A claw ship closes jaws first, round asteroids in its way, at doctrine's `clawSpeed`, and passes over an
   asteroid an enemy has hold of, and a source friends already take the room round, moored to it or on
   their way: each takes doctrine's `claimSpacing` (four) of its own widths of the ring its middle sits on
@@ -1783,11 +1787,11 @@ inside any one file is not contiguous.
   closing on; all moving as that point of the source does, carried round with it if it spins, once it is near
   the gate, the turning of its own way in allowed for (without which it circled the gate rather than settling there), and held against its well's pull, which it otherwise lagged by a metre a second. **One spinning too
   fast to be carried round with** (`spinsTooFast`), which it is sent after only by an order, it does not line up
-  with: it closes straight in on the middle, and takes whichever face comes round to it, until it has slowed by a sixth more. It
+  with: it closes straight in, its claw rather than its own middle on the middle of it (`jawsBearing`), and takes whichever face comes round to it, until it has slowed by a sixth more. It
   touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): 1.5 m/s
   for a light ship that can brake and push sideways, so as to crush little of what it takes hold of, the middle of the
   claw's band for one that cannot, and slower for a heavy one, whose claw was otherwise driven
-  home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push it
+  home and torn off. Its pilot backs off from a source it is pressed against, to come again, but not while its claw's arms are still going in. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push it
   sideways, or on the way its claw points** (`turnToBurn`), which first turns to burn while there is time to turn back. With
   nothing to push it on, it gathers only the speed it can turn back and brake from, burns off all its drift in the same turn,
   coasts in jaws first, and if it misses backs off for another run (`backsOff`). While it brings
@@ -1973,9 +1977,9 @@ so decisions are never under time pressure.
 
 **The campaign** (§8 step 18, begun: its prologue plays to the end, in the bubble of the FTL probe the player gets away in) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
-kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was. Each kind takes its own
-number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
-the companion, a ship out of control for a minute with an enemy still about, or an FTL probe that leaves without them, and can wind the battle back at any time, to the start of any
+kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was, one no worse than a claw's bite leaves it counting as untouched. Each kind takes its own
+number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. A gun knocked off whole is circled and can be grabbed by itself. A player who gets too little from them meets a raider low on fuel, to be outlasted and its gun taken; without that one either, the last two raiders come regardless, and whoever outlives them goes on to the FTL probe (`SceneStep.skips` leaves out the steps between). The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
+the companion, or a ship out of control for a minute with an enemy still about, and can wind the battle back at any time, to the start of any
 step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
 and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
 few seconds, each save being the whole battle written out, so the player always carries on where they left off
@@ -1984,13 +1988,13 @@ and can go back to the start of any scene they have reached.
 What the companion says as a step begins comes a line at a time, and the battle is held from that very step until the player has clicked, tapped or
 pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its remarks on how they are getting on hold nothing up. What it calls out for whenever it happens, whatever the step, is waited for
 too (`Scene.calls`): that it has missed its jump, been thrown off, or gone with a piece that broke off, and needs fetching. A scene wound back does not wait over words already read.
-The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it. An answer given before the second is there to read whole waits until it is.
+The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it. Nothing counts as an answer until the second has been typed out; from then on one is answered at once, cutting off whatever try is being typed.
 Then the lights of the player's core come on over the black, one at a time as the companion speaks of each, to teach the game's colours: the generator powering up, the battery filling from empty (the battle goes on while these steps' words are read, `SceneStep.runsOn`, so that it keeps filling), the fuel and the metal. The short-range sensors show the ship they are on, and its status light catches last, as control comes back (`SceneStep.lights`, `host/coreLights.ts`).
 
 The player's ship is picked whenever nothing else is, so it cannot be let go of by accident. Orders go to whichever of the player's ships are picked, and to the
 one they are while anything else is, so a wreck or a raider can be looked at without losing hold of it (`BattleView.playAs`, `toldBy`).
 
-Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
+As the long-range sensors come on, the view opens out with the ring of what can be seen until the ship and the nearer wreck are framed (`frameOpening`). Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 
 A tile in the fleet strips shows its ship without the arcs, ranges, rings, arrows and order marks the main view draws over it, selected or not; being selected only brightens its frame.
 
@@ -2013,7 +2017,7 @@ The ship under control and close to the wreck with the claw, however fast, it te
 It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.
 
 The last of the prologue's raiders beaten, an FTL probe is seen coming, 500 m from whichever of their wrecks is least trouble to reach and drifting as that does, or from the player's ship if none is near: long enough off to strip the wreck.
-As it lands three raiders set out from 5 km away and a gunship from 8 km, and only the raiders are in range before it leaves, two and a half minutes later. The scene goes on in the bubble, against any raider that came along, and ends once it is safe; the player may stay, and fly, mend and redesign there.
+As it lands three raiders set out from 5 km away and a gunship from 8 km, and only the raiders are in range before it leaves, two and a half minutes later. The scene goes on in the bubble, against any raider that came along, and ends once it is safe; the player may stay, and fly, mend and redesign there. A player the probe leaves without plays on where they are, to fight the gunship if they like, and is told beside the timeline that they can go back. Beating it brings another probe, and another each time one goes without them.
 
 **An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
 may drift. As it comes, every module in or across its circle is gone, with no debris left of it, and so is any debris or fuel there already. As it leaves, every module across the edge is,

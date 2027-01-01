@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
 import type { Loaded } from "~/campaign/save";
-import { circlingNews, crashNews, hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
+import { circlingNews, crashNews, hintsDue, isNews, shipIn, spentOn, type ScenePlay, wasSkipped } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
@@ -97,6 +97,8 @@ const RING_PX = PICK_PX;
 /** Where the scene has got to, as plain data to be read ten times a second. */
 interface At {
     readonly step: number;
+    /** The steps before it that the story left out. */
+    readonly skipped: readonly number[];
     readonly remark: string;
     /** The hints now due, whether said yet or not. */
     readonly hints: readonly string[];
@@ -114,11 +116,15 @@ interface At {
     readonly ended: Ended | null;
 }
 
-/** Where the scene is: at step `first` until it is on screen. */
-function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
+/** The steps `play` left out so far. */
+const skippedIn = (play: Pick<ScenePlay, "finished">): number[] => play.finished.map((_, i) => i).filter((i) => wasSkipped(play, i));
+
+/** Where the scene is: at step `first`, with `skipped` left out, until it is on screen. */
+function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number, skipped: readonly number[]): At {
     if (play === null || seen === null)
         return {
             step: first,
+            skipped,
             remark: "",
             hints: [],
             call: null,
@@ -146,6 +152,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
             : (PROLOGUE.mishaps ?? []).filter(({ when }) => when(player, seen)).map(({ name }) => name);
     return {
         step: play.playing,
+        skipped: skippedIn(play),
         remark: remark ?? "",
         hints,
         call: call ?? null,
@@ -165,9 +172,9 @@ const REDESIGNS_FROM = PROLOGUE.steps.findIndex(({ name }) => name === PROLOGUE.
 const isAstray = (player: ShipView | undefined): boolean => player?.leap?.at === "adrift" || player?.leap?.at === "stranded";
 
 /** What the companion says as it learns to build each kind: of those the story makes nothing of itself. */
-const newsOf = (learnt: readonly ShipModuleKind[]): string[] =>
+const newsOf = (learnt: readonly ShipModuleKind[], step: number, skipped: readonly number[]): string[] =>
     learnt
-        .filter((kind) => PROLOGUE.tellsOf?.includes(kind) !== true)
+        .filter((kind) => isNews(PROLOGUE, kind, step, skipped))
         .map((kind) => `One more for the list of things I can build: ${KIND_NAMES[kind].toLowerCase()}.`);
 
 /** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
@@ -285,6 +292,7 @@ export function CampaignPage() {
 
 function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; readonly loaded: Loaded | null }) {
     const first = loaded?.play.playing ?? 0;
+    const [skipped] = useState(() => (loaded === null ? [] : skippedIn(loaded.play)));
     const { follow, saveNow } = campaign;
     const [exportFailed, setExportFailed] = useState(false);
     const exportFile = (): void => {
@@ -307,7 +315,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const navigate = useNavigate();
 
     const at = JSON.parse(
-        useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current, first))),
+        useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current, first, skipped))),
     ) as At;
     const step = PROLOGUE.steps[at.step];
     const talk = useTalk(
@@ -315,10 +323,11 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         running,
         {
             step: at.step,
+            skipped: at.skipped,
             remark: at.remark,
             hints: at.hints,
             call: at.call,
-            news: at.learnt === null ? null : newsOf(at.learnt),
+            news: at.learnt === null ? null : newsOf(at.learnt, at.step, at.skipped),
             isOver: at.ended !== null,
         },
         first,
@@ -352,8 +361,6 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
     // As each step begins, and as it is paused, as someone about to leave might.
     useEffect(() => saveNow(), [saveNow, at.step, running]);
-    const shows = JSON.stringify(at.shows);
-    useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
 
     // Clear of the companion's words, beside or below them, whichever leaves more, and of the orders.
     useEffect(() => {
@@ -419,6 +426,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${across}px; height: ${across}px`;
         }
         sight.draw(dark.current, at?.sight, player === undefined ? null : view.placeOf(player.x, player.y));
+        // With the frame they come into sight in, so that the view opens out to them as sight of them does.
+        view.include(at?.shows?.(seen) ?? []);
+        view.openTo(sight.opening);
         if (lights.current !== null) coreLights.draw(lights.current, at?.lights, at?.sight !== 0, player, view.placeOf);
     };
 

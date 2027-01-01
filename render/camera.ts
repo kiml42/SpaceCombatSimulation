@@ -132,6 +132,59 @@ export function frameClear(camera: Camera, bounds: Bounds, widthPx: number, heig
     frame(camera, moved, width, height, ease);
 }
 
+/** How much wider than what can be seen round a ship a view opening out with it is. */
+const OPENING_MARGIN = 1.1;
+/** How much of the way to its middle such a view goes each frame: near enough all, as it has a moving edge to keep up with. */
+const OPENING_EASE = 0.3;
+
+/** Whether all of `bounds` is in what `covered` leaves of the view. */
+function isInView({ x, y, scale }: Camera, bounds: Bounds, widthPx: number, heightPx: number, covered: Covered): boolean {
+    return (
+        bounds.minX >= x - (widthPx / 2 - covered.left) / scale &&
+        bounds.maxX <= x + (widthPx / 2 - covered.right) / scale &&
+        bounds.minY >= y - (heightPx / 2 - covered.bottom) / scale &&
+        bounds.maxY <= y + (heightPx / 2 - covered.top) / scale
+    );
+}
+
+/**
+ * `frameClear` for a view opening out as more can be seen: all that can be so
+ * far, `reach` metres round `x`, `y`, as far as the view that takes in
+ * `bounds` goes. It ends as that view, and comes no closer meanwhile.
+ */
+export function frameOpening(
+    camera: Camera,
+    bounds: Bounds,
+    x: number,
+    y: number,
+    reach: number,
+    widthPx: number,
+    heightPx: number,
+    covered: Covered,
+): void {
+    const width = max(widthPx - covered.left - covered.right, 1);
+    const height = max(heightPx - covered.top - covered.bottom, 1);
+    const scale = fitScale(bounds, width, height);
+    // Open far enough already, as when a battle is loaded part way through one.
+    if (camera.scale < scale * 0.999 || isInView(camera, bounds, widthPx, heightPx, covered)) {
+        frameClear(camera, bounds, widthPx, heightPx, covered);
+        return;
+    }
+    // What the finished view shows, less the margin `frameClear` puts back.
+    const [midX, midY] = [(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2];
+    const [halfX, halfY] = [width / scale / 2, height / scale / 2];
+    const seen = reach * OPENING_MARGIN;
+    const minX = max(midX - halfX, x - seen);
+    const maxX = min(midX + halfX, x + seen);
+    const minY = max(midY - halfY, y - seen);
+    const maxY = min(midY + halfY, y + seen);
+    if (!(minX < maxX && minY < maxY)) return frameClear(camera, bounds, widthPx, heightPx, covered);
+    const [shrinkX, shrinkY] = [((maxX - minX) * (1 - 1 / FIT_MARGIN)) / 2, ((maxY - minY) * (1 - 1 / FIT_MARGIN)) / 2];
+    const opened = { minX: minX + shrinkX, maxX: maxX - shrinkX, minY: minY + shrinkY, maxY: maxY - shrinkY };
+    // Compared loosely, as the two are the same view once the ring is as tall or as wide as that is.
+    if (fitScale(opened, width, height) <= camera.scale * 1.001) frameClear(camera, opened, widthPx, heightPx, covered, OPENING_EASE);
+}
+
 /** The least share of the ship editor's view a fitted ship is kept to, however much is laid over the rest. */
 const LEAST_OPEN = 0.4;
 

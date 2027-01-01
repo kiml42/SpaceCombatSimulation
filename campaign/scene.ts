@@ -4,7 +4,6 @@ import {
     isCompanionCore,
     NEUTRAL_TEAM,
     NO_TARGET,
-    ProbeState,
     Snapshot,
     type Blueprint,
     type ShipModuleKind,
@@ -49,6 +48,8 @@ export interface SceneStep {
     readonly name: string;
     /** The step it took the place of, by name, which one saved there goes on from this. */
     readonly was?: string;
+    /** Whether the story goes a way that leaves this step out, asked as it would begin. `went` is whether it has been through the step so named. */
+    readonly skips?: (player: ShipView, seen: Snapshot, went: (name: string) => boolean) => boolean;
     /** What the companion says as it begins, a line at a time: a player reads each before the battle goes on. */
     readonly says?: readonly string[];
     /** Whether the battle goes on while that is read, for a step the player reads on from (`goal`) with nothing in it to miss. */
@@ -65,6 +66,8 @@ export interface SceneStep {
     readonly asks?: string;
     /** What comes up over and over, `n` counting from 0, until the player does anything at all: that reads on, for a step it ends. */
     readonly repeats?: (n: number) => string;
+    /** The kinds the player is to do without from here on, so that learning one after all is news, whatever `Scene.tellsOf` says. */
+    readonly givesUpOn?: readonly ShipModuleKind[];
     /** How far from their ship the player sees, m: 0 for nothing at all, and everything where not given. The battle itself knows nothing of it. */
     readonly sight?: number;
     /** Which of their core's lights the player sees, even with nothing else in sight: all where not given. Of the view alone too. */
@@ -78,6 +81,8 @@ export interface SceneStep {
     readonly fetch?: Fetch;
     /** What else happens as it begins, once who arrives is there. */
     readonly begins?: Orders;
+    /** What else happens while it is played, asked each time the battle is looked at: nothing, most of the time. */
+    readonly keeps?: Orders;
     readonly goal: Goal;
 }
 
@@ -144,6 +149,10 @@ export interface ScenePlay extends Battle {
 
 /** How long the step being played has gone on, s: of the battle, so not while it is held. */
 export const spentOn = ({ ran, finished, dt }: ScenePlay): number => (ran - (finished.at(-1) ?? 0)) * dt;
+
+/** Whether step `i` was left out (`SceneStep.skips`): it was over as soon as the one before it. */
+export const wasSkipped = ({ finished }: Pick<ScenePlay, "finished">, i: number): boolean =>
+    i > 0 && finished[i] !== undefined && finished[i] === finished[i - 1];
 
 /** The hints now due, `spent` seconds into `step`: the step's own before the scene's. */
 export const hintsDue = (
@@ -217,8 +226,8 @@ export const shipIn = (seen: Snapshot, ship: number): ShipView | undefined => {
     return undefined;
 };
 
-/** What was lost: `behind` is an FTL probe leaving without the player's ship. */
-export type Loss = "core" | "companion" | "ship" | "behind";
+/** What was lost. */
+export type Loss = "core" | "companion" | "ship";
 
 /** Whether the player's ship is out of control with an enemy able to fight about. */
 function isDown(player: ShipView | undefined, seen: Snapshot): boolean {
@@ -251,6 +260,19 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         if (play.ran % LOOK_EVERY !== 0) return false;
         const player = look(play);
         return player !== undefined && goal(player, seen, spentOn(play), play.handling);
+    };
+    /** Go on to the next step the story takes in. */
+    const goOn = (play: ScenePlay): void => {
+        const went = (name: string): boolean => {
+            const i = scene.steps.findIndex((step) => step.name === name);
+            return i >= 0 && i < play.playing && !wasSkipped(play, i);
+        };
+        let skips: SceneStep["skips"];
+        do {
+            play.finished.push(play.ran);
+            play.playing++;
+            skips = scene.steps[play.playing]?.skips;
+        } while (skips !== undefined && skips(look(play)!, seen, went));
     };
     const isScripted = Object.keys(script).length > 0;
     const begin = (play: ScenePlay): void => {
@@ -327,19 +349,26 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) {
                 const player = look(this);
                 this.down = isDown(player, seen) ? this.down + LOOK_EVERY : 0;
-                const isBehind = this.probe.state === ProbeState.Gone && !this.probe.along;
                 watchCircling(scene, this, player);
                 if (step.watchesHandling === true && player !== undefined)
                     this.handling = handlingOf(this.handling, player, spentOn(this), this.circling);
-                this.lost = lossOf(player) ?? (isBehind ? "behind" : this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
+                this.lost = lossOf(player) ?? (this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
             }
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) fetchBack(this);
+            if (step?.keeps !== undefined && this.ran % LOOK_EVERY === 0) {
+                const player = look(this);
+                if (player !== undefined) for (const command of step.keeps(player, seen)) give(this, command);
+            }
             if (step === undefined || !met(step.goal, this)) return;
-            this.finished.push(this.ran);
-            this.playing++;
+            goOn(this);
             this.begin();
         },
     });
     play.begin();
     return play;
 }
+
+/** Whether learning to build `kind` is news at step `playing`, with `skipped` left out, rather than told of by the story. */
+export const isNews = (scene: Scene, kind: ShipModuleKind, playing: number, skipped: readonly number[]): boolean =>
+    scene.tellsOf?.includes(kind) !== true ||
+    scene.steps.some(({ givesUpOn }, i) => i <= playing && givesUpOn?.includes(kind) === true && !skipped.includes(i));

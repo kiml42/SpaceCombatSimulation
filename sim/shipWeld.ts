@@ -101,9 +101,10 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         // Nothing takes hold of an FTL probe: it all bounces off.
         if (probe >= 0 && (i === probe || j === probe)) continue;
         // A pilot pressed against its source has to stand off and come again,
-        // since leaning on it closes at nothing.
-        if (i >= 0 && j >= 0 && ships.salvaging[i] === j) ships.touchedSource[i] = world.tick;
-        if (i >= 0 && j >= 0 && ships.salvaging[j] === i) ships.touchedSource[j] = world.tick;
+        // since leaning on it closes at nothing, but not while its claw is still going in.
+        const sinking = contacts.closing[k]! > CLAW_STILL ? contacts.stab[k]! : Stab.None;
+        if (i >= 0 && j >= 0 && ships.salvaging[i] === j && sinking !== Stab.A) ships.touchedSource[i] = world.tick;
+        if (i >= 0 && j >= 0 && ships.salvaging[j] === i && sinking !== Stab.B) ships.touchedSource[j] = world.tick;
         // Pressed together, slowly: touching or drifting apart hooks nothing,
         // but for a claw stabbing in, which closes once its arms are deep enough or have stopped.
         const closing = contacts.closing[k]!;
@@ -350,7 +351,7 @@ export function grips(
     const heats = ice > 0 && ships.fuel.pieceRoom(b, m) > 0 && ships.power.pieceHeld(b, m) > 0;
     const strips =
         (ships.metal.pieceRoom(b, m) > 0 || (ice > 0 && ships.fuel.pieceRoom(b, m) > 0)) &&
-        (ships.derelict[held] === 1 || (!ships.hasControl(held) && !shipRebuild.hasRobots(ships, o, held))) &&
+        shipForage.strippableWreck(ships, holder, held) &&
         shipRebuild.canStrip(ships, b, holder, m, world.dt);
     if (!drinks && !strips && !heats && !shipBuild.wantsAnchor(ships, bodies, holder)) return false;
     // One anchoring to build holds its ground: let go, it would only come back to the rock.
