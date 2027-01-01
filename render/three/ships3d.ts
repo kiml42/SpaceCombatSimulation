@@ -9,6 +9,7 @@ import {
     DirectionalLight,
     Group,
     InstancedMesh,
+    type Material,
     Matrix4,
     Mesh,
     MeshLambertMaterial,
@@ -1731,6 +1732,11 @@ export class Ships3D {
         shadow.near = 0.1;
         shadow.far = reach * 4;
         shadow.updateProjectionMatrix();
+    }
+
+    /** Light `material`, laid flat on the models, by what lights them. */
+    lightFlat(material: Material): void {
+        this.dynamic.light(material, true);
     }
 
     /** `lights`, canvas pixels on a canvas `widthPx` by `heightPx` at `scale`, lighting the models as Pixi's hulls are lit. */

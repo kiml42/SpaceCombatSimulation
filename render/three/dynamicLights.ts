@@ -65,8 +65,9 @@ export class DynamicLights {
         this.texture.needsUpdate = true;
     }
 
-    /** Light `material`, a Lambert one, by these lights too. */
-    light<T extends Material>(material: T): T {
+    /** Light `material`, a Lambert one, by these lights too; or with `flat`, an unlit one that lies face up. */
+    light<T extends Material>(material: T, flat = false): T {
+        const normal = flat ? "viewMatrix[2].xyz" : "normal";
         material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
             Object.assign(shader.uniforms, this.uniforms);
             shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vDynWorld;").replace(
@@ -84,7 +85,7 @@ export class DynamicLights {
                 .replace("#include <common>", `#include <common>\n${FRAGMENT}`)
                 .replace(
                     "#include <opaque_fragment>",
-                    "outgoingLight += diffuseColor.rgb * dynLight(vDynWorld, normal);\n#include <opaque_fragment>",
+                    `outgoingLight += diffuseColor.rgb * dynLight(vDynWorld, ${normal});\n#include <opaque_fragment>`,
                 );
         };
         material.needsUpdate = true;

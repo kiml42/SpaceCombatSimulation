@@ -1217,8 +1217,14 @@ export class BatchMeshes {
     private readonly materials = new Map<string, MeshBasicMaterial>();
     private used = 0;
 
-    /** `soften` has a material fade out behind the models, over each vertex's `soft` metres. */
-    constructor(private readonly soften?: (material: MeshBasicMaterial) => void) {}
+    /**
+     * `soften` has a material fade out behind the models, over each vertex's `soft`
+     * metres; `light` lights one lying on a hull as the hull under it is lit.
+     */
+    constructor(
+        private readonly soften?: (material: MeshBasicMaterial) => void,
+        private readonly light?: (material: MeshBasicMaterial) => void,
+    ) {}
 
     begin(): void {
         this.used = 0;
@@ -1264,6 +1270,7 @@ export class BatchMeshes {
                 blending: batch.additive ? AdditiveBlending : NormalBlending,
             });
             if (batch.soft) this.soften?.(material);
+            else if (batch.behind && !batch.additive) this.light?.(material);
             this.materials.set(key, material);
         }
         return material;
