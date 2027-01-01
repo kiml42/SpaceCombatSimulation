@@ -191,9 +191,9 @@ export interface Transform {
 /**
  * Every light's glow: a halo for a point, a capsule for a line — a band along
  * it capped with a halo's halves, so the two meet without a seam. Additive, and
- * drawn in canvas pixels, so it leaves the context's transform at the identity.
+ * drawn in canvas pixels, `scale` of them a metre, so it leaves the context's transform at the identity.
  */
-export function drawGlows(ctx: CanvasRenderingContext2D, lights: Lights, solid: Solid3D | null = null): void {
+export function drawGlows(ctx: CanvasRenderingContext2D, lights: Lights, solid: Solid3D | null = null, scale = 1): void {
     if (lights.count === 0) return;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
@@ -203,6 +203,8 @@ export function drawGlows(ctx: CanvasRenderingContext2D, lights: Lights, solid: 
             // Stood where it was given off, along its line, or facing the camera square on.
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             const at = lights.standing[k]!;
+            // A flame's own glow goes behind what the flame does.
+            solid.soften(lights.cone[k] === 1 && !Number.isNaN(at) ? lights.radius[k]! / scale : 0);
             if (Number.isNaN(at)) solid.flat();
             else solid.along(lights.x0[k]!, lights.y0[k]!, lights.x1[k]!, lights.y1[k]!, at);
         }
@@ -247,6 +249,7 @@ export function drawGlows(ctx: CanvasRenderingContext2D, lights: Lights, solid: 
         ctx.setTransform(-c, -s, s, -c, x0, y0);
         ctx.drawImage(cap, 0, -r, r, 2 * r);
     }
+    solid?.soften(0);
     solid?.flat();
     ctx.restore();
 }
