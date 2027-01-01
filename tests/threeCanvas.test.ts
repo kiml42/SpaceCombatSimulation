@@ -56,4 +56,30 @@ describe("ThreeCanvas geometry", () => {
         const mesh = new BatchMeshes().add(ctx.batches[0]!, new Group(), 0, () => {})!;
         expect((mesh.material as MeshBasicMaterial).forceSinglePass).toBe(true);
     });
+
+    it("keeps flames and vapour as volumes, where the transform puts them, drawn over the hulls before and under what is after", () => {
+        const ctx = new ThreeCanvas();
+        ctx.begin();
+        ctx.translate(100, 50);
+        ctx.scale(2, -2);
+        ctx.fillRect(0, 0, 1, 1);
+        ctx.globalAlpha = 0.5;
+        ctx.flame(0, 0, -10, 0, 3, 1.5, [1, 0.8, 0.5], [1, 1, 1], [2, 0.25, 2], 1);
+        ctx.puff(5, 5, 0, 1, 4, 1, 2, 0xff8000, 0.5);
+        ctx.volumesHere();
+        ctx.fillRect(0, 0, 1, 1);
+        ctx.end();
+        expect(ctx.volumes.count).toBe(2);
+        const flame = [...ctx.volumes.data.slice(0, 20)];
+        // Root, height, that it is a flame; tip, half-width, opacity; and the half of it above its axis.
+        expect(flame.slice(0, 8)).toEqual([100, 50, 3, 1, 80, 50, 3, 0.5]);
+        expect(flame[11]).toBe(1);
+        expect(flame.slice(16, 19)).toEqual([2, 0.25, 2]);
+        const puff = [...ctx.volumes.data.slice(20, 40)];
+        // From 2 m behind its middle to 2 m on, along its way.
+        expect(puff.slice(0, 8)).toEqual([110, 44, 2, 0, 110, 36, 2, 0.25]);
+        // The one batch laid before them, not joined by the one after.
+        expect(ctx.volumesAt).toBe(1);
+        expect(ctx.batches.length).toBe(2);
+    });
 });
