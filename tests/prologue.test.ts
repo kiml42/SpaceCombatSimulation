@@ -5,6 +5,7 @@ import {
     circlingNews,
     crashNews,
     hintsDue,
+    isNews,
     lossOf,
     playScene,
     shipIn,
@@ -70,6 +71,7 @@ const LIMITS: Record<string, number> = {
     outlasting_raider: 190,
     taking_wrecks_gun: 330,
     taking_raiders_gun: 450,
+    learning_raiders_gun: 80,
     still_unarmed: 425,
     company: 1,
     stripping_on: 115,
@@ -241,15 +243,18 @@ describe("the prologue", () => {
         expect(run.playing).toBe(STRIPPING);
     });
 
-    it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
-        const run = playScene(PROLOGUE, 1, READS_ON);
-        playTo(run, stepAt("first_move"));
-        run.playing = stepAt(name);
-        run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
-        const from = run.playing;
-        for (let i = 0; i < 60; i++) run.step();
-        expect(run.playing).toBe(from);
-    });
+    it.each(["redesigning", "fitting_claw", "learning_raiders_gun", "building_gun", "building_big_gun"])(
+        "waits in %s for the player to build",
+        (name) => {
+            const run = playScene(PROLOGUE, 1, READS_ON);
+            playTo(run, stepAt("first_move"));
+            run.playing = stepAt(name);
+            run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
+            const from = run.playing;
+            for (let i = 0; i < 60; i++) run.step();
+            expect(run.playing).toBe(from);
+        },
+    );
 
     it("goes nowhere when told to with no engine, then spins as soon as it has one, and can be stopped however long it is left to", () => {
         const run = playScene(PROLOGUE, 1, READS_ON);
@@ -479,7 +484,7 @@ describe("the prologue", () => {
             "guns_wasted",
             "outlasting_raider",
             "taking_raiders_gun",
-            "building_gun",
+            "learning_raiders_gun",
         ]);
         // That raider is beaten already, so the story goes on to the next two.
         expect(PROLOGUE_STEPS[run.playing]!.name).toBe("building_big_gun");
@@ -533,6 +538,11 @@ describe("the prologue", () => {
         expect(wentThrough(run, "taking_raiders_gun")).toEqual(["taking_raiders_gun", "still_unarmed"]);
         for (let i = 0; i < 60; i++) run.step();
         expect(run.probe.coming).toBe(true);
+        // A gun learnt from what is left of them comes as news, having been given up on.
+        const skipped = run.finished.map((_, i) => i).filter((i) => wasSkipped(run, i));
+        expect(isNews(PROLOGUE, "hullGun", run.playing, skipped)).toBe(true);
+        expect(isNews(PROLOGUE, "hullGun", run.playing, [...skipped, stepAt("still_unarmed")])).toBe(false);
+        expect(isNews(PROLOGUE, "claw", run.playing, skipped)).toBe(false);
     });
 
     it("does not take work on a part of the player's own ship for a hold of the wreck", { timeout: 60_000 }, () => {

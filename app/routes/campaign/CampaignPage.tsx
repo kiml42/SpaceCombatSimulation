@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
 import type { Loaded } from "~/campaign/save";
-import { circlingNews, crashNews, hintsDue, shipIn, spentOn, type ScenePlay, wasSkipped } from "~/campaign/scene";
+import { circlingNews, crashNews, hintsDue, isNews, shipIn, spentOn, type ScenePlay, wasSkipped } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
@@ -172,9 +172,9 @@ const REDESIGNS_FROM = PROLOGUE.steps.findIndex(({ name }) => name === PROLOGUE.
 const isAstray = (player: ShipView | undefined): boolean => player?.leap?.at === "adrift" || player?.leap?.at === "stranded";
 
 /** What the companion says as it learns to build each kind: of those the story makes nothing of itself. */
-const newsOf = (learnt: readonly ShipModuleKind[]): string[] =>
+const newsOf = (learnt: readonly ShipModuleKind[], step: number, skipped: readonly number[]): string[] =>
     learnt
-        .filter((kind) => PROLOGUE.tellsOf?.includes(kind) !== true)
+        .filter((kind) => isNews(PROLOGUE, kind, step, skipped))
         .map((kind) => `One more for the list of things I can build: ${KIND_NAMES[kind].toLowerCase()}.`);
 
 /** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
@@ -327,7 +327,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             remark: at.remark,
             hints: at.hints,
             call: at.call,
-            news: at.learnt === null ? null : newsOf(at.learnt),
+            news: at.learnt === null ? null : newsOf(at.learnt, at.step, at.skipped),
             isOver: at.ended !== null,
         },
         first,
