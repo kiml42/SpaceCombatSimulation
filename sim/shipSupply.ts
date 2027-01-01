@@ -127,6 +127,8 @@ export function pump(ships: Ships, world: World): number {
                         moved = true;
                         continue;
                     }
+                    // Told to scavenge it, it holds on with nothing to do, until told otherwise.
+                    if (holder >= 0 && source >= 0 && shipForage.keepsHold(ships, b, holder, source, seam.a, offered)) continue;
                 } else if (seam.dock === "port") {
                     // Two ports pass fuel, metal and charge into whichever ship is
                     // refuelling, from what the other can spare, and part once it is

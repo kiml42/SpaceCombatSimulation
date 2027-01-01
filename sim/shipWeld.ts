@@ -353,7 +353,7 @@ function clawsAt(ships: Ships, s: number, b: number, t: number): boolean {
  *
  * A claw goes for wrecks and enemies, never a friend still under control,
  * and only for fuel it has room for, or for a wreck its ship's robots could
- * take apart into metal it has room for.
+ * take apart into metal it has room for. Told to scavenge that one, it needs no room.
  */
 export function grips(
     ships: Ships,
@@ -383,13 +383,16 @@ export function grips(
     const friend = !shipForage.drinkable(ships, holder, held);
     if (friend && !shipForage.sentToDrink(ships, holder, held)) return false;
     // A friend still flying gives only what it holds above its own reserve.
-    const drinks = ships.fuel.pieceRoom(b, m) > 0 && ships.fuel.pieceHeld(o, mo) > (friend ? shipSupply.fuelReserve(ships, o, mo) : 0);
+    const told = shipForage.toldToHold(ships, holder, held);
+    const fuelRoom = told || ships.fuel.pieceRoom(b, m) > 0;
+    const metalRoom = told || ships.metal.pieceRoom(b, m) > 0;
+    const drinks = fuelRoom && ships.fuel.pieceHeld(o, mo) > (friend ? shipSupply.fuelReserve(ships, o, mo) : 0);
     // Rock is mined for its ice as well as its ore, and a claw alone can melt the ice out.
     const rock = ships.hullDesign[o]?.modules[mo]?.spec;
     const ice = rock?.kind === "rock" ? (rock.ice ?? 0) : 0;
-    const heats = ice > 0 && ships.fuel.pieceRoom(b, m) > 0 && ships.power.pieceHeld(b, m) > 0;
+    const heats = ice > 0 && fuelRoom && ships.power.pieceHeld(b, m) > 0;
     const strips =
-        (ships.metal.pieceRoom(b, m) > 0 || (ice > 0 && ships.fuel.pieceRoom(b, m) > 0)) &&
+        (metalRoom || (ice > 0 && fuelRoom)) &&
         shipForage.strippableWreck(ships, holder, held) &&
         shipRebuild.canStrip(ships, b, holder, m, world.dt);
     if (!drinks && !strips && !heats && !shipBuild.wantsAnchor(ships, bodies, holder)) return false;

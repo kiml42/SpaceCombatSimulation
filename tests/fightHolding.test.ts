@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { jointBetween } from "../sim/connectivity.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { give, type Order } from "../scenarios/commands.js";
@@ -198,6 +199,105 @@ describe("a ship told to scavenge what is in its claw", () => {
         give(run, { kind: "stop", ships: [holder] });
         play(20, () => !holds());
         expect(holds()).toBe(false);
+    });
+});
+
+describe("a ship told to scavenge, its holds full", () => {
+    /** Fills its tanks and holds with what it has room for, or empties its holds. */
+    function stock({ run, ships, holder }: ReturnType<typeof gripped>, full: boolean): void {
+        const b = run.world.bodies.indexOf(ships.body(holder));
+        for (const m of ships.currentStructure(holder).cores) {
+            if (ships.pilotAt(b, m) !== holder) continue;
+            if (!full) ships.metal.drain(b, m, ships.metal.pieceHeld(b, m));
+            else {
+                ships.metal.add(b, m, ships.metal.pieceRoom(b, m));
+                ships.fuel.add(b, m, ships.fuel.pieceRoom(b, m));
+            }
+        }
+    }
+    const metal = ({ run, ships, holder }: ReturnType<typeof gripped>): number => {
+        const b = run.world.bodies.indexOf(ships.body(holder));
+        return ships.metal.pieceHeld(
+            b,
+            ships.currentStructure(holder).cores.find((m) => ships.pilotAt(b, m) === holder)!,
+        );
+    };
+    /** Plays on with its holds kept full. */
+    function playFull(scene: ReturnType<typeof gripped>, seconds: number): void {
+        for (let s = 0; s < seconds * 60; s++) {
+            stock(scene, true);
+            scene.run.step();
+        }
+    }
+
+    it("holds on, and takes more once it has room again", () => {
+        const scene = gripped(true, 20_000);
+        playFull(scene, 15);
+        expect(scene.holds()).toBe(true);
+        expect(scene.queue()).toEqual([["scavenge", scene.wreck]]);
+        stock(scene, false);
+        scene.play(40, () => metal(scene) > 0);
+        expect(metal(scene)).toBeGreaterThan(0);
+        expect(scene.holds()).toBe(true);
+    });
+
+    it("holds on when sent to scavenge anywhere, with more there to take", () => {
+        const scene = gripped(true, 20_000);
+        scene.order({ kind: "scavenge", target: NO_TARGET });
+        playFull(scene, 15);
+        expect(scene.holds()).toBe(true);
+        expect(scene.queue()).toEqual([["scavenge", NO_TARGET]]);
+    });
+
+    it("lets go if it went of its own accord", () => {
+        const scene = gripped(false, 20_000);
+        playFull(scene, 15);
+        expect(scene.holds()).toBe(false);
+    });
+
+    it("goes on to an order queued next with the wreck in tow, and lets go for one it cannot tow it on", () => {
+        const scene = gripped(true, 400);
+        scene.order(scene.attack(), true);
+        scene.order({ kind: "ram", target: scene.enemy }, true);
+        playFull(scene, 5);
+        expect(scene.queue()).toEqual([
+            ["attack", scene.enemy],
+            ["scavenge", scene.wreck],
+            ["attack", scene.enemy],
+        ]);
+        expect(scene.holds()).toBe(true);
+        give(scene.run, { kind: "drop", ship: scene.holder, index: 0 });
+        playFull(scene, 15);
+        expect(scene.queue()).toEqual([["attack", scene.enemy]]);
+        expect(scene.holds()).toBe(false);
+    });
+
+    it("lets go for Stop, then goes back and takes hold when told to", () => {
+        const scene = gripped(true, 20_000);
+        give(scene.run, { kind: "stop", ships: [scene.holder] });
+        playFull(scene, 10);
+        expect(scene.holds()).toBe(false);
+        scene.order({ kind: "scavenge", target: scene.wreck });
+        for (let t = 0; t < 120 && !scene.holds(); t++) playFull(scene, 1);
+        expect(scene.holds()).toBe(true);
+        expect(scene.queue()).toEqual([["scavenge", scene.wreck]]);
+    });
+
+    it("goes back for the wreck knocked out of its claw", () => {
+        const scene = gripped(true, 20_000);
+        const { run, ships, holder, wreck } = scene;
+        scene.play(5);
+        const b = run.world.bodies.indexOf(ships.body(holder));
+        const design = ships.hullDesign[b]!;
+        const seam = design.seams!.find((each) => each.dock === "claw")!;
+        const joint = jointBetween(design, seam.a, seam.b);
+        ships.damage.cutWeld(b, joint, seam.width);
+        scene.play(5, () => !scene.holds());
+        expect(scene.holds()).toBe(false);
+        scene.play(2);
+        expect(scene.queue()).toEqual([["scavenge", wreck]]);
+        scene.play(120, scene.holds);
+        expect(scene.holds()).toBe(true);
     });
 });
 

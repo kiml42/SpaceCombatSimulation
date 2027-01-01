@@ -42,7 +42,7 @@ function runUntil(run: { step(): void }, done: () => boolean, seconds: number): 
 }
 
 describe("a ship told to scavenge", () => {
-    it("fills its claw from the wreck it was sent to, though its doctrine never would, and the order ends", () => {
+    it("fills its claw from the wreck it was sent to, though its doctrine never would, and keeps hold of it", () => {
         const run = wreckScene();
         const before = fuelOf(run, run.w);
         const untouched = fuelOf(run, run.other);
@@ -51,8 +51,11 @@ describe("a ship told to scavenge", () => {
         const gripped = (): boolean => run.ships.body(run.s) === run.ships.body(run.w);
         runUntil(run, gripped, 120);
         expect(gripped()).toBe(true);
-        runUntil(run, () => run.ships.orderCount(run.s) === 0, 300);
-        expect(run.ships.orderCount(run.s)).toBe(0);
+        runUntil(run, () => !gripped(), 120);
+        expect(gripped()).toBe(true);
+        expect(run.ships.errandOf(run.s)).toBe("scavenge");
+        give(run, { kind: "stop", ships: [run.s] });
+        runUntil(run, () => !gripped(), 20);
         expect(fuelOf(run, run.w)).toBeLessThan(before);
         expect(fuelOf(run, run.other)).toBeCloseTo(untouched, 3);
     });
