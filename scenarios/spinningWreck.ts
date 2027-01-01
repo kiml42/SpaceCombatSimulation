@@ -20,7 +20,7 @@ export interface SpinningWreck {
     readonly spin: number;
 }
 
-/** How full the prologue's ship sets out: room to drink for long enough that it can be seen to have hold of a wreck, as it lets go once full. */
+/** How full the prologue's ship sets out: room to drink for long enough that its claw can be seen at work on a wreck. */
 const SETS_OUT = 0.25;
 
 /** The gun wreck with its core as full as its tank, for the same reason. */
