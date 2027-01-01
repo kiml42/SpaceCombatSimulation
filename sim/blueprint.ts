@@ -280,8 +280,9 @@ export interface RefitPlan {
     readonly built: readonly number[];
     /** Modules of the old design's expanded layout that would be taken down, as laid out there. */
     readonly takenDown: readonly ModuleSpec[];
-    /** Where each of those is in that layout. */
+    /** Where each of those is in that layout, and its key (`moduleKeys`). */
     readonly takenDownFrom: readonly number[];
+    readonly takenDownKeys: readonly string[];
     /** Why a ship could not be refitted to it at all (`Ships.refit`), or null. */
     readonly refused: string | null;
     /** Whether the new design has a robot bay, without which a refit to it is never finished. */
@@ -331,7 +332,8 @@ export function refitPlan(from: Blueprint, to: Blueprint, unbuilt: Unbuilt = NOT
           : kept.size === 0
             ? "it keeps nothing of the ship to build the rest against"
             : null;
-    return { built, takenDown, takenDownFrom, refused, bay: now.some(berthsRobots) };
+    const takenDownKeys = takenDownFrom.map((m) => wasKeys[m]!);
+    return { built, takenDown, takenDownFrom, takenDownKeys, refused, bay: now.some(berthsRobots) };
 }
 
 /** Why a refit that would take down the player's core, or build one, is refused. */
