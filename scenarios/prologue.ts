@@ -308,9 +308,8 @@ const hasRunDry = (seen: Snapshot): boolean =>
             const isEmpty = modules.every(({ stats }, m) => stats.fuel === 0 || fuel![m]! < 0.02);
             return team === RAIDERS && hasControl && isEmpty;
         });
-/** Whether the raider's gun has been learnt from, with the metal to build one too if there is any more to be had, or is lost. */
-const gunWon: Goal = (player, seen) =>
-    gunsGone(player, seen) || (gunLearnt(player) && (metal(player) >= ENOUGH_METAL || player.orders === undefined));
+/** Whether there is metal enough to build a gun, or no more being fetched. */
+const hasGunMetal: Goal = (player) => metal(player) >= ENOUGH_METAL || player.orders === undefined;
 /** How long the companion's words on having no gun are left to sink in before anything comes of it, s. */
 const SINKS_IN = 4;
 const GENTLY = "I guess we should have come in a bit more gently, so I could have salvaged more of the guns.";
@@ -707,21 +706,22 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
                 says: "We could make a run for it. Press Flee, then click the raider.",
             },
         ],
-        goal: allStranded,
+        goal: (player, seen, spent) => gunLearnt(player) || allStranded(player, seen, spent),
     },
     {
         // Rammed, say, before it could run dry.
         name: "taking_wrecks_gun",
-        skips: (player, seen, went) => !went("outlasting_raider") || hasRunDry(seen) || gunsGone(player, seen),
+        skips: (player, seen, went) => !went("outlasting_raider") || gunLearnt(player) || hasRunDry(seen) || gunsGone(player, seen),
         says: ["Well, that's stopped it! And there's still a gun on it. Right-click it to grab it, gently this time."],
         asks: "Grab the raider, and keep hold while the companion takes its gun off",
         shows: withGuns,
         job: true,
-        goal: gunWon,
+        goal: (player, seen) => gunLearnt(player) || gunsGone(player, seen),
     },
     {
         name: "taking_raiders_gun",
-        skips: (player, seen, went) => !went("outlasting_raider") || went("taking_wrecks_gun") || gunsGone(player, seen),
+        skips: (player, seen, went) =>
+            !went("outlasting_raider") || gunLearnt(player) || went("taking_wrecks_gun") || gunsGone(player, seen),
         says: [
             "It's out of fuel! It's not going anywhere now, and it's got a gun on it.",
             "Let's take it. Right-click it to grab it, gently this time. It can still shoot, but only until its charge runs out.",
@@ -729,11 +729,23 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         asks: "Grab the raider, and keep hold while the companion takes its gun off",
         shows: withGuns,
         job: true,
-        goal: gunWon,
+        goal: (player, seen) => gunLearnt(player) || gunsGone(player, seen),
+    },
+    {
+        name: "learning_raiders_gun",
+        skips: (player, _, went) => !went("outlasting_raider") || !gunLearnt(player),
+        says: [
+            "I've taken apart enough to know how to build a gun now. Press Redesign, and show me where you want it.",
+            "If we stay connected to the raider, I can get more metal off it for a bigger one.",
+        ],
+        asks: "Redesign your ship with a hull gun",
+        job: true,
+        goal: has("hullGun"),
     },
     {
         name: "still_unarmed",
         skips: gunLearnt,
+        givesUpOn: ["hullGun"],
         says: [
             "That's its gun gone as well. We'll have to do without one.",
             "And there are two more coming. One's armoured all over. I don't like our chances.",
@@ -764,21 +776,13 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         asks: "Stay on the wreck until there is metal enough for a gun",
         job: true,
         arrives: [raider(RAIDER_SHIP, 3000, 660)],
-        goal: (player) => metal(player) >= ENOUGH_METAL || player.orders === undefined,
+        goal: hasGunMetal,
     },
     {
         name: "building_gun",
-        skips: isUnarmed,
+        skips: (_, __, went) => went("outlasting_raider"),
         says: ["We've metal enough. Design a hull gun on, please, and quickly."],
-        hints: [
-            {
-                after: 0,
-                when: (player, seen) =>
-                    seen.ships.slice(0, seen.shipCount).some(({ ship, body }) => ship !== PLAYER && body === player.body),
-                says: "We can hang on to the wreck, as long as the gun points clear of it. Or press Stop, and we'll let go.",
-            },
-        ],
-        asks: "Redesign your ship with a hull gun, pointing clear of the wreck if you keep it",
+        asks: "Redesign your ship with a hull gun",
         job: true,
         goal: has("hullGun"),
     },
@@ -911,6 +915,7 @@ const PLAYTHROUGH: Script = {
             .map((ship) => tell({ kind: "flee", target: ship.ship! })),
     taking_wrecks_gun: (_, seen) => withGuns(seen).map((ship) => tell({ kind: "scavenge", target: ship })),
     taking_raiders_gun: (_, seen) => withGuns(seen).map((ship) => tell({ kind: "scavenge", target: ship })),
+    learning_raiders_gun: () => [build(ARMED)],
     building_gun: () => [{ kind: "stop", ships: [PLAYER] }, build(ARMED)],
     fighting_back: fight,
     building_big_gun: () => [build(TWO_GUNS)],

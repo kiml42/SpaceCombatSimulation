@@ -516,7 +516,8 @@ rule RaiderRunsDry {
         -- With its gun lost by then, RaidersGunLost follows at once.
 }
 
--- That raider is beaten already.
+-- That raider is beaten already. The companion says as soon as it has learnt the gun, and asks for
+-- one: a small one can be built at once, or more metal had from the raider first by keeping hold of it.
 rule RaidersGunWon {
     when: prologue: Prologue.raiders_gun_won
     ensures: StepReached(prologue: prologue, next: attacked)

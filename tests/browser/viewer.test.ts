@@ -232,6 +232,19 @@ describe("the viewer in a browser", () => {
             await page.click("#play");
         }));
 
+    it("keeps the scrub bar where it is as the readout beside it grows", async () => {
+        const scrub = page.locator("#scrub");
+        const reads = (grid: string): Promise<unknown> =>
+            page.waitForFunction((g) => new RegExp(g).test(document.getElementById("readout")?.textContent ?? ""), grid);
+        await reads("grid \\d{1,5} m");
+        const before = await scrub.boundingBox();
+        // An empty view is framed as far out as it goes, which gives the grid its longest figure.
+        await withoutView(page, async () => {
+            await reads("grid \\d{6} m");
+            expect(await scrub.boundingBox()).toEqual(before);
+        });
+    });
+
     it("holds the battle while the scrub bar is held, and resumes on letting go", async () => {
         await advanced(page, 30);
         const box = (await page.locator("#scrub").boundingBox())!;

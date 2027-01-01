@@ -67,6 +67,8 @@ export interface SceneStep {
     readonly asks?: string;
     /** What comes up over and over, `n` counting from 0, until the player does anything at all: that reads on, for a step it ends. */
     readonly repeats?: (n: number) => string;
+    /** The kinds the player is to do without from here on, so that learning one after all is news, whatever `Scene.tellsOf` says. */
+    readonly givesUpOn?: readonly ShipModuleKind[];
     /** How far from their ship the player sees, m: 0 for nothing at all, and everything where not given. The battle itself knows nothing of it. */
     readonly sight?: number;
     /** Which of their core's lights the player sees, even with nothing else in sight: all where not given. Of the view alone too. */
@@ -361,3 +363,8 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
     play.begin();
     return play;
 }
+
+/** Whether learning to build `kind` is news at step `playing`, with `skipped` left out, rather than told of by the story. */
+export const isNews = (scene: Scene, kind: ShipModuleKind, playing: number, skipped: readonly number[]): boolean =>
+    scene.tellsOf?.includes(kind) !== true ||
+    scene.steps.some(({ givesUpOn }, i) => i <= playing && givesUpOn?.includes(kind) === true && !skipped.includes(i));
