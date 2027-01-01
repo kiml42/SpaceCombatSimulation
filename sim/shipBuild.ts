@@ -28,6 +28,7 @@ import { overriddenDoctrine } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
 import { moduleOverlapsHull } from "./collision.js";
+import { RobotMode } from "./robots.js";
 import * as shipRebuild from "./shipRebuild.js";
 import * as shipWeld from "./shipWeld.js";
 import * as shipSupply from "./shipSupply.js";
@@ -101,7 +102,12 @@ export function refit(ships: Ships, world: World, i: number, to: ShipDesign): st
     takeUpLaid(ships, bodies, b, i);
     ships.rebuilds[i] = null;
     // What its robots were building is numbered by the design it no longer has.
-    for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) robot.build = -1;
+    for (const robot of ships.robots.on(b) ?? NONE) {
+        if (ships.pilotAt(b, robot.bay) !== i) continue;
+        robot.build = -1;
+        // One taking a wreck apart looks again: the refit comes first.
+        if (robot.strip && robot.away < 0 && robot.mode === RobotMode.Working) robot.target = -1;
+    }
     ships.ownDoctrines[i] = to.doctrine;
     ships.doctrines[i] = overriddenDoctrine(to.doctrine, ships.overrides[i]);
     ships.mountDoctrines[i] = null;

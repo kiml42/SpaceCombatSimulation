@@ -68,8 +68,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     asteroidField: "654032f9",
     // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=28 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=-27.2t · 65.0 µs/step
     mining: "4c24a2d2",
-    // ships=23 inFlight=16 p.fired=5401 p.hits=16620 b.fired=0 b.hits=0 contacts=2121 bumps=4 rams=0 crashes=6 crippledCrashes=10 severed=4 culled=1 scrap=343.2t · 765.4 µs/step
-    rivalMines: "8147f531",
+    // ships=23 inFlight=15 p.fired=5175 p.hits=16180 b.fired=0 b.hits=0 contacts=2121 bumps=4 rams=0 crashes=6 crippledCrashes=10 severed=4 culled=1 scrap=341.7t · 630.5 µs/step
+    rivalMines: "3accaa0d",
     // ships=22 inFlight=43 p.fired=167 p.hits=98 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.4t · 362.0 µs/step
     swarm: "81096288",
     // ships=23 inFlight=379 p.fired=550 p.hits=183 b.fired=0 b.hits=0 contacts=80 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=0 scrap=6.9t · 621.7 µs/step
@@ -130,10 +130,10 @@ export const GOLDEN: Record<ScenarioName, string> = {
     leap: "712c52d0",
     // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=6.0t · 19.3 µs/step
     mending: "6754fa45",
-    // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.4t · 17.7 µs/step
-    refitting: "afd6c9c5",
-    // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=144.1t · 94.7 µs/step
-    catamaranRefits: "9e15a1f1",
+    // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.4t · 7.4 µs/step
+    refitting: "32e29962",
+    // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=144.1t · 41.0 µs/step
+    catamaranRefits: "87461eb7",
     // ships=5 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=269 bumps=5 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=107.9t · 57.4 µs/step
     scavenge: "4314cc54",
     // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.0t · 76.5 µs/step

@@ -132,6 +132,7 @@ export {
     gunStats,
     beamGunStats,
     firingPeriod,
+    ammoKept,
     volleyCharge,
     shotFuel,
     shotMetal,
