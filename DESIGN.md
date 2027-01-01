@@ -171,7 +171,8 @@ inside any one file is not contiguous.
   whether it could be refitted at all, or never finished for want of a robot bay (`refitPlan`, matched as
   `Ships.refit` matches). Redesigning a ship in a battle, it goes from the ship as it is: a part ordered but not
   yet built, or shot off, is one it would build. There it also shows how much of the metal aboard the refit
-  uses, all told, as a skirmish shows a budget, and warns beside Done of too little to finish it or to make shells from (`refitMetal`). A panel in the
+  uses, all told, as a skirmish shows a budget, and warns, among the design's own warnings, of too little to finish
+  it, or to keep its main guns firing for half a minute (`refitMetal`). A panel in the
   view's bottom left says what the view draws over the ship: the refit, shown or hidden — hidden to begin
   with — and which firing
   arcs, cycled as A cycles them.

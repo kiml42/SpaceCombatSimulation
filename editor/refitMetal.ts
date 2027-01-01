@@ -10,11 +10,11 @@ import {
     type RefitPlan,
     type ShipDesign,
 } from "../sim/index.js";
+import { kg as weight } from "./budget.js";
 import type { ShipMetal } from "./battleShip.js";
+import type { DesignWarning } from "./warnings.js";
 
-/** Fewer shells than this for its biggest gun are few. */
-const FEW_SHELLS = 10;
-/** So is less than this of all its guns firing as fast as they can, s: a quick little gun gets through ten in no time. */
+/** Less than this of its main guns firing as fast as they can is worth warning of, s: so fewer shots of a bigger, slower gun. */
 const BRIEF_FIRE = 30;
 
 /** What a refit does to the metal a ship in a battle has (`refitMetal`), kg. */
@@ -28,8 +28,8 @@ export interface RefitMetal {
     readonly short: number;
     /** What is left in the holds once it is done. */
     readonly left: number;
-    /** How many shells that makes for its biggest gun, and whether that is few; null without a gun that fires any. */
-    readonly shells: { readonly count: number; readonly few: boolean } | null;
+    /** How many shots its main guns make of that between them, and how long that keeps them firing, s; null without one that fires rounds. */
+    readonly fire: { readonly guns: number; readonly shots: number; readonly seconds: number } | null;
 }
 
 /** What it takes, and leaves, to refit a ship with `metal` to `design` as `plan` has it. */
@@ -68,13 +68,35 @@ export function refitMetal(plan: RefitPlan, design: ShipDesign, metal: ShipMetal
     const over = metal.aboard + salvaged - needed;
     const short = Math.max(0, late - over);
     const left = Math.max(0, Math.min(holds, over));
-    return { aboard: metal.aboard, needed, salvaged, short, left, shells: shellsFrom(design, left) };
+    return { aboard: metal.aboard, needed, salvaged, short, left, fire: fireFrom(design, left) };
 }
 
-function shellsFrom(design: ShipDesign, metal: number): RefitMetal["shells"] {
-    const guns = design.turrets.map(({ gun }) => gun).filter(({ casing }) => casing > 0);
+function fireFrom(design: ShipDesign, metal: number): RefitMetal["fire"] {
+    const guns = design.turrets.filter(({ main, gun }) => main && gun.casing > 0).map(({ gun }) => gun);
     if (guns.length === 0) return null;
-    const count = Math.floor(metal / Math.max(...guns.map(({ casing }) => casing)) + 1e-9);
-    const perSecond = guns.reduce((sum, gun) => sum + gun.casing / firingPeriod(gun), 0);
-    return { count, few: count < FEW_SHELLS || metal < perSecond * BRIEF_FIRE };
+    const seconds = metal / guns.reduce((sum, gun) => sum + gun.casing / firingPeriod(gun), 0);
+    const shots = Math.floor(guns.reduce((sum, gun) => sum + seconds / firingPeriod(gun), 0) + 1e-9);
+    return { guns: guns.length, shots, seconds };
+}
+
+/** What a refit that does this to a ship's metal is worth warning of. */
+export function metalWarnings({ short, fire }: RefitMetal): DesignWarning[] {
+    if (short > 0)
+        return [
+            {
+                text: `Not enough metal to finish this: ${weight(Math.max(1, short))} short. It would stop part built until you salvage more.`,
+                measures: { metalShort: short },
+            },
+        ];
+    if (fire === null || fire.seconds >= BRIEF_FIRE) return [];
+    const { guns, shots, seconds } = fire;
+    const main = guns === 1 ? "its main gun" : "its main guns";
+    const times = shots === 1 ? "once" : `${shots} times`;
+    const lasting = seconds < 10 ? seconds.toFixed(1) : seconds.toFixed(0);
+    return [
+        {
+            text: shots === 0 ? `No metal left to fire ${main}` : `Only enough metal to fire ${main} ${times} (${lasting} seconds)`,
+            measures: { briefFire: BRIEF_FIRE - seconds },
+        },
+    ];
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { shipMetal, type ShipMetal } from "../editor/battleShip.js";
-import { refitMetal, type RefitMetal } from "../editor/refitMetal.js";
+import { metalWarnings, refitMetal, type RefitMetal } from "../editor/refitMetal.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { REBUILDER, REFITTED } from "../scenarios/mending.js";
 import { CLAWED } from "../scenarios/prologue.js";
-import { capture, compileBlueprint, refitPlan, settleIds, Snapshot, topId, type Blueprint } from "../sim/index.js";
+import { capture, compileBlueprint, firingPeriod, refitPlan, settleIds, Snapshot, topId, type Blueprint } from "../sim/index.js";
 
 /** What the ship editor says a refit takes in metal, against what one in a battle does take. */
 
@@ -45,16 +45,21 @@ describe("the metal a refit takes", () => {
         if (finishes) expect(left).toBeCloseTo(said.left, 0);
     });
 
-    it("counts the shells it leaves for the gun, and says when they are few", () => {
-        const shells = (spare: number) => {
-            const full = compileBlueprint(ARMED);
-            const standing = new Map([["all", compileBlueprint(CLAWED).modules.reduce((kg, { stats }) => kg + stats.structureMass, 0)]]);
-            const plan = refitPlan(CLAWED, ARMED)!;
-            const { needed } = refitMetal(plan, full, { aboard: 0, standing, robots: 0 });
-            return refitMetal(plan, full, { aboard: needed + spare, standing, robots: 0 }).shells;
-        };
-        const { casing } = compileBlueprint(ARMED).turrets[0]!.gun;
-        expect(shells(casing * 5.5)).toEqual({ count: 5, few: true });
-        expect(shells(casing * 1000)).toEqual({ count: 1000, few: false });
+    it("warns of leaving its main gun little to fire, by how long it could fire for", () => {
+        const full = compileBlueprint(ARMED);
+        const standing = new Map([["all", compileBlueprint(CLAWED).modules.reduce((kg, { stats }) => kg + stats.structureMass, 0)]]);
+        const plan = refitPlan(CLAWED, ARMED)!;
+        const { needed } = refitMetal(plan, full, { aboard: 0, standing, robots: 0 });
+        const warned = (spare: number) =>
+            metalWarnings(refitMetal(plan, full, { aboard: needed + spare, standing, robots: 0 })).map(({ text }) => text);
+        const { gun } = full.turrets[0]!;
+        const shotsIn = (seconds: number) => seconds / firingPeriod(gun);
+        expect(warned(-100)).toEqual([expect.stringMatching(/^Not enough metal to finish this: 100 kg short/)]);
+        expect(warned(gun.casing * 0.5)).toEqual(["No metal left to fire its main gun"]);
+        expect(warned(gun.casing * 2.5)).toEqual([
+            `Only enough metal to fire its main gun 2 times (${(2.5 * firingPeriod(gun)).toFixed(1)} seconds)`,
+        ]);
+        expect(warned(gun.casing * shotsIn(29))).toHaveLength(1);
+        expect(warned(gun.casing * shotsIn(31))).toEqual([]);
     });
 });

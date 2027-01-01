@@ -5,7 +5,7 @@ import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDe
 import { outlook } from "~/editor/outlook";
 import type { RefitMetal } from "~/editor/refitMetal";
 import { MetalUsed } from "~/features/skirmish/BudgetTable";
-import { designWarnings, isIgnored } from "~/editor/warnings";
+import { designWarnings, isIgnored, type DesignWarning } from "~/editor/warnings";
 import { Button } from "~/ui/buttons/Button";
 import { WarningList } from "~/ui/dialogs/WarningList";
 import { numbers } from "./shipFields";
@@ -209,6 +209,7 @@ export function ShipProblems({
     doc,
     envelope,
     blocks = [],
+    also = [],
     ready,
     onIgnore,
     onShow,
@@ -216,6 +217,8 @@ export function ShipProblems({
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
     readonly blocks?: readonly string[];
+    /** Warnings of more than the design itself, as of the battle it is in. */
+    readonly also?: readonly { readonly warning: DesignWarning; readonly ignored: boolean }[];
     /** Where nothing stops it launching, what to do next with it. */
     readonly ready?: string;
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
@@ -227,11 +230,13 @@ export function ShipProblems({
     const problems = [...doc.view.problems, ...blocks];
     // A skirmish's blocks come after the layout's problems, and are about no module.
     const modulesOf = (i: number): readonly number[] => doc.view.problemModules[i] ?? [];
-    const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
-        key: warning.text,
-        text: warning.text,
-        ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
-    }));
+    const flagged = [
+        ...also,
+        ...designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
+            warning,
+            ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
+        })),
+    ].map(({ warning: { text }, ignored }) => ({ key: text, text, ignored }));
     const live = flagged.filter((warning) => !warning.ignored).length;
     const ignored = flagged.length - live;
     return (
@@ -295,17 +300,6 @@ export function ShipProblems({
     );
 }
 
-/** A ship already built to the design as it was opened, or as it is in a battle, refitted to this one: what is built and taken down. */
-const weight = (kg: number): string => (kg < 1000 ? `${Math.ceil(kg)} kg` : `${numbers(kg / 1000, 1)} t`);
-
-/** What to warn a player of before they send for a refit that would go as `metal` has it; null where there is plenty. */
-export function metalWarning({ short, shells }: RefitMetal): string | null {
-    if (short > 0) return `Not enough metal to finish this: ${weight(short)} short. It would stop part built until you salvage more.`;
-    if (shells === null || !shells.few) return null;
-    if (shells.count === 0) return "This would use up the metal your guns make shells from.";
-    return `This would leave metal for only ${shells.count} ${shells.count === 1 ? "shell" : "shells"}.`;
-}
-
 /** How many modules a refit adds and removes, and where the drawing shows them, how. */
 function changes(added: number, removed: number, shown: boolean): string {
     const modules = (n: number): string => `${n} ${n === 1 ? "module" : "modules"}`;
@@ -324,6 +318,7 @@ export interface ShipRefitProps {
     readonly metal?: RefitMetal | null;
 }
 
+/** A ship already built to the design as it was opened, or as it is in a battle, refitted to this one: what is built and taken down. */
 export function ShipRefit({ doc, inBattle = false, shown, metal = null }: ShipRefitProps) {
     const refit = doc.refit;
     if (refit === null) return null;

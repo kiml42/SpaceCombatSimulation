@@ -119,12 +119,14 @@ const add = async (canvas: HTMLElement, kind: string): Promise<void> => {
     await userEvent.click(tile(canvas, kind));
 };
 
-/** With too little metal aboard for what is added, it says so beside Done, but still lets it be sent. */
+/** With too little metal aboard for what is added, it is warned of with the rest, to ignore, and can still be sent. */
 export const TooLittleMetal: Story = {
     args: { ...InABattle.args, metal: { ...shipMetal(ship), aboard: 0 }, onSwing: fn(() => Promise.resolve()) },
     play: async ({ canvasElement }) => {
         await add(canvasElement, "structure");
-        await waitFor(() => expect(canvasElement.querySelector("#refitMetalWarning")).toHaveTextContent("Not enough metal to finish this"));
+        const warning = await within(canvasElement).findByRole("checkbox", { name: /Not enough metal to finish this/ });
+        await userEvent.click(warning);
+        await waitFor(() => expect(warning).toBeChecked());
         await expect(canvasElement.querySelector("#refitMetal")).toHaveTextContent("/ 0 t");
     },
 };
@@ -135,7 +137,7 @@ export const PlentyOfMetal: Story = {
     play: async ({ canvasElement }) => {
         await add(canvasElement, "structure");
         await waitFor(() => expect(canvasElement.querySelector("#refitMetal")).toHaveTextContent("/ 100 t"));
-        await expect(canvasElement.querySelector("#refitMetalWarning")).toBeEmptyDOMElement();
+        await expect(canvasElement.querySelector("#warnings")).not.toHaveTextContent("metal");
     },
 };
 

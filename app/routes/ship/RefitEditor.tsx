@@ -2,12 +2,13 @@ import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ComingDown, HeldBattle, ShipMetal } from "~/editor/battleShip";
 import { EditorDocument } from "~/editor/document";
-import { refitMetal } from "~/editor/refitMetal";
+import { metalWarnings, refitMetal } from "~/editor/refitMetal";
+import { isIgnored } from "~/editor/warnings";
 import { useLibrary } from "~/features/storage/useLibrary";
 import type { Seat } from "~/render/swing";
 import type { Blueprint, ShipModuleKind, Unbuilt } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
-import { metalWarning, ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
+import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
 import { useShipEditing } from "./useShipEditing";
 
@@ -57,10 +58,6 @@ const Bar = styled.div`
         color: var(--colour-heading);
         font-size: 1rem;
     }
-`;
-
-const MetalWarning = styled.span`
-    color: var(--colour-warning);
 `;
 
 const Grow = styled.span`
@@ -131,6 +128,7 @@ export function RefitEditor({
     // As opened, with the ids the document gave it.
     const [opened] = useState(() => doc.blueprint);
     const edits = useShipEditing(doc);
+    const [ignored, setIgnored] = useState<Readonly<Record<string, number>>>({});
     // Before the drawing's own effects, which fit the ship to the room they find: none, in a dialog not yet open.
     useLayoutEffect(() => {
         dialog.current?.showModal();
@@ -178,7 +176,20 @@ export function RefitEditor({
     const { design } = doc.view;
     const spends = held && design !== null && doc.refit?.refused === null ? refitMetal(doc.refit, design, held) : null;
     const showRefit = edits.engine?.showRefit ?? true;
-    const warning = spends && metalWarning(spends);
+    const metalShown = spends === null ? [] : metalWarnings(spends);
+    /** Ignore the warnings with these texts, or stop: the metal's only while this is open, since they are of this battle and not the design. */
+    const ignoreWarnings = (texts: readonly string[], ignore: boolean): void => {
+        const ours = metalShown.filter(({ text }) => texts.includes(text));
+        setIgnored((was) => {
+            const next = { ...was };
+            for (const [kind, measure] of ours.flatMap(({ measures }) => Object.entries(measures))) {
+                if (ignore) next[kind] = measure;
+                else delete next[kind];
+            }
+            return next;
+        });
+        if (texts.length > ours.length) edits.ignoreWarnings(texts, ignore);
+    };
     const damaged = [...integrity].some(([key, left]) => left < 1 && unbuilt?.has(key) !== true);
     // Sent back as it was, it is still to be built where any of it is not.
     const building = (unbuilt?.size ?? 0) > 0;
@@ -200,9 +211,6 @@ export function RefitEditor({
             <Bar>
                 <h2 id="refitTitle">{`Redesigning ${blueprint.name}`}</h2>
                 <Grow />
-                <MetalWarning id="refitMetalWarning" role="status">
-                    {warning}
-                </MetalWarning>
                 <Button id="refitUndo" disabled={!doc.canUndo} onClick={edits.undo}>
                     Undo
                 </Button>
@@ -234,7 +242,8 @@ export function RefitEditor({
                     <ShipProblems
                         doc={doc}
                         envelope={edits.engine?.envelope() ?? null}
-                        onIgnore={(texts, ignore) => edits.ignoreWarnings(texts, ignore)}
+                        also={metalShown.map((warning) => ({ warning, ignored: isIgnored(warning, ignored) }))}
+                        onIgnore={ignoreWarnings}
                         onShow={(modules) => edits.engine?.show(modules)}
                     />
                 </section>
