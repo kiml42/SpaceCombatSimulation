@@ -266,9 +266,8 @@ export class ThreeCanvas {
     private lastX = 0;
     private lastY = 0;
 
-    /** Batches drawn over everything, in order, and those at deck height, under the thick modules. */
+    /** What is drawn over the models, in order. */
     readonly batches: Batch[] = [];
-    readonly deckBatches: Batch[] = [];
     private readonly pool: Batch[] = [];
     private used = 0;
     /** The batch drawing goes into now, or null to start another. */
@@ -279,8 +278,6 @@ export class ThreeCanvas {
     private measurer: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined;
     /** This view draws ships as solid models itself, so canvas2d.ts leaves their hulls out. */
     readonly solidShips = true;
-    /** Whether deck-height drawing has somewhere of its own to go. */
-    deck = true;
     /** What canvas2d.ts stands up in 3D through, where the view draws in 3D (render/solid3d.ts). */
     solid3d: Solid3D | null = null;
     /** Each effect's axis, canvas pixels, height, metres, whether it lies flat, and how softly it is hidden, metres: x0, y0, x1, y1, height, lying, soft. */
@@ -419,7 +416,6 @@ export class ThreeCanvas {
         this.onScreen = false;
         this.used = 0;
         this.batches.length = 0;
-        this.deckBatches.length = 0;
         this.open = null;
         this.state = ThreeCanvas.fresh();
         this.saved.length = 0;
@@ -730,9 +726,9 @@ export class ThreeCanvas {
         put(dx, dy + dh, u0, v1);
     }
 
-    /** A batch of particles drawing `image`, in order among the rest, or with what is at deck height if `onDeck`. */
-    particles(image: object, additive: boolean, onDeck = false): ThreeParticles {
-        const batch = this.nextBatch(true, this.textureOf(image), additive, onDeck);
+    /** A batch of particles drawing `image`, in order among the rest. */
+    particles(image: object, additive: boolean): ThreeParticles {
+        const batch = this.nextBatch(true, this.textureOf(image), additive);
         this.open = null;
         return new ThreeParticles(batch, this.state.m, this.state.globalAlpha, this.state.tint);
     }
@@ -891,10 +887,10 @@ export class ThreeCanvas {
         ) {
             return open;
         }
-        return (this.open = this.nextBatch(textured, texture, additive, false));
+        return (this.open = this.nextBatch(textured, texture, additive));
     }
 
-    private nextBatch(textured: boolean, texture: Texture | null, additive: boolean, onDeck: boolean): Batch {
+    private nextBatch(textured: boolean, texture: Texture | null, additive: boolean): Batch {
         if (this.recorder !== null) {
             const made = new Batch();
             made.reset(textured, texture, additive, null);
@@ -909,7 +905,7 @@ export class ThreeCanvas {
         this.used++;
         batch.reset(textured, texture, additive, this.state.scissor === null ? null : { ...this.state.scissor });
         batch.screen = this.onScreen;
-        (onDeck && this.deck ? this.deckBatches : this.batches).push(batch);
+        this.batches.push(batch);
         return batch;
     }
 
@@ -1011,7 +1007,7 @@ export class ThreeCanvas {
             const pieces = dash.length > 0 && dash.some((d) => d > 0) ? dashed(line, dash) : [line];
             for (const piece of pieces) {
                 for (const kept of clipPolyline(piece, this.state.clips)) {
-                    if (kept.length < 4) continue;
+                    if (kept.length < 4 || (this.state.scissor !== null && clearOf(kept, this.state.scissor, width))) continue;
                     const batch = this.batch(false, null, this.additive());
                     const closed = sub.closed && pieces.length === 1 && kept === piece;
                     strokeLine(closed ? kept.slice(0, -2) : kept, closed, width / 2, cap, (x, y) => batch.vertex(x, y, r, g, b, a));
@@ -1062,6 +1058,18 @@ export class ThreeParticles {
     }
 
     end(): void {}
+}
+
+/** Whether polyline `points`, drawn `width` wide, is all to one side of `box`: as most of a long dashed line is of a close-up. */
+function clearOf(points: readonly number[], box: Box, width: number): boolean {
+    let [left, right, above, below] = [true, true, true, true];
+    for (let k = 0; k < points.length; k += 2) {
+        left &&= points[k]! < box.x - width;
+        right &&= points[k]! > box.x + box.width + width;
+        above &&= points[k + 1]! < box.y - width;
+        below &&= points[k + 1]! > box.y + box.height + width;
+    }
+    return left || right || above || below;
 }
 
 function sameBox(p: Box | null, q: Box | null): boolean {

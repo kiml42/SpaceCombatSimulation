@@ -1158,14 +1158,17 @@ export function barrelLift(ship: ShipView, t: number): number {
 }
 
 interface Kept {
-    key: string;
+    /** What its model was built from (`keyOf`). */
+    readonly key: number[];
     /** The ship, placed each frame, holding its model and its wear. */
     group: Group;
     model: Mesh;
     worn: Mesh[];
     /** Its scars and leaks' holes, and what they were built from. */
     marks: Mesh | null;
-    marksKey: string;
+    readonly marksKey: number[];
+    /** Frames since it was last in view. */
+    unseen: number;
     /** How high it is drawn, eased towards `liftOf` so it rises rather than jumps, and when that was. */
     lift: number;
     liftAt: number;
@@ -1178,14 +1181,15 @@ const LIFT_RATE = 3;
 const MARK_ABOVE = 0.01;
 const markShapes: ScarShape[] = [];
 
-/** What a ship's marks are built from: its scars, its leaks' holes, and the zoom's band, which decides what is too small to draw. */
-function marksKeyOf(ship: ShipView, band: number): string {
-    let key = `${designId(ship.currentStructure)}|${ship.scarsVersion ?? 0}|${band}`;
+/** What a ship's marks are built from, into `key`: its scars, its leaks' holes, and the zoom's band, which decides what is too small to draw. */
+function marksKeyOf(ship: ShipView, band: number, key: number[]): void {
+    key.length = 0;
+    key.push(designId(ship.currentStructure), ship.scarsVersion ?? 0, band);
     const xs = ship.leakX;
     for (let k = 0; xs !== undefined && k < xs.length; k++) {
-        key += `|${ship.leakModule?.[k] ?? -1},${Math.round(xs[k]! * 1000)},${Math.round(ship.leakY![k]! * 1000)},${Math.round(ship.leakWidth![k]! * 1000)},${Math.round(scratchShows(ship, k) * 32)}`;
+        key.push(ship.leakModule?.[k] ?? -1, Math.round(xs[k]! * 1000), Math.round(ship.leakY![k]! * 1000));
+        key.push(Math.round(ship.leakWidth![k]! * 1000), Math.round(scratchShows(ship, k) * 32));
     }
-    return key;
 }
 
 /**
@@ -1359,7 +1363,14 @@ class Rods {
 /** What is added to a body to tell the next ship drawn on it from the first: more than any body. */
 const NEXT_ON_BODY = 2 ** 40;
 
+/** Frames a ship's model is kept once it is out of view: ten seconds or so. */
+const UNSEEN_KEPT = 600;
+
 export class Ships3D {
+    /** Scratch for the ships drawn this frame, by slot, the bodies there are, and a key being made. */
+    private readonly shown = new Set<number>();
+    private readonly live = new Set<number>();
+    private readonly key: number[] = [];
     readonly scene = new Scene();
     private readonly dynamic = new DynamicLights();
     private readonly material = this.dynamic.light(new MeshLambertMaterial({ vertexColors: true }));
@@ -1585,7 +1596,8 @@ export class Ships3D {
         this.light(light, seen);
         poseClawsIn(snapshot);
         for (const rods of this.rods()) rods.begin();
-        const shown = new Set<number>();
+        const shown = this.shown;
+        shown.clear();
         let barrels = 0;
         let leaves = 0;
         const ends: number[] = [];
@@ -1608,9 +1620,10 @@ export class Ships3D {
             let slot = ship.body;
             while (shown.has(slot)) slot += NEXT_ON_BODY;
             shown.add(slot);
-            const key = keyOf(ship);
+            const key = this.key;
+            keyOf(ship, key);
             let kept = this.kept.get(slot);
-            if (kept === undefined || kept.key !== key) {
+            if (kept === undefined || !same(kept.key, key)) {
                 if (kept === undefined) {
                     const model = new Mesh(undefined, this.material);
                     model.castShadow = true;
@@ -1618,11 +1631,21 @@ export class Ships3D {
                     const group = new Group();
                     group.add(model);
                     this.ships.add(group);
-                    kept = { key, group, model, worn: [], marks: null, marksKey: "", lift: liftOf(ship), liftAt: snapshot.time };
+                    kept = {
+                        key: [],
+                        group,
+                        model,
+                        worn: [],
+                        marks: null,
+                        marksKey: [],
+                        unseen: 0,
+                        lift: liftOf(ship),
+                        liftAt: snapshot.time,
+                    };
                     this.kept.set(slot, kept);
                 }
                 this.fill(kept, ship);
-                kept.key = key;
+                copyKey(key, kept.key);
             }
             // Eased, so a craft leaving a hangar, lowered to its deck while inside, rises out of it rather than jumping.
             const want = liftOf(ship);
@@ -1640,10 +1663,11 @@ export class Ships3D {
             this.poseArms(ship, dx, dy, z, camera.scale);
             kept.group.rotation.set(0, 0, ship.angle);
             kept.group.visible = true;
+            kept.unseen = 0;
             const band = Math.round(Math.log2(camera.scale));
-            const marksKey = marksKeyOf(ship, band);
-            if (kept.marksKey !== marksKey) {
-                kept.marksKey = marksKey;
+            marksKeyOf(ship, band, key);
+            if (!same(kept.marksKey, key)) {
+                copyKey(key, kept.marksKey);
                 this.unmark(kept);
                 const geometry = marks(ship, band);
                 if (geometry !== null) {
@@ -1691,17 +1715,18 @@ export class Ships3D {
         this.leaves.count = leaves;
         this.leaves.instanceMatrix.needsUpdate = true;
         if (this.leaves.instanceColor !== null) this.leaves.instanceColor.needsUpdate = true;
+        const live = this.live;
+        live.clear();
+        for (let s = 0; s < snapshot.shipCount; s++) live.add(snapshot.ships[s]!.body);
         for (const [slot, kept] of this.kept) {
             if (shown.has(slot)) continue;
-            const body = slot % NEXT_ON_BODY;
-            // Out of view: hidden, and let go once its ship is gone.
+            // Out of view: hidden, and let go once its ship is gone, or has been out of view a good while.
             kept.group.visible = false;
-            if (!snapshot.ships.slice(0, snapshot.shipCount).some((ship) => ship.body === body)) {
-                this.empty(kept);
-                this.unmark(kept);
-                this.ships.remove(kept.group);
-                this.kept.delete(slot);
-            }
+            if (live.has(slot % NEXT_ON_BODY) && ++kept.unseen < UNSEEN_KEPT) continue;
+            this.empty(kept);
+            this.unmark(kept);
+            this.ships.remove(kept.group);
+            this.kept.delete(slot);
         }
     }
 
@@ -1869,19 +1894,31 @@ export class Ships3D {
     }
 }
 
-/** What a ship's model is built from, which changes as it is damaged or built. */
-function keyOf(ship: ShipView): string {
+/** What a ship's model is built from, into `key`, which changes as it is damaged or built. */
+export function keyOf(ship: ShipView, key: number[]): void {
     const design = ship.currentStructure;
-    let key = `${ship.team}|`;
+    key.length = 0;
+    key.push(designId(design), ship.team);
     for (let i = 0; i < design.modules.length; i++) {
-        const drawn = ship.drawn?.[i] !== false;
-        const burnt = (ship.integrity?.[i] ?? 1) <= 0;
-        const worn = wearLevel(ship.integrity?.[i] ?? 1).toString(17);
-        key += drawn ? (burnt ? "x" : `${ship.sides?.[i] ?? ship.team}${worn}`) : "-";
+        const integrity = ship.integrity?.[i] ?? 1;
+        if (ship.drawn?.[i] === false) key.push(-1);
+        else if (integrity <= 0) key.push(-2);
+        else key.push(((ship.sides?.[i] ?? ship.team) + 2) * 100 + wearLevel(integrity));
     }
     // Each side's colours and livery, so a change to either is seen.
-    for (let side = -1; side < SIDES_KEYED; side++) key += `|${idOf(shipColours(side))}.${idOf(teamLivery(side))}`;
-    return key + designId(design);
+    for (let side = -1; side < SIDES_KEYED; side++) key.push(idOf(shipColours(side)), idOf(teamLivery(side)));
+}
+
+function copyKey(from: readonly number[], to: number[]): void {
+    to.length = 0;
+    for (const part of from) to.push(part);
+}
+
+/** Whether two keys are the same. */
+function same(p: readonly number[], q: readonly number[]): boolean {
+    if (p.length !== q.length) return false;
+    for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return false;
+    return true;
 }
 
 /** Sides whose colours a model's key follows; enough for any battle's. */

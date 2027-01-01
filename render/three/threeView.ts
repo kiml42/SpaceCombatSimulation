@@ -97,13 +97,11 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     screen.matrixAutoUpdate = false;
     const screenMeshes = new BatchMeshes();
     const root = new Group();
-    const deck = new Group();
-    for (const group of [root, deck]) group.matrixAutoUpdate = false;
+    root.matrixAutoUpdate = false;
     const rootMeshes = new BatchMeshes(
         (material) => fadeBehind(material, behind),
         (material) => ships?.lightFlat(material),
     );
-    const deckMeshes = new BatchMeshes();
     const segments = new Segments();
     // Without float targets, light over full is cut off channel by channel.
     const toneMapped = new ToneMapped(renderer?.extensions.has("EXT_color_buffer_float") === true);
@@ -124,6 +122,11 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     );
     const wells = lineLayer(WELL);
     const circle = lineLayer(PROBE_WHITE);
+    // Behind the models, in this order, and round everything drawn over them.
+    [field, grid.lines, wells.lines].forEach((mesh, k) => (mesh.renderOrder = k - 3));
+    ships?.scene.add(field, grid.lines, wells.lines);
+    circle.lines.renderOrder = -1;
+    beyond.renderOrder = Number.MAX_SAFE_INTEGER;
     let size = { width: 0, height: 0 };
     let scale = 1;
 
@@ -201,20 +204,11 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             context.end();
             if (renderer === null || ships === null) return;
             const toMetres = pixelsToMetres(new Matrix4(), size.width, size.height, scale);
-            for (const group of [root, deck, screen]) {
-                group.clear();
-                // What is drawn flat lies on the deck's top, where what is drawn on a hull belongs.
-                group.matrix.copy(
-                    group === screen
-                        ? toMetres
-                        : group === deck
-                          ? pixelsToMetres(new Matrix4(), size.width, size.height, scale, DECK_TOP + ABOVE_DECK)
-                          : new Matrix4(),
-                );
-                group.matrixWorldNeedsUpdate = true;
-            }
+            root.clear();
+            screen.clear();
+            screen.matrix.copy(toMetres);
+            screen.matrixWorldNeedsUpdate = true;
             rootMeshes.begin();
-            deckMeshes.begin();
             screenMeshes.begin();
             eye.updateMatrixWorld();
             context.batches.forEach((batch, k) => {
@@ -238,20 +232,16 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             behind.size.value.set(size.width, size.height);
             behind.near.value = eye.near;
             behind.far.value = eye.far;
-            // A scissor is a box on the screen, which is no longer the same box on a tilted deck.
-            context.deckBatches.forEach((batch, k) => deckMeshes.add(batch, deck, k, noScissor));
             ships.shed(seenLights, size.width, size.height, scale);
             renderer.setRenderTarget(toneMapped.frame(size.width, size.height));
             renderer.clear(true, true, true);
-            if (field.visible) draw(field, eye);
-            draw(grid.lines, eye);
-            draw(wells.lines, eye);
-            draw(deck, eye);
-            renderer.render(ships.scene, eye);
-            draw(circle.lines, eye);
+            // As few passes as can be, since the whole frame is resolved from its samples after each: the
+            // models with the backdrop behind them, whose depth is then known; what is over them; and the screen's own.
+            draw(ships.scene, eye);
+            beyond.visible = field.visible;
+            root.add(circle.lines, beyond);
             draw(root, eye);
-            if (field.visible) draw(beyond, eye);
-            draw(screen);
+            if (screen.children.length > 0) draw(screen);
             renderer.setRenderTarget(null);
             toneMapped.draw(renderer);
         },
@@ -433,9 +423,6 @@ diffuseColor.a *= clamp(1.0 - ahead / max(vSoft, 1e-3), 0.0, 1.0);
             );
     };
 }
-
-/** How far above the deck's top what is drawn at deck height lies, metres: clear of the thin hull's fills, which stand a little proud of it. */
-const ABOVE_DECK = 0.1;
 
 /**
  * `batch`'s corners, canvas pixels, as metres from the camera's point in 3D:
