@@ -14,7 +14,7 @@ import {
 import { GRID_FROM_VIEW, movePlacement, toPlacementAngle, updatePlacement } from "./edit.js";
 import { tidyMetres } from "./snapping.js";
 
-const { abs, atan2, cos, sin, sqrt, round, normalizeAngle, PI } = math;
+const { abs, max, atan2, cos, sin, sqrt, round, normalizeAngle, PI } = math;
 
 /**
  * Snapping a module onto the hull: against the nearest face of what is already
@@ -116,8 +116,8 @@ export interface HullSnapping {
  * Of the faces that take it without an overlap, the one whose spot is nearest
  * the target wins, so a pocket's floor beats the side of a wall it is dragged
  * past, which could take it only beyond the pocket. Along a face it
- * slides to wherever the target is, keeping at least half of its own side in
- * contact, and stops against an end of the face, its middle, or another face
+ * slides to wherever the target is, keeping at least half of its own side, or of
+ * a face shorter than that, in contact, and stops against an end of the face, its middle, or another face
  * across its way — into a corner — within reach of one. Elsewhere along it
  * the module's position lands on the grid along the face.
  */
@@ -210,19 +210,16 @@ function onEdge(
         const offset = edge.ax * edge.ux + edge.ay * edge.uy - (mx * edge.ux + my * edge.uy);
         at = round((along + offset) / step) * step - offset;
     }
-    at = at < 0 ? 0 : at > edge.length ? edge.length : at;
-    const stops = [face.half, edge.length - face.half, edge.length / 2, ...stopsAlong(edge, spec, angle, mx, my, outlines)].filter(
-        (stop) => stop >= 0 && stop <= edge.length,
-    );
+    // How far past either end its middle may go: half of the shorter of the two sides stays in contact.
+    const past = max(0, face.half - edge.length / 2);
+    const fits = (k: number): boolean => k >= -past && k <= edge.length + past;
+    at = at < -past ? -past : at > edge.length + past ? edge.length + past : at;
+    const stops = [face.half, edge.length - face.half, edge.length / 2, ...stopsAlong(edge, spec, angle, mx, my, outlines)].filter(fits);
     // Where its middle, then either side, comes onto the centre line: across it, the position moves `uy` a metre along the face.
     const middle = centreLine && abs(edge.uy) > ACROSS_LINE ? (my - oy - edge.ay) / edge.uy : NaN;
     if (!Number.isNaN(middle)) {
         const sides = acrossOf({ ...spec, x: 0, y: 0, angle });
-        stops.push(
-            ...[middle, (my - sides.lo - edge.ay) / edge.uy, (my - sides.hi - edge.ay) / edge.uy].filter(
-                (stop) => stop >= 0 && stop <= edge.length,
-            ),
-        );
+        stops.push(...[middle, (my - sides.lo - edge.ay) / edge.uy, (my - sides.hi - edge.ay) / edge.uy].filter(fits));
     }
     let nearest = within;
     for (const stop of stops) {
@@ -232,7 +229,7 @@ function onEdge(
         }
     }
     // Centred on the line beats any other stop in reach.
-    if (abs(middle - along) < within && middle >= 0 && middle <= edge.length) at = middle;
+    if (abs(middle - along) < within && fits(middle)) at = middle;
     const spot = (k: number): HullSpot => ({ x: edge.ax + edge.ux * k - mx, y: edge.ay + edge.uy * k - my, angle });
     return [at, ...stops.filter((stop) => stop !== at).sort((a, b) => abs(a - along) - abs(b - along))].map(spot);
 }

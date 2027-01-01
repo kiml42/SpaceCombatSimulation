@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { math, modulesOverlap, type ModuleSpec } from "../sim/index.js";
+import { contactWidth } from "../sim/blueprint.js";
 import { hullSpot, snapsToHull } from "../editor/hullSnap.js";
 
 const { PI } = math;
@@ -211,5 +212,29 @@ describe("which a drag snaps to", () => {
         expect(snapsToHull(box, 20, 800)).toBe(true);
         expect(snapsToHull(box, 159, 800)).toBe(true);
         expect(snapsToHull(box, 160, 800)).toBe(false);
+    });
+});
+
+describe("a face narrower than the module", () => {
+    // A sideways engine on a side block, the main engine astern of that: the block stands out past the sideways engine's short side.
+    const ship: ModuleSpec[] = [
+        { kind: "structure", x: 0.45, y: -0.45, length: 0.45, width: 0.5 },
+        { kind: "structure", x: 0.15, y: -0.1, length: 0.6, width: 0.2 },
+        { kind: "engine", x: 0, y: 0.08, length: 0.16, width: 0.21, angle: PI / 2, nozzle: 0.5 },
+        { kind: "engine", x: -0.15, y: -0.45, length: 0.75, width: 0.45, angle: PI, nozzle: 0.5 },
+    ];
+    const gun: ModuleSpec = { kind: "hullGun", x: 1, y: 2, length: 1.6, width: 0.8 };
+    const snapping = { reach: 0.5, within: 0.04, step: 0.05, keepFacing: true, centreLine: true };
+
+    it.each([
+        [PI, -0.7, 0.4],
+        [PI / 2, -0.5, 0.8],
+    ])("takes it with one side flush with the end of the face, clear of what is beyond it, facing %f", (angle, x, y) => {
+        const spot = hullSpot(ship, { ...gun, angle }, x, y, snapping);
+        expect(spot).not.toBeNull();
+        const placed = { ...gun, ...spot! };
+        expect(ship.some((other) => modulesOverlap(placed, other))).toBe(false);
+        expect(contactWidth(placed, ship[2]!)).toBeGreaterThan(0.05);
+        expect(spot!.angle).toBeCloseTo(angle, 6);
     });
 });
