@@ -79,7 +79,7 @@ export interface Start {
 }
 
 /** Whether two modules stand in the same place with walls of the same shape, whatever they are. */
-function sameWalls(a: ModuleSpec, b: ModuleSpec): boolean {
+export function sameWalls(a: ModuleSpec, b: ModuleSpec): boolean {
     const near = (u: number, v: number): boolean => abs(u - v) <= 1e-6 * (1 + abs(u));
     if (!near(a.x, b.x) || !near(a.y, b.y) || !near(a.length, b.length) || !near(a.width, b.width)) return false;
     if (!(abs(angleDelta(a.angle ?? 0, b.angle ?? 0)) <= 1e-6)) return false;

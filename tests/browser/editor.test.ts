@@ -311,7 +311,7 @@ describe("the editor in a browser", () => {
             expect(await page.isVisible("#refitSection")).toBe(false);
             await addModule(page, "tank");
             expect(await page.isVisible("#refitSection")).toBe(true);
-            expect(await page.textContent("#refit")).toMatch(/1 built/);
+            expect(await page.textContent("#refit")).toMatch(/^Since it was opened: 1 module added(?! \(green\))/);
         }));
 
     it("hides and shows the refit from the panel over the view, which has nothing to toggle until there is one", async () => {
@@ -325,6 +325,7 @@ describe("the editor in a browser", () => {
         const hidden = await picture();
         await page.click("#showRefit");
         expect(await page.getAttribute("#showRefit", "aria-pressed")).toBe("true");
+        expect(await page.textContent("#refit")).toContain("1 module added (green)");
         const shown = await picture();
         expect(alike(hidden, shown)).toBe(false);
         await page.click("#showRefit");
