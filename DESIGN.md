@@ -2019,8 +2019,10 @@ would not fit the tile, its bow comes in behind the tile's ship instead, so that
 Its guns' barrels are in the picture, as they point at rest, but are not counted in whether it fits. The ship
 editor's rosettes draw the ship by the same code (`drawSilhouette`).
 
+Until the wrecks come into sight, the menu has Skip the introduction, for a player who has seen it.
+
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
-the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
+the ship spins. A player who sends a design of their own first, which they can from the moment the wrecks come into sight, has that built instead. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
 The ship under control and close to the wreck with the claw, however fast, it tells of the claw, and a few seconds later that it will have to jump. A ship that is steady, or is within ten seconds, is jumped from with no more said; one that is not gets the suggestion to work on its design some more.
 It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.
 

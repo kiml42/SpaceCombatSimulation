@@ -90,7 +90,7 @@ enum ModuleKind {
 
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
-    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
+    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | own_design | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
     | grabbing_wreck | claiming_loose_gun | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | still_unarmed | attacked | scavenging | leaving | left_behind | leaving_later | in_bubble
 }
 
@@ -189,7 +189,7 @@ entity Prologue {
     has_heard_of_spin: step = spinning and step_age >= config.spin_heard
     second_engine_built: step = second_engine and player_ship.engine_count >= 2
     has_seen_worse: step = both_engines and step_age >= config.worse_seen
-    redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning -- and has not for a while
+    redesign_steadies: step in {own_design, redesigning} and player_ship.turns_both_ways and not player_ship.is_spinning -- and has not for a while
     is_close_to_claw: step = closing_in and claw_derelict.is_close -- however fast it is going past
     claw_has_sunk_in: step = spotting_claw and step_age >= config.claw_sinks_in
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
@@ -374,6 +374,22 @@ rule ControlReturns {
     ensures: StepReached(prologue: prologue, next: control)
 }
 
+-- From the page's menu, until the long-range sensors are on: for a player who has seen it all.
+rule IntroductionSkipped {
+    when: PlayerSkipsIntroduction(prologue)
+    requires: prologue.step in {waking, greeting, generator, battery, fuel, metal, looking_round, control}
+    ensures: StepReached(prologue: prologue, next: first_move)
+}
+
+-- The player can redesign the ship as soon as they can give it orders. If they do before the companion
+-- asks, it drops its own attempts at engines and builds theirs.
+rule OwnDesignSent {
+    when: PlayerRedesigns(prologue, design)
+    requires: prologue.step in {first_move, first_engine, setting_off_again, spinning, second_engine, both_engines}
+    requires: design.has_other_engines_than_companions
+    ensures: StepReached(prologue: prologue, next: own_design)
+}
+
 -- Nothing is built until the player has seen what is there and tried to go to it.
 rule LongRangeSensorsWake {
     when: prologue: Prologue.has_control_back
@@ -420,8 +436,7 @@ rule SecondEngineSpins {
         -- The battle runs on, for the player to see the spin get worse.
 }
 
--- The first the player can redesign the ship, and the companion asks them to have a go. It
--- never says what is wrong with where the engines are.
+-- The companion asks the player to have a go. It never says what is wrong with where the engines are.
 rule SpinWorsens {
     when: prologue: Prologue.has_seen_worse
     ensures: StepReached(prologue: prologue, next: redesigning)
