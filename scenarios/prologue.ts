@@ -194,10 +194,11 @@ const SLOW_GUNSHIP: Blueprint = {
 const tell = (order: Order): Command => ({ kind: "order", ships: [PLAYER], order, append: false });
 const build = (blueprint: Blueprint): Command => ({ kind: "remodel", ships: [PLAYER], blueprint });
 /** Done building, with at least `count` working modules of `kind`: a ship told to build nothing is done too, and has none. */
+const isBuilt = (player: ShipView, kind: string, count: number): boolean => player.refitting !== true && working(player, kind) >= count;
 const has =
     (kind: string, count = 1): Goal =>
     (player) =>
-        player.refitting !== true && working(player, kind) >= count;
+        isBuilt(player, kind, count);
 
 /** A raider coming in facing the player. */
 const raider = (blueprint: Blueprint, x: number, y: number): Arrival => ({ blueprint, team: RAIDERS, x, y, angle: math.PI });
@@ -348,6 +349,20 @@ const steadied = ({ blueprint, currentStructure }: ShipView): Command[] => {
     return [build({ ...own, doctrine: { ...rest, approach: { ...approach, spinResist, stripPriority } } })];
 };
 
+/**
+ * Whether the player's ship is being built to engines other than `theirs`, the companion's so far: the player has
+ * sent a design of their own, and it gives up on its own.
+ */
+const isOwnDesign = ({ blueprint, currentStructure }: ShipView, theirs: readonly ModuleSpec[]): boolean => {
+    // As it was drawn: compiled, an engine is laid out with its nozzle.
+    const drawn = blueprintOf(blueprint ?? currentStructure)?.modules.filter((m) => !("kind" in m) || m.kind === "engine") ?? [];
+    return (
+        drawn.length !== theirs.length ||
+        !theirs.every((their) => drawn.some((m) => "kind" in m && m.x === their.x && m.y === their.y && m.angle === their.angle))
+    );
+};
+const BOTH = [LOPSIDED, NO_BETTER];
+
 /** What the companion makes of how a redesign has the ship moving. */
 const VERDICTS: Readonly<Record<Verdict, string>> = {
     same: "It's stopped getting worse, but it's not getting any better. Try something different.",
@@ -361,6 +376,18 @@ const judged = (player: ShipView, _seen: Snapshot, _spent: number, handling?: Ha
 };
 /** How long the companion leaves a player to try again before it nudges them, s. */
 const NUDGES_AFTER = 15;
+const BALANCE: Hint = {
+    after: 45,
+    when: (player, _seen, spent, handling) =>
+        player.refitting !== true &&
+        !turnsBothWays(player) &&
+        (handling?.isChanged !== true ||
+            (handling.verdict !== null && handling.verdict !== "slower" && spent - handling.judgedAt > NUDGES_AFTER)),
+    says: "I'm sure I've heard people talk about balanced thrust. Maybe try that?",
+};
+/** Whether the ship has been got under control: however still it is, one that could not stop another spin has not. */
+const isSteady = (player: ShipView, _seen: Snapshot, spent: number, handling?: Handling | null): boolean =>
+    player.refitting !== true && turnsBothWays(player) && handling != null && isStopped(handling, spent);
 
 /** Slower than this past the wreck, a ship told to hold by it is as near still as it will get, m/s. */
 const SETTLED = 0.5;
@@ -493,16 +520,18 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "I've marked the nearer one. Right-click it to move closer, so we can get a better look at it.",
         ],
         asks: "Right-click the ringed wreck to go to it",
-        goal: (player) => (player.orders?.length ?? 0) > 0,
+        goal: (player) => (player.orders?.length ?? 0) > 0 || isOwnDesign(player, []),
     },
     {
         name: "setting_off",
+        skips: (player) => isOwnDesign(player, []),
         shows: () => [CLAW_DERELICT],
         remarks: () => "Here we go!",
-        goal: (_player, _seen, spent) => spent > 5,
+        goal: (player, _seen, spent) => spent > 5 || isOwnDesign(player, []),
     },
     {
         name: "first_engine",
+        skips: (player) => isOwnDesign(player, []),
         shows: () => [CLAW_DERELICT],
         says: [
             "Looks like you've set the course, but we're still not moving.",
@@ -513,41 +542,62 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         asks: "Wait while the companion builds an engine",
         job: true,
         begins: () => [build(FIRST_ENGINE)],
-        goal: has("engine", 1),
+        goal: (player) => isBuilt(player, "engine", 1) || isOwnDesign(player, [LOPSIDED]),
     },
     {
         name: "setting_off_again",
+        skips: (player) => isOwnDesign(player, [LOPSIDED]),
         shows: () => [CLAW_DERELICT],
         // Held for this with the engine just done, to be looked at before it spins the ship.
         says: ["There you go, one engine."],
         remarks: (player) => ((player.orders?.length ?? 0) === 0 ? "Tell us to go over there again." : "And we're off!"),
         // Its orders still stand, so it is off as soon as that is read, and once round before anything is said of it.
-        goal: (player) => spin(player) > SPINNING,
+        goal: (player) => spin(player) > SPINNING || isOwnDesign(player, [LOPSIDED]),
     },
     {
         name: "spinning",
+        skips: (player) => isOwnDesign(player, [LOPSIDED]),
         shows: () => [CLAW_DERELICT],
         remarks: () => "Oh, but we're spinning.",
-        goal: (_player, _seen, spent) => spent > 2.5,
+        goal: (player, _seen, spent) => spent > 2.5 || isOwnDesign(player, [LOPSIDED]),
     },
     {
         name: "second_engine",
+        skips: (player) => isOwnDesign(player, [LOPSIDED]),
         shows: () => [CLAW_DERELICT],
         says: ["I've heard about pairs of engines, so let's try that."],
         asks: "Wait while the companion builds another engine",
         job: true,
         begins: () => [build(SECOND_ENGINE)],
-        goal: has("engine", 2),
+        goal: (player) => isBuilt(player, "engine", 2) || isOwnDesign(player, BOTH),
     },
     {
         name: "both_engines",
+        skips: (player) => isOwnDesign(player, BOTH),
         shows: () => [CLAW_DERELICT],
         remarks: (_player, _seen, spent) => (spent < 3.5 ? "Done, let's see if that helps." : "If anything, that's just making it worse."),
         // Long enough to see it spin faster, and to read that.
-        goal: (_player, _seen, spent) => spent > 7,
+        goal: (player, _seen, spent) => spent > 7 || isOwnDesign(player, BOTH),
+    },
+    {
+        // In place of the rest of the companion's own attempts, whenever the player gets in first.
+        name: "own_design",
+        skips: (player) => !isOwnDesign(player, BOTH),
+        says: ["Oh, it looks like you've updated your own blueprint. I'll go with what you've planned."],
+        watchesHandling: true,
+        remarks: (player, seen, spent, handling) =>
+            handling?.isChanged === true
+                ? judged(player, seen, spent, handling)
+                : player.refitting !== true && spin(player) > SPINNING
+                  ? "Now we're spinning. Try a different arrangement of engines."
+                  : undefined,
+        hints: [BALANCE],
+        asks: "Get your ship under control with engines of your own design",
+        goal: isSteady,
     },
     {
         name: "redesigning",
+        skips: (_, __, went) => went("own_design"),
         says: [
             "I'm good at fixing things, but I've always had a blueprint to follow for building things before.",
             "Maybe you'd do a better job. Press Redesign at the bottom of your screen. Move the engines to the right places, and I'll take apart the old ones and build new ones for you.",
@@ -555,21 +605,9 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         // Its engines are left burning, as they are the player's to command. The spin levels off, and can always be stopped.
         watchesHandling: true,
         remarks: judged,
-        hints: [
-            {
-                after: 45,
-                when: (player, _seen, spent, handling) =>
-                    player.refitting !== true &&
-                    !turnsBothWays(player) &&
-                    (handling?.isChanged !== true ||
-                        (handling.verdict !== null && handling.verdict !== "slower" && spent - handling.judgedAt > NUDGES_AFTER)),
-                says: "I'm sure I've heard people talk about balanced thrust. Maybe try that?",
-            },
-        ],
+        hints: [BALANCE],
         asks: "Redesign your ship so that it stops spinning",
-        // However still it is, one that could not stop another spin is not done with.
-        goal: (player, _seen, spent, handling) =>
-            player.refitting !== true && turnsBothWays(player) && handling != null && isStopped(handling, spent),
+        goal: isSteady,
     },
     {
         name: "closing_in",
@@ -1052,7 +1090,7 @@ export const PROLOGUE: Scene = {
             "Looks like we're spinning again. Try a different arrangement of engines to help us settle.",
             "We need engines that can turn us either way. Press Redesign again and try something different.",
         ],
-        from: "redesigning",
+        from: "own_design",
         until: "stripping_on",
     },
     crash: {
@@ -1065,7 +1103,8 @@ export const PROLOGUE: Scene = {
         { name: "companion", when: ({ leap }) => leap?.at === "adrift" || leap?.at === "stranded" },
         { name: "probe", when: (_, seen) => isLeftBehind(seen) && seen.jump!.age > FLASH_FADES },
     ],
-    redesignsFrom: "redesigning",
+    introducedBy: "first_move",
+    redesignsFrom: "first_move",
     tellsOf: ["engine", "claw", "hullGun"],
 };
 

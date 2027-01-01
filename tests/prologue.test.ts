@@ -57,6 +57,7 @@ const LIMITS: Record<string, number> = {
     spinning: 3,
     second_engine: 15,
     both_engines: 8,
+    own_design: 62,
     redesigning: 62,
     closing_in: 1,
     spotting_claw: 5,
@@ -324,6 +325,40 @@ describe("the prologue", () => {
         // Only then is it told to resist spinning, for the claw's sake.
         expect(run.ships.ownDoctrines[PLAYER]!.approach.spinResist).toBe(1);
         expect(run.ships.currentStructure(PLAYER).engines).toHaveLength(4);
+    });
+
+    it.each(["first_move", "setting_off", "first_engine", "setting_off_again", "second_engine", "both_engines"])(
+        "gives up on the companion's engines for a design the player sends in %s",
+        { timeout: 30_000 },
+        (during) => {
+            const run = playScene(PROLOGUE, 1, READS_ON);
+            give(run, { kind: "skipIntroduction" });
+            run.step();
+            expect(run.playing).toBe(stepAt("first_move"));
+            expect(run.finished[stepAt("waking")]).toBe(run.ran);
+            if (during !== "first_move") {
+                give(run, { kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false });
+                playTo(run, stepAt(during));
+                for (let i = 0; i < 30; i++) run.step();
+            }
+            expect(run.playing).toBe(stepAt(during));
+            give(run, { kind: "remodel", ships: [PLAYER], blueprint: REDESIGN });
+            for (let i = 0; i < 12; i++) run.step();
+            expect(run.playing).toBe(stepAt("own_design"));
+            playTo(run, stepAt("closing_in"));
+            expect(run.playing).toBe(stepAt("closing_in"));
+            expect(wasSkipped(run, stepAt("redesigning"))).toBe(true);
+            expect(run.ships.currentStructure(PLAYER).engines).toHaveLength(4);
+        },
+    );
+
+    it("skips nothing once the introduction is over", () => {
+        const run = playScene(PROLOGUE, 1, READS_ON);
+        run.playing = stepAt("closing_in");
+        run.begin();
+        give(run, { kind: "skipIntroduction" });
+        run.step();
+        expect(run.playing).toBe(stepAt("closing_in"));
     });
 
     /** The words of `taking_claw`, in order, for a ship redesigned as `design`, and as `better` once told to work on it. */
