@@ -197,7 +197,7 @@ interface Entry {
  * ships was. Past `most`, a side's most numerous design shares one, then
  * the next, until the column is down to `most` or every tile is a design
  * of its own. A shared tile shows the least damaged ship (the lowest
- * body of equals, so it holds steady). Of more wrecks than fit even so, the lightest go.
+ * body of equals, so it holds steady). Every wreck keeps its place, however many.
  */
 function grouped(ships: readonly StripShip[], most: number): Entry[] {
     const designs = new Map<string, StripShip[]>();
@@ -240,7 +240,6 @@ function grouped(ships: readonly StripShip[], most: number): Entry[] {
     }
     const fighting = out.filter(({ ship }) => !isWreck(ship));
     const wrecks = out.filter(({ ship }) => isWreck(ship)).sort((a, b) => (b.ship.mass ?? 0) - (a.ship.mass ?? 0));
-    wrecks.length = Math.min(wrecks.length, Math.max(0, most - fighting.length));
     // A side's losses only in the tiles the rest leave, the newest kept.
     const lost = ships.filter((ship) => ship.out !== undefined);
     const room = Math.max(0, most - fighting.length - wrecks.length);
