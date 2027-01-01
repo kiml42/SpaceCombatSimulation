@@ -152,12 +152,27 @@ describe("the prologue", () => {
         const near = run.probe.leavesAt - 60 * 20;
         while (run.world.tick < near) run.step();
         expect(warned("not all inside")).toBe(!inside);
-        for (let i = 0; i < 60 * 30; i++) run.step();
-        expect(run.lost).toBe(inside ? null : "behind");
+        while (run.playing === stepAt("leaving")) run.step();
+        expect(run.lost).toBeNull();
         expect(run.probe.along).toBe(inside);
-        expect(run.playing).toBe(inside ? steps.length : stepAt("leaving"));
         // Left behind, it is still there to be seen.
         expect(seenIn(run)).toBeDefined();
+        const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells, undefined, run.probe);
+        const gone = PROLOGUE.mishaps!.find(({ name }) => name === "probe")!;
+        expect(gone.when(shipIn(seen, PLAYER)!, seen)).toBe(!inside);
+        if (!inside) {
+            // With no gunship to beat, another probe comes at once.
+            expect(run.playing).toBe(stepAt("left_behind"));
+            while (!run.probe.here) run.step();
+            expect(run.playing).toBe(stepAt("gunship_beaten"));
+            bodies.x[b] = run.probe.middle.x + 80;
+            bodies.y[b] = run.probe.middle.y;
+            while (run.probe.here) run.step();
+            expect(run.probe.along).toBe(true);
+        }
+        for (let i = 0; i < 60 * 10; i++) run.step();
+        expect(run.playing).toBe(steps.length);
+        expect(run.lost).toBeNull();
     });
 
     it("counts a raider with no guns as beaten only once it is out of control, or going away for good", () => {

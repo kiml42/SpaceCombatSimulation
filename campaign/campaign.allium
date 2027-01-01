@@ -91,7 +91,7 @@ enum ModuleKind {
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
     waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
-    | grabbing_wreck | claiming_loose_gun | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | still_unarmed | attacked | scavenging | leaving | in_bubble
+    | grabbing_wreck | claiming_loose_gun | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | still_unarmed | attacked | scavenging | leaving | left_behind | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
@@ -586,7 +586,11 @@ rule PlayerLeaves {
             if prologue.player_ship in probe.aboard and companion_aboard(probe, prologue.campaign.companion):
                 StepReached(prologue: prologue, next: in_bubble)
             else:
-                prologue.status = lost
+                StepReached(prologue: prologue, next: left_behind)
+
+    @guidance
+        -- Left behind, the player plays on: to fight the gunship, run from it or retry. Beating it
+        -- brings another probe.
 }
 
 rule BubbleIsSafe {

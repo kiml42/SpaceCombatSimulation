@@ -247,6 +247,8 @@ const callProbe: Orders = (player, seen) => {
 const PROBE_STOP = { radius: 200, comesIn: 150, stays: 150 };
 /** How long the flash as it comes or goes hides what is there, s. */
 const FLASH_FADES = 3;
+/** Whether the probe has been, and gone without the player. */
+const isLeftBehind = ({ probe, jump }: Snapshot): boolean => probe === null && jump !== null && !jump.along;
 const fromProbe = (player: ShipView, probe: ProbeView): number => math.distance(player.x, player.y, probe.x, probe.y);
 const isOutside = (player: ShipView, probe: ProbeView): boolean => fromProbe(player, probe) > probe.radius + player.currentStructure.radius;
 /** Whether the player's ship has already been told to go to the probe. */
@@ -873,6 +875,48 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
                 says: "We're not all inside yet, and it won't wait. Approach probe, down at the bottom!",
             },
         ],
+        goal: (_, { probe, jump }) => probe === null && jump !== null && jump.age > FLASH_FADES,
+    },
+    {
+        name: "left_behind",
+        skips: (_, seen) => !isLeftBehind(seen),
+        says: [
+            "It's gone. It's gone, and we're still here.",
+            "So is that gunship. I said we can't beat it, and I'd love to be wrong. Fight it or run from it, and I'll keep patching.",
+        ],
+        asks: "Survive the gunship and the raiders with it",
+        shows: hostile,
+        goal: beaten,
+    },
+    {
+        // Another probe, as the one that went was the way on.
+        name: "gunship_beaten",
+        skips: (_, seen) => !isLeftBehind(seen),
+        says: [
+            "We beat a gunship. Us! I've never been so pleased to be wrong.",
+            "And there's another ring. Same as before: out of it until the probe lands, then all of us inside before it goes.",
+        ],
+        begins: callProbe,
+        // Worded afresh, as nothing is said twice.
+        hints: [
+            {
+                after: 0,
+                when: (player, { probe }) => probe?.coming === true && probe.seconds < 25 && !isOutside(player, probe),
+                says: "We're too close to this ring as well. Out, quickly!",
+            },
+            {
+                after: 0,
+                when: (player, { probe }) => probe?.coming === true && !isApproaching(player) && isStraying(player, probe),
+                says: "We're drifting too far from this ring. Press Approach probe, or we'll miss this one too.",
+            },
+            {
+                after: 0,
+                when: (player, { probe }) =>
+                    probe?.coming === false && probe.seconds < 45 && !isApproaching(player) && !isInside(player, probe),
+                says: "Not again! Press Approach probe, and let's be inside this time.",
+            },
+        ],
+        asks: "Keep out of the white ring until the FTL probe arrives, then be inside it when it leaves",
         goal: (_, { jump }) => jump !== null && jump.along && jump.age > FLASH_FADES,
     },
     {
@@ -1012,6 +1056,7 @@ export const PROLOGUE: Scene = {
         { name: "claw", when: (player, seen) => clawGone(player, seen) && experienceOf(player, "claw") < 1 },
         { name: "guns", when: (player, seen) => !gunLearnt(player) && withGuns(seen).every((ship) => shipIn(seen, ship)!.hasControl) },
         { name: "companion", when: ({ leap }) => leap?.at === "adrift" || leap?.at === "stranded" },
+        { name: "probe", when: (_, seen) => isLeftBehind(seen) && seen.jump!.age > FLASH_FADES },
     ],
     redesignsFrom: "redesigning",
     tellsOf: ["engine", "claw", "hullGun"],
