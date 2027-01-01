@@ -14,7 +14,7 @@ import { clawArrival, workingClaw } from "../sim/shipClaw.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE, REPLICATOR, SCAVENGER } from "../scenarios/blueprints.js";
 import { give } from "../scenarios/commands.js";
-import { CLAWED, GUN_WRECK } from "../scenarios/prologue.js";
+import { CLAWED, GUN_WRECK, HEAVY_RAIDER } from "../scenarios/prologue.js";
 import { SPINNING_WRECKS, spinningWreck } from "../scenarios/spinningWreck.js";
 
 /** Claw ships coming in square to what they grip, and building only anchored. */
@@ -192,6 +192,41 @@ describe("a claw ship closing on a source", () => {
         give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.w }, append: false });
         for (let t = 0; t < 120 * 60 && run.ships.body(run.s) !== run.ships.body(run.w); t++) run.step();
         expect(run.ships.body(run.s)).toBe(run.ships.body(run.w));
+    });
+
+    it("lets its claw finish going in to an armed raider out of fuel, rather than backing off as it touches", () => {
+        const engine = (x: number, y: number, angle: number): ModuleSpec => ({
+            kind: "engine",
+            x,
+            y,
+            angle,
+            length: 0.5,
+            width: 0.5,
+            nozzle: 0.5,
+        });
+        const core = CLAWED.modules.find((m) => "kind" in m && m.kind === "core")!;
+        const design: Blueprint = {
+            ...CLAWED,
+            modules: [
+                { ...core, fill: 0.6 } as Placed,
+                { kind: "claw", x: 2.25, y: 1.25, angle: 0, length: 0.5, width: 1 },
+                ...[-0.25, -1.75].map((y) => engine(2.25, y, 0)),
+                ...[1.75, -1.75].map((y) => engine(-2.25, y, Math.PI)),
+                ...[1.25, -1.25].flatMap((x) => [engine(x, 2.25, Math.PI / 2), engine(x, -2.25, -Math.PI / 2)]),
+            ],
+        };
+        const took = [1, 2, 3, 4, 5].map((seed) => {
+            const run = makeBattle({ seed }, (ships, world) => {
+                const raider = ships.spawn(world, { design: compileBlueprint(HEAVY_RAIDER), x: 0, y: 0, angle: 2, team: 1 });
+                ships.fuel.vent(world.bodies.indexOf(ships.body(raider)), 0, 1e9);
+                return { raider, s: ships.spawn(world, { design: compileBlueprint(design), x: -200, y: 30, angle: 0, team: 0 }) };
+            });
+            for (let t = 0; t < 5; t++) run.step();
+            give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.raider }, append: false });
+            while (run.world.tick < 120 * 60 && run.ships.body(run.s) !== run.ships.body(run.raider)) run.step();
+            return Math.round(run.world.tick / 60);
+        });
+        expect(Math.max(...took), took.join()).toBeLessThan(70);
     });
 
     it("shows where it will meet a turning wreck's face, not where that is now", () => {
