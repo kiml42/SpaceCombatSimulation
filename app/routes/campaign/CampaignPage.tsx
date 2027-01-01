@@ -361,8 +361,6 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
     // As each step begins, and as it is paused, as someone about to leave might.
     useEffect(() => saveNow(), [saveNow, at.step, running]);
-    const shows = JSON.stringify(at.shows);
-    useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
 
     // Clear of the companion's words, beside or below them, whichever leaves more, and of the orders.
     useEffect(() => {
@@ -428,6 +426,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${across}px; height: ${across}px`;
         }
         sight.draw(dark.current, at?.sight, player === undefined ? null : view.placeOf(player.x, player.y));
+        // With the frame they come into sight in, so that the view opens out to them as sight of them does.
+        view.include(at?.shows?.(seen) ?? []);
+        view.openTo(sight.opening);
         if (lights.current !== null) coreLights.draw(lights.current, at?.lights, at?.sight !== 0, player, view.placeOf);
     };
 

@@ -12,11 +12,18 @@ const reduced = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").ma
 export class Sight {
     /** How far from the ship the black begins, m, however the view is zoomed; `Infinity` once everything shows. */
     private reach = 0;
+    private isOpening = false;
     /** The background last set; null before the first draw, which so always sets it. */
     private drawn: string | null = null;
 
+    /** How far the player sees while that is opening out to everything, m; null otherwise. */
+    get opening(): number | null {
+        return this.isOpening && this.reach < Infinity ? this.reach : null;
+    }
+
     /** Show on `dark`, laid over the view, `metres` round `place`: nothing at 0, or everything where undefined. */
     draw(dark: HTMLElement, metres: number | undefined, place: { left: number; top: number; scale: number } | null): void {
+        this.isOpening = metres === undefined;
         if (place !== null) {
             // To the corner of the view furthest from the ship, wherever the view has gone.
             const corner =

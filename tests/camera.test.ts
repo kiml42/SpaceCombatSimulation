@@ -8,6 +8,7 @@ import {
     fitScale,
     frame,
     frameClear,
+    frameOpening,
     gridStep,
     jumpAnchors,
     moveAcrossJump,
@@ -575,5 +576,46 @@ describe("framing clear of what is laid over the view", () => {
         // In the middle of it.
         expect((x(bounds.minX) + x(bounds.maxX)) / 2).toBeCloseTo(675, 0);
         expect((y(bounds.minY) + y(bounds.maxY)) / 2).toBeCloseTo(290, 0);
+    });
+});
+
+describe("opening the view out as more is seen", () => {
+    const covered = { left: 90, top: 100, right: 90, bottom: 60 };
+    const ship = { minX: -2, maxX: 2, minY: -2, maxY: 2 };
+    /** With another, a long way off to one side. */
+    const both = { minX: -2, maxX: 300, minY: -160, maxY: 2 };
+    const settled = (bounds: typeof ship): Camera => {
+        const camera: Camera = { x: 0, y: 0, scale: 1 };
+        for (let i = 0; i < 400; i++) frameClear(camera, bounds, WIDTH, HEIGHT, covered);
+        return camera;
+    };
+
+    it("keeps up with the edge of what is seen, without a jump, until all it is to frame is in view", () => {
+        const camera = settled(ship);
+        const end = settled(both);
+        for (let reach = 3; reach < 1000; reach *= 1.06) {
+            const was = { ...camera };
+            frameOpening(camera, both, 0, 0, reach, WIDTH, HEIGHT, covered);
+            // Never wider than it has to be, nor in again.
+            expect(camera.scale).toBeLessThanOrEqual(was.scale);
+            expect(camera.scale).toBeGreaterThanOrEqual(end.scale * 0.999);
+            // A little of the view a frame, wherever the ship is in it.
+            const [x, y] = [camera, was].map((at) => [-at.x * at.scale, at.y * at.scale]).reduce((a, b) => [a[0]! - b[0]!, a[1]! - b[1]!]);
+            expect(Math.abs(x!)).toBeLessThan(WIDTH / 25);
+            expect(Math.abs(y!)).toBeLessThan(HEIGHT / 25);
+            // The edge of what is seen is in shot on the side of the other, until that is too.
+            if (reach > 4 && reach < both.maxX) expect((reach - camera.x) * camera.scale).toBeLessThan(WIDTH / 2 - covered.right);
+        }
+        for (let i = 0; i < 200; i++) frameClear(camera, both, WIDTH, HEIGHT, covered);
+        expect(camera.x).toBeCloseTo(end.x, 0);
+        expect(camera.y).toBeCloseTo(end.y, 0);
+    });
+
+    it("stays where it is if it takes in everything already", () => {
+        const camera = settled(both);
+        const was = { ...camera };
+        for (let reach = 1; reach < 1000; reach *= 1.06) frameOpening(camera, both, 0, 0, reach, WIDTH, HEIGHT, covered);
+        expect(camera.x).toBeCloseTo(was.x, 6);
+        expect(camera.scale).toBeCloseTo(was.scale, 6);
     });
 });
