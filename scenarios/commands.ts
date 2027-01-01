@@ -105,7 +105,9 @@ export type Command =
     /** An FTL probe is coming, where and when it says (`FtlProbe.expect`), taking no notice of one already coming or here. */
     | ({ readonly kind: "probe" } & ProbeVisit)
     /** Read on past what the companion has said, where a scene waits for that (campaign/scene.ts). */
-    | { readonly kind: "readOn" };
+    | { readonly kind: "readOn" }
+    /** Skip what is left of a scene's introduction (`Scene.introducedBy`). */
+    | { readonly kind: "skipIntroduction" };
 
 export interface Logged {
     readonly step: number;
@@ -180,6 +182,10 @@ export function give(battle: Battle, command: Command): void {
     }
     if (command.kind === "readOn") {
         if (battle.readOn !== undefined) battle.readOn = true;
+        return;
+    }
+    if (command.kind === "skipIntroduction") {
+        if (battle.skipping !== undefined) battle.skipping = true;
         return;
     }
     if (command.kind === "craft") {
@@ -302,7 +308,7 @@ export function parseLog(value: unknown): Logged[] {
             if (!["x", "y", "vx", "vy"].every(number) || !["radius", "comesIn", "stays"].every(some)) {
                 fail("a probe wants a place, a velocity, a radius and its times");
             }
-        } else if (command["kind"] === "readOn") {
+        } else if (command["kind"] === "readOn" || command["kind"] === "skipIntroduction") {
             // Nothing more to say.
         } else if (command["kind"] === "doctrine") {
             const value = command["value"];

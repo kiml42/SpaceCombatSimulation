@@ -140,7 +140,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
         return [placeOf(bodies.x[b]!, bodies.y[b]!), { width: view.width, height: view.height }] as const;
     });
     expect(ship.left > 0 && ship.left < room.width && ship.top > 0 && ship.top < room.height).toBe(true);
-    expect(await page.locator("#redesign").count()).toBe(0);
+    expect(await page.locator("#redesign").count()).toBe(1);
     // The wreck may be looked at, and Escape goes back to the ship.
     await toWreck(page, "left");
     await page.waitForTimeout(300);
@@ -212,6 +212,33 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     expect((await page.textContent('#companion [role="log"]'))!.split("we're still not moving.").length).toBe(3);
     expect(problems).toEqual([]);
 }, 300_000);
+
+it("skips the introduction from the menu, and the companion's engines for the player's own", async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.goto(menu);
+    await page.click('a[href="#/campaign"]');
+    await page.waitForSelector("#companion");
+    await page.click("#menuButton");
+    await page.click("#menuSkip");
+    await page.waitForFunction((at) => (window as unknown as { viewer: Viewer }).viewer.battle?.playing === at, stepAt("first_move"));
+    await reached(page, "first_move");
+    // None of what was skipped is said.
+    expect(await page.textContent("#companion [role=log]")).not.toContain("Let me introduce myself");
+    await page.waitForFunction(() => document.getElementById("dark")!.hidden);
+    await page.click("#menuButton");
+    expect(await page.locator("#menuSkip").count()).toBe(0);
+    await page.click("#resume");
+
+    await page.click("#redesign");
+    await page.waitForSelector("#refitView");
+    await page.click('#refitEditor [data-add="engine"]');
+    await page.click("#refitDone");
+    await page.waitForFunction(() => document.querySelector("#companion [role=log]")?.textContent?.includes("your own blueprint"));
+    expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.battle?.playing)).toBe(stepAt("own_design"));
+    expect(problems).toEqual([]);
+}, 120_000);
 
 it("carries on where it was left, and in the newest tab", async () => {
     const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
