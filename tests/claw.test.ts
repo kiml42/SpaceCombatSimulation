@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-    CLAW_GRIP_CHANCE,
-    clawChance,
+    CLAW_FIRM,
+    CLAW_GRIP_RATE,
+    clawRate,
     compileBlueprint,
     DAMAGE_ENERGY_PER_KG,
     DOCK_HOLD,
@@ -109,8 +110,16 @@ describe("a claw", () => {
     });
 
     it("is likelier to take torn metal than sound", () => {
-        expect(clawChance(1)).toBeCloseTo(CLAW_GRIP_CHANCE, 9);
-        expect(clawChance(0)).toBe(1);
+        expect(clawRate(1, CLAW_FIRM, 0)).toBeCloseTo(CLAW_GRIP_RATE, 9);
+        expect(clawRate(0, CLAW_FIRM, 0)).toBeGreaterThan(clawRate(1, CLAW_FIRM, 0));
+    });
+
+    it("is likeliest to close pressed in firmly, but not harder than its arms can stop", () => {
+        const best = clawRate(1, CLAW_FIRM, 0);
+        expect(clawRate(1, 0, 0)).toBeGreaterThan(0);
+        expect(clawRate(1, 0, 0)).toBeLessThan(best / 2);
+        expect(clawRate(1, 10 * CLAW_FIRM, 0)).toBeCloseTo(best, 9);
+        expect(clawRate(1, 10 * CLAW_FIRM, 1)).toBeLessThan(best / 2);
     });
 });
 
@@ -155,6 +164,19 @@ describe("gripping a wreck", () => {
         const slow = approach(0.5);
         runUntil(slow, () => holding(slow), 20);
         expect(holding(slow)).toBe(true);
+    });
+
+    it("bends its arms coming in too hard, and hardly at all coming in gently", () => {
+        const worn = (speed: number): number => {
+            const run = approach(speed);
+            let most = 0;
+            for (let t = 0; t < 30 * 60 && run.totalWelded === 0; t++) {
+                run.step();
+                if (run.totalWelded === 0) most = run.ships.damage.absorbedAt(run.world.bodies.indexOf(run.ships.body(run.a)), CLAW);
+            }
+            return most;
+        };
+        expect(worn(7)).toBeGreaterThan(10 * worn(1.5));
     });
 
     it("bites what it closes on", () => {
