@@ -636,7 +636,9 @@ export { Ships, NEUTRAL_TEAM, slotKey, NO_TARGET, CLAW_RETRY, Unarmed, type Orde
 export { WAYPOINT_REACH } from "./shipOrders.js";
 export { CLAW_BITE, CLAW_FIRM, CLAW_GRIP_RATE, clawRate } from "./shipWeld.js";
 export { PAD_SPEED } from "./shipDocking.js";
-export { shellOf } from "./rebuild.js";
+export { fittingOf, shellOf } from "./rebuild.js";
+export { sameWalls } from "./shipRebuild.js";
+export { workforce } from "./shipRobots.js";
 export { CLAW_SPEED_HIGH, CLAW_SPEED_LOW, CLAW_SPEED_MAX } from "./shipClaw.js";
 export { type JumpView, type ProbeView, capture, copyDebris, Snapshot, type OrderView, type ShipView } from "./snapshot.js";
 export { UNPAINTED } from "./debris.js";

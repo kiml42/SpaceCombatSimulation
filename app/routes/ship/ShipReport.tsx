@@ -3,7 +3,9 @@ import type { EditorDocument } from "~/editor/document";
 import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~/editor/stats";
 import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
 import { outlook } from "~/editor/outlook";
-import { designWarnings, isIgnored } from "~/editor/warnings";
+import type { RefitMetal } from "~/editor/refitMetal";
+import { MetalUsed } from "~/features/skirmish/BudgetTable";
+import { designWarnings, isIgnored, type DesignWarning } from "~/editor/warnings";
 import { Button } from "~/ui/buttons/Button";
 import { WarningList } from "~/ui/dialogs/WarningList";
 import { numbers } from "./shipFields";
@@ -207,6 +209,7 @@ export function ShipProblems({
     doc,
     envelope,
     blocks = [],
+    also = [],
     ready,
     onIgnore,
     onShow,
@@ -214,6 +217,8 @@ export function ShipProblems({
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
     readonly blocks?: readonly string[];
+    /** Warnings of more than the design itself, as of the battle it is in. */
+    readonly also?: readonly { readonly warning: DesignWarning; readonly ignored: boolean }[];
     /** Where nothing stops it launching, what to do next with it. */
     readonly ready?: string;
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
@@ -225,11 +230,13 @@ export function ShipProblems({
     const problems = [...doc.view.problems, ...blocks];
     // A skirmish's blocks come after the layout's problems, and are about no module.
     const modulesOf = (i: number): readonly number[] => doc.view.problemModules[i] ?? [];
-    const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
-        key: warning.text,
-        text: warning.text,
-        ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
-    }));
+    const flagged = [
+        ...also,
+        ...designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
+            warning,
+            ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
+        })),
+    ].map(({ warning: { text }, ignored }) => ({ key: text, text, ignored }));
     const live = flagged.filter((warning) => !warning.ignored).length;
     const ignored = flagged.length - live;
     return (
@@ -293,15 +300,36 @@ export function ShipProblems({
     );
 }
 
+/** How many modules a refit adds and removes, and where the drawing shows them, how. */
+function changes(added: number, removed: number, shown: boolean): string {
+    const modules = (n: number): string => `${n} ${n === 1 ? "module" : "modules"}`;
+    const parts: string[] = [];
+    if (added > 0) parts.push(`${modules(added)} added${shown ? " (green)" : ""}`);
+    if (removed > 0) parts.push(`${added > 0 ? removed : modules(removed)} removed${shown ? " (dashed)" : ""}`);
+    return parts.join(", ");
+}
+
+export interface ShipRefitProps {
+    readonly doc: EditorDocument;
+    readonly inBattle?: boolean;
+    /** Whether the drawing shows it. */
+    readonly shown: boolean;
+    /** What it does to the metal of the ship it is for; null where that is not known. */
+    readonly metal?: RefitMetal | null;
+}
+
 /** A ship already built to the design as it was opened, or as it is in a battle, refitted to this one: what is built and taken down. */
-export function ShipRefit({ doc, inBattle = false }: { readonly doc: EditorDocument; readonly inBattle?: boolean }) {
+export function ShipRefit({ doc, inBattle = false, shown, metal = null }: ShipRefitProps) {
     const refit = doc.refit;
     if (refit === null) return null;
     return (
         <section id="refitSection">
             <h2>Refit</h2>
             <div id="refit">
-                <p>{`${inBattle ? "From the ship as it is now" : "A ship built as it was opened, refitted to this"}: ${refit.built.length} built (green), ${refit.takenDown.length} taken down (dashed).`}</p>
+                <p>{`${inBattle ? "" : "Since it was opened: "}${changes(refit.built.length, refit.takenDown.length, shown)}`}</p>
+                {refit.refused === null && metal !== null && (
+                    <MetalUsed id="refitMetal" used={metal.used} of={metal.aboard} over={metal.short > 0} />
+                )}
                 {refit.refused !== null ? (
                     <Warn>
                         <p>{`It could not be refitted: ${refit.refused}.`}</p>

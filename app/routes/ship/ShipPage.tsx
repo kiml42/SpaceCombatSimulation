@@ -748,7 +748,7 @@ export function ShipPage() {
                         }
                     />
                 </section>
-                <ShipRefit doc={doc} />
+                <ShipRefit doc={doc} shown={engine?.showRefit ?? false} />
                 <LiveryPanel
                     livery={blueprint.livery}
                     whose={inFleet === null ? "this ship's" : "the fleet's"}

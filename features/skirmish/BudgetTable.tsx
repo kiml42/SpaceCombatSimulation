@@ -205,6 +205,46 @@ function limitOf(limits: Limits, key: (typeof ROWS)[number]["key"]): number {
     return key === "ships" ? limits.maxShips : key === "spread" ? limits.radius : limits.budget[key];
 }
 
+/** The metal something uses `of` what there is, kg, as a line of a budget; below 0, it gains that. `over` where there is not enough. */
+export function MetalUsed({
+    id,
+    used,
+    of,
+    over = used > of,
+}: {
+    readonly id?: string;
+    readonly used: number;
+    readonly of: number;
+    readonly over?: boolean;
+}) {
+    const shown = shownAgainst(massUnit(math.max(math.abs(used), of)), used, of);
+    const share = math.max(0, math.min(shareOf(used, of)!, 1));
+    return (
+        <Table id={id} className="alone">
+            <colgroup>
+                <col className="labels" />
+                <col />
+            </colgroup>
+            <tbody>
+                <tr className={over ? "over" : undefined}>
+                    <th scope="row">
+                        <ResourceWord resource="metal" long />
+                    </th>
+                    <td className={`player filled${over ? " over" : ""}`} style={{ "--used": share } as CSSProperties}>
+                        {used < 0 ? (
+                            <span>{`${massUnit(-used)(-used)} gained`}</span>
+                        ) : (
+                            <>
+                                <span>{shown.used}</span> <small>{`/ ${shown.limit}`}</small>
+                            </>
+                        )}
+                    </td>
+                </tr>
+            </tbody>
+        </Table>
+    );
+}
+
 /** Both sides' limits, and what each fleet uses of them: the player's own, moved by their cards, and the enemy's. */
 export interface BudgetTableProps {
     readonly skirmish: Skirmish;

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test";
 import { ObservedStorage, memoryStore } from "~/features/storage/observedStorage";
 import { StorageProvider } from "~/features/storage/StorageProvider";
-import { comingDown, heldBattle, shipIntegrity, stillToBuild } from "~/editor/battleShip";
+import { comingDown, heldBattle, shipIntegrity, shipMetal, stillToBuild } from "~/editor/battleShip";
 import { Flashes } from "~/render/flashes";
 import { fromFrame, toFrame } from "~/render/frame";
 import { sidesOf } from "~/render/teams";
@@ -34,7 +34,11 @@ export const Default: Story = {
         await expect(editor.getByRole("heading", { name: `Redesigning ${REFITTED.name}` })).toBeVisible();
         await expect(canvasElement.querySelector("#refit")).toBeNull();
         await userEvent.click(tile(canvasElement, "structure"));
-        await waitFor(() => expect(canvasElement.querySelector("#refit")).toHaveTextContent("1 built"));
+        await waitFor(() => expect(canvasElement.querySelector("#refit")).toHaveTextContent("1 module added (green)"));
+        // The drawing no longer showing it, nor are its colours told of.
+        await userEvent.click(editor.getByRole("button", { name: "Refit" }));
+        await waitFor(() => expect(canvasElement.querySelector("#refit")).not.toHaveTextContent("green"));
+        await userEvent.click(editor.getByRole("button", { name: "Refit" }));
         // Fitted to the view, so what is added snaps by a fraction of a metre rather than hundreds.
         await expect(Number(canvasElement.querySelector<HTMLInputElement>("#propX")!.step)).toBeLessThan(5);
         await userEvent.click(editor.getByRole("button", { name: "Done" }));
@@ -55,7 +59,7 @@ export const Untouched: Story = {
 export const PartGone: Story = {
     args: { integrity: new Map([["1", 0]]), unbuilt: new Map([["1", "gone"]]) },
     play: async ({ args, canvasElement }) => {
-        await expect(canvasElement.querySelector("#refit")).toHaveTextContent("1 built (green), 0 taken down");
+        await expect(canvasElement.querySelector("#refit")).toHaveTextContent(/^1 module added \(green\)$/);
         await expect(canvasElement.querySelector("#refitDamage")).toBeNull();
         await userEvent.click(within(canvasElement).getByRole("button", { name: "Done" }));
         await expect(args.onDone).toHaveBeenCalledOnce();
@@ -93,7 +97,7 @@ export const PartWayThrough: Story = {
     play: async ({ args, canvasElement }) => {
         await waitFor(() => expect(canvasElement.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
         const refit = canvasElement.querySelector("#refit")!;
-        await expect(refit).toHaveTextContent("2 built (green), 2 taken down");
+        await expect(refit).toHaveTextContent("2 modules added (green), 2 removed (dashed)");
         // Where the engine is on the page, by where the battle's view was told to have the ship.
         const seat = mocked(args.onSwing!).mock.calls[0]![0]!;
         const engine = moduleCentre(comingDown(ship).find(({ part }) => part.kind === "engine")!.part);
@@ -104,9 +108,36 @@ export const PartWayThrough: Story = {
         view.setPointerCapture = () => {};
         const press = { clientX: seat.left + across.x * seat.scale, clientY: seat.top - across.y * seat.scale };
         await userEvent.pointer([{ keys: "[MouseLeft]", target: view, coords: press }]);
-        await waitFor(() => expect(refit).toHaveTextContent("1 taken down"));
+        await waitFor(() => expect(refit).toHaveTextContent("1 removed"));
         await userEvent.click(within(canvasElement).getByRole("button", { name: "Undo" }));
-        await waitFor(() => expect(refit).toHaveTextContent("2 taken down"));
+        await waitFor(() => expect(refit).toHaveTextContent("2 removed"));
+    },
+};
+
+const add = async (canvas: HTMLElement, kind: string): Promise<void> => {
+    await waitFor(() => expect(canvas.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
+    await userEvent.click(tile(canvas, kind));
+};
+
+/** With too little metal aboard for what is added, it is warned of with the rest, to ignore, and can still be sent. */
+export const TooLittleMetal: Story = {
+    args: { ...InABattle.args, metal: { ...shipMetal(ship), aboard: 0 }, onSwing: fn(() => Promise.resolve()) },
+    play: async ({ canvasElement }) => {
+        await add(canvasElement, "structure");
+        const warning = await within(canvasElement).findByRole("checkbox", { name: /Not enough metal to finish this/ });
+        await userEvent.click(warning);
+        await waitFor(() => expect(warning).toBeChecked());
+        await expect(canvasElement.querySelector("#refitMetal")).toHaveTextContent("/ 0 t");
+    },
+};
+
+/** With plenty aboard, it shows how much of it the refit uses. */
+export const PlentyOfMetal: Story = {
+    args: { ...InABattle.args, metal: { ...shipMetal(ship), aboard: 1e5 }, onSwing: fn(() => Promise.resolve()) },
+    play: async ({ canvasElement }) => {
+        await add(canvasElement, "structure");
+        await waitFor(() => expect(canvasElement.querySelector("#refitMetal")).toHaveTextContent("/ 100 t"));
+        await expect(canvasElement.querySelector("#warnings")).not.toHaveTextContent("metal");
     },
 };
 
