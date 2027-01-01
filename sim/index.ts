@@ -634,7 +634,7 @@ export { Turrets, TurretState, FiringSolution, interceptTime, masked, masksWhole
 export { hidingDistance } from "./shipFlight.js";
 export { Ships, NEUTRAL_TEAM, slotKey, NO_TARGET, CLAW_RETRY, Unarmed, type Order, type ShipSpec } from "./ships.js";
 export { WAYPOINT_REACH } from "./shipOrders.js";
-export { CLAW_BITE, CLAW_GRIP_CHANCE, clawChance } from "./shipWeld.js";
+export { CLAW_BITE, CLAW_FIRM, CLAW_GRIP_RATE, clawRate } from "./shipWeld.js";
 export { PAD_SPEED } from "./shipDocking.js";
 export { fittingOf, shellOf } from "./rebuild.js";
 export { sameWalls } from "./shipRebuild.js";

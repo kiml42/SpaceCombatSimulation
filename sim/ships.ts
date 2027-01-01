@@ -160,7 +160,7 @@ export const STEER = 1;
 export const REST_SPEED = 0.25;
 export const REST_TIME = 10;
 
-/** Seconds a claw that missed waits before it tries again. */
+/** Seconds a claw ship that missed backs off for before it comes again. */
 export const CLAW_RETRY = 0.5;
 
 /** The share of its design's thrust a ship must keep to count as able to steer clear of what it meets (`markSteering`). */
@@ -724,8 +724,9 @@ export class Ships {
     readonly throughSetUp: number[] = [];
     /** The world tick each ship last came apart at, or was broken off at. */
     readonly partedAt: number[] = [];
-    /** The world tick each ship's claws last tried to close, so a miss waits `CLAW_RETRY`. */
-    readonly clawTried: number[] = [];
+    /** The world tick each ship's claw was last in what it came for, and the one that run of steps began. */
+    readonly clawInAt: number[] = [];
+    readonly clawInFrom: number[] = [];
     /** Whether each ship's slipways are held up by wreckage caught on what they build, which its robots then clear whatever the room. */
     readonly waitsOnWreck: number[] = [];
 
@@ -1845,7 +1846,8 @@ export class Ships {
         this.throughSeen.push(0);
         this.throughSetUp.push(-1);
         this.partedAt.push(-Infinity);
-        this.clawTried.push(-Infinity);
+        this.clawInAt.push(-Infinity);
+        this.clawInFrom.push(-Infinity);
         this.waitsOnWreck.push(0);
         this.chosen.push(NO_TARGET);
         this.landedReach.push(0);

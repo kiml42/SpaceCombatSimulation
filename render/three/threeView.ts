@@ -3,6 +3,7 @@ import {
     BufferGeometry,
     CircleGeometry,
     ColorManagement,
+    DepthTexture,
     Group,
     HalfFloatType,
     LinearSRGBColorSpace,
@@ -19,6 +20,10 @@ import {
     RingGeometry,
     Scene,
     ShaderMaterial,
+    type Texture,
+    UnsignedByteType,
+    UnsignedIntType,
+    Vector2,
     Vector3,
     WebGLRenderer,
     WebGLRenderTarget,
@@ -35,6 +40,7 @@ import { Batch, BatchMeshes, EFFECT_STRIDE, pixelsToMetres, ThreeCanvas, type Bo
 import { TONE_MAP_GLSL } from "../toneMap.js";
 import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, surfaceAt, Ships3D, type DeckBox } from "./ships3d.js";
 import type { ViewAngle } from "./viewAngle.js";
+import { VolumeMesh } from "./volumes.js";
 
 // Colours as they are given, as Pixi and a Canvas2D take them: no conversion to linear and back.
 ColorManagement.enabled = false;
@@ -55,7 +61,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     let renderer: WebGLRenderer | null = null;
     let failed = false;
     try {
-        renderer = new WebGLRenderer({ canvas, antialias: true, stencil: true, alpha: false, powerPreference: "high-performance" });
+        renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
         renderer.outputColorSpace = LinearSRGBColorSpace;
         renderer.autoClear = false;
         renderer.setPixelRatio(1);
@@ -76,6 +82,10 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         along: (x0, y0, x1, y1, height) => context.along(x0, y0, x1, y1, height),
         on: (height) => context.on(height),
         flat: () => context.flat(),
+        flame: (...args) => context.flame(...args),
+        puff: (...args) => context.puff(...args),
+        volumesHere: () => context.volumesHere(),
+        soften: (depth) => context.soften(depth),
         moduleTop,
         moduleLift,
         shipLift: liftOf,
@@ -89,11 +99,15 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     const root = new Group();
     const deck = new Group();
     for (const group of [root, deck]) group.matrixAutoUpdate = false;
-    const rootMeshes = new BatchMeshes();
+    const rootMeshes = new BatchMeshes((material) => fadeBehind(material, behind));
     const deckMeshes = new BatchMeshes();
     const segments = new Segments();
-    // Without float targets, straight to the screen, cut off channel by channel.
-    const toneMapped = renderer?.extensions.has("EXT_color_buffer_float") === true ? new ToneMapped() : null;
+    // Without float targets, light over full is cut off channel by channel.
+    const toneMapped = new ToneMapped(renderer?.extensions.has("EXT_color_buffer_float") === true);
+    const volumes = new VolumeMesh();
+    /** The way the eye looks. */
+    const forward = new Vector3();
+    const behind = { depth: { value: toneMapped.depth }, size: { value: new Vector2(1, 1) }, near: { value: 1 }, far: { value: 2 } };
     const grid = lineLayer(GRID);
     /** The space in the circle of an FTL probe the battle left with. */
     const field = new Mesh(
@@ -207,10 +221,24 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
                     rootMeshes.add(batch, root, k, noScissor);
                 }
             });
+            volumes.add(
+                context.volumes,
+                root,
+                Math.min(context.volumesAt, context.batches.length) - 0.5,
+                eye,
+                eye.getWorldDirection(forward),
+                toneMapped.depth,
+                size.width,
+                size.height,
+                scale,
+            );
+            behind.size.value.set(size.width, size.height);
+            behind.near.value = eye.near;
+            behind.far.value = eye.far;
             // A scissor is a box on the screen, which is no longer the same box on a tilted deck.
             context.deckBatches.forEach((batch, k) => deckMeshes.add(batch, deck, k, noScissor));
             ships.shed(seenLights, size.width, size.height, scale);
-            renderer.setRenderTarget(toneMapped?.frame(size.width, size.height) ?? null);
+            renderer.setRenderTarget(toneMapped.frame(size.width, size.height));
             renderer.clear(true, true, true);
             if (field.visible) draw(field, eye);
             draw(grid.lines, eye);
@@ -221,10 +249,8 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             draw(root, eye);
             if (field.visible) draw(beyond, eye);
             draw(screen);
-            if (toneMapped !== null) {
-                renderer.setRenderTarget(null);
-                toneMapped.draw(renderer);
-            }
+            renderer.setRenderTarget(null);
+            toneMapped.draw(renderer);
         },
         projection(view: Camera, widthPx: number, heightPx: number) {
             if (ships === null) return null;
@@ -236,7 +262,8 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             field.material.dispose();
             beyond.geometry.dispose();
             beyond.material.dispose();
-            toneMapped?.dispose();
+            volumes.dispose();
+            toneMapped.dispose();
             renderer?.dispose();
             // dispose() keeps the WebGL context until the canvas is collected; browsers cap how many stay live.
             renderer?.forceContextLoss();
@@ -250,15 +277,11 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
  * and put on the screen through `toneMap` (render/toneMap.ts).
  */
 class ToneMapped {
-    private readonly target = new WebGLRenderTarget(1, 1, {
-        type: HalfFloatType,
-        samples: 4,
-        stencilBuffer: true,
-        minFilter: NearestFilter,
-        magFilter: NearestFilter,
-    });
+    /** How far off what has been drawn into the frame is, once a pass is done: what is drawn after can be hidden by it. */
+    readonly depth = new DepthTexture(1, 1, UnsignedIntType);
+    private readonly target: WebGLRenderTarget;
     private readonly material = new ShaderMaterial({
-        uniforms: { frame: { value: this.target.texture } },
+        uniforms: { frame: { value: null as Texture | null } },
         vertexShader: `
             varying vec2 vUv;
             void main() {
@@ -281,7 +304,15 @@ class ToneMapped {
     private readonly scene = new Scene();
     private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    constructor() {
+    constructor(float: boolean) {
+        this.target = new WebGLRenderTarget(1, 1, {
+            type: float ? HalfFloatType : UnsignedByteType,
+            samples: 4,
+            depthTexture: this.depth,
+            minFilter: NearestFilter,
+            magFilter: NearestFilter,
+        });
+        this.material.uniforms.frame!.value = this.target.texture;
         this.scene.add(new Mesh(new PlaneGeometry(2, 2), this.material));
     }
 
@@ -297,6 +328,7 @@ class ToneMapped {
     }
 
     dispose(): void {
+        this.depth.dispose();
         this.target.dispose();
         this.material.dispose();
     }
@@ -364,6 +396,41 @@ export function deckProjection(eye: PerspectiveCamera, widthPx: number, heightPx
 
 const noScissor = (): void => {};
 
+/** What says how far off the models are, for what is hidden by them. */
+interface Behind {
+    readonly depth: { value: Texture };
+    readonly size: { value: Vector2 };
+    readonly near: { value: number };
+    readonly far: { value: number };
+}
+
+/** Have `material` fade out as it goes behind the models, over its vertices' `soft` metres. */
+function fadeBehind(material: MeshBasicMaterial, behind: Behind): void {
+    material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, { fadeDepth: behind.depth, fadeSize: behind.size, fadeNear: behind.near, fadeFar: behind.far });
+        shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nattribute float soft;\nvarying float vSoft;")
+            .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSoft = soft;");
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                "#include <common>",
+                `#include <common>
+uniform sampler2D fadeDepth;
+uniform vec2 fadeSize;
+uniform float fadeNear;
+uniform float fadeFar;
+varying float vSoft;
+float fadeAway(float d) { return fadeNear * fadeFar / (fadeFar - d * (fadeFar - fadeNear)); }`,
+            )
+            .replace(
+                "#include <opaque_fragment>",
+                `float ahead = fadeAway(gl_FragCoord.z) - fadeAway(texture2D(fadeDepth, gl_FragCoord.xy / fadeSize).r);
+diffuseColor.a *= clamp(1.0 - ahead / max(vSoft, 1e-3), 0.0, 1.0);
+#include <opaque_fragment>`,
+            );
+    };
+}
+
 /** How far above the deck's top what is drawn at deck height lies, metres: clear of the thin hull's fills, which stand a little proud of it. */
 const ABOVE_DECK = 0.1;
 
@@ -398,6 +465,7 @@ function standUp(batch: Batch, effects: readonly number[], eye: ThreeCamera, wid
         const px = x(pos[3 * v]!);
         const py = y(pos[3 * v + 1]!);
         const f = fx[v]!;
+        if (batch.soft) batch.depths[v] = f < 0 ? 0 : effects[EFFECT_STRIDE * f + 6]!;
         if (f >= 0 && effects[EFFECT_STRIDE * f + 5] === 1) {
             pos[3 * v] = px;
             pos[3 * v + 1] = py;
