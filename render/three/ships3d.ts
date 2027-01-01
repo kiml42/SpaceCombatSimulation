@@ -45,6 +45,7 @@ import {
     type Snapshot,
     TubeFlow,
 } from "../../sim/index.js";
+import { BELL_WALL } from "../solid3d.js";
 import { BEVEL_OF_RADIUS, BEVEL_STRIDE, bevelQuad, drawnBevels, drawnMounts, isBevelled } from "../bevels.js";
 import { barrelLines } from "../barrels.js";
 import type { Camera } from "../camera.js";
@@ -130,8 +131,6 @@ const THICK_LEAST = 2 * THIN;
 const STACK = 0.02;
 /** Corners round a cylinder, dome or cone. */
 const ROUND = 20;
-/** How much narrower an engine bell is inside than outside at its throat, as a share of the throat. */
-const BELL_WALL = 0.25;
 /** An engine's throat, looking up its bell: black, whatever lights it. */
 const THROAT = [0, 0, 0] as const;
 /** How far a livery's band stands proud of the pump it goes round, as a share of its radius. */

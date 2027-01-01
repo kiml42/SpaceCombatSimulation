@@ -190,7 +190,7 @@ import { Poses } from "./poses.js";
 import { bit, bitCount, seedOf, spark, sparkColour, sparkCount, sparkFade, sprayOf, type Bit, type Spark } from "./particles.js";
 import type { PixiCanvas } from "./pixiCanvas.js";
 import { coastPath, frameOf, PATH_POINTS, type Paths } from "./planning.js";
-import type { Solid3D } from "./solid3d.js";
+import { BELL_WALL, type Solid3D } from "./solid3d.js";
 import {
     drawJump,
     drawProbe,
@@ -2310,6 +2310,23 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
                     flameCut,
                     side,
                 );
+                // And the gas in its bell, seen by looking up it past the flame.
+                const { bellLength, throatWidth } = engine.geometry;
+                const mouth = root + gap;
+                if (bellLength > 0 && half > 0)
+                    fx.flame(
+                        mouth + bellLength,
+                        across,
+                        mouth,
+                        across,
+                        fx.moduleLift(ship, module),
+                        half * INSIDE_BELL,
+                        PLUME_RGB,
+                        PLUME_CORE_RGB,
+                        UNCUT,
+                        side,
+                        min(1, (throatWidth * (1 - BELL_WALL)) / 2 / (half * INSIDE_BELL)),
+                    );
                 ctx.globalAlpha = outer;
                 return;
             }
@@ -2368,6 +2385,9 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
     );
 }
 
+/** How wide the gas in a bell is for the bell: within the flats its round wall is modelled by. */
+const INSIDE_BELL = 0.96;
+const UNCUT: readonly [number, number, number] = [2, 2, 2];
 /** Scratch for how far down it each third of a flame reaches. */
 const flameCut: [number, number, number] = [0, 0, 0];
 /** `"r, g, b"` as shares of full. */
