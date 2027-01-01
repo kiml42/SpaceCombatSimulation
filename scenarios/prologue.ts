@@ -881,10 +881,10 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "left_behind",
         skips: (_, seen) => !isLeftBehind(seen),
         says: [
-            "It's gone. It's gone, and we're still here.",
-            "So is that gunship. I said we can't beat it, and I'd love to be wrong. Fight it or run from it, and I'll keep patching.",
+            "It's gone. We missed it, and now we're stuck here.",
+            "And that gunship's still after us. We can run, but we'll run out of fuel first, so we'll need to fight it eventually. I'll keep you working as long as I can, but it's looking pretty hopeless.",
         ],
-        asks: "Survive the gunship and the raiders with it",
+        asks: "Survive as long as you can",
         shows: hostile,
         goal: beaten,
     },
@@ -893,8 +893,8 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "gunship_beaten",
         skips: (_, seen) => !isLeftBehind(seen),
         says: [
-            "We beat a gunship. Us! I've never been so pleased to be wrong.",
-            "And there's another ring. Same as before: out of it until the probe lands, then all of us inside before it goes.",
+            "We beat it! We actually won! Maybe you really are meant to be a powerful warship.",
+            "Looks like there's another probe arriving soon, so we won't be stuck here forever.",
         ],
         begins: callProbe,
         // However many go without them, there is always another.
