@@ -17,16 +17,6 @@ import { URGE_REFERENCE, stoppingSpeed } from "./shipFlight.js";
  */
 
 /**
- * The closing speeds a claw takes best between, m/s: quicker than a ragged
- * edge hooks, since jaws are made to close on what meets them, and short of
- * a ram. Below the band it has too little to bite with; above it, up to
- * `CLAW_SPEED_MAX`, it is more likely to glance off.
- */
-export const CLAW_SPEED_LOW = 1;
-export const CLAW_SPEED_HIGH = 4;
-export const CLAW_SPEED_MAX = 8;
-
-/**
  * How fast a craft flying down `stoppingSpeed(brake, gap, delay)` slows as it
  * goes, m/s², where that curve is at `speed`: what its controller has to be
  * told to expect, or it lags the curve by this times its response time.
@@ -36,8 +26,9 @@ function curveDeceleration(brake: number, speed: number, delay: number): number 
     return (brake * speed) / (speed + brake * delay);
 }
 
-/** The closing speed a pilot brings its claw in at, m/s: the middle of its band. */
-const CLAW_APPROACH = (CLAW_SPEED_LOW + CLAW_SPEED_HIGH) / 2;
+/** The closing speed a pilot brings its claw in at, m/s, and how far off the speed it wants it may be and still point its jaws. */
+const CLAW_APPROACH = 2.5;
+const CLAW_ERROR = 1.5;
 
 /** The closing speed for a ship that can brake and push sideways to hold to it, m/s: slower, to crush less of what it takes hold of. */
 const CLAW_GENTLE = 1.5;
@@ -163,7 +154,7 @@ export function matchOrbit(ships: Ships, bodies: Bodies, i: number, b: number, t
     const ex = bodies.vx[tb]! + ux * radial - bodies.vx[b]!;
     const ey = bodies.vy[tb]! + uy * radial - bodies.vy[b]!;
     const error = length(ex, ey);
-    if (!(error > CLAW_SPEED_HIGH - CLAW_APPROACH)) return jawsOn;
+    if (!(error > CLAW_ERROR)) return jawsOn;
     const closing = (bodies.vx[b]! - bodies.vx[tb]!) * ux + (bodies.vy[b]! - bodies.vy[tb]!) * uy;
     const left = max(0, range - bodies.radius[tb]!) / max(closing, CLAW_APPROACH);
     const jawsTime = error / shipFlight.accelerationAlong(ships, bodies, i, b, ex / error, ey / error, jawsOn);
