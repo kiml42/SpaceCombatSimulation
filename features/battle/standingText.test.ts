@@ -26,6 +26,8 @@ describe("why a ship is out of the fight", () => {
     it("tells a ship built without guns from one whose guns were knocked off", () => {
         expect(outLine(ship({ unarmed: Unarmed.Unfitted, armedAtLaunch: false }))).toBe("built with no guns");
         expect(outLine(ship({ unarmed: Unarmed.Unfitted, armedAtLaunch: true }))).toBe("its guns were knocked off");
+        // With its guns gone, what it could load is no use to it.
+        expect(outLine(ship({ unarmed: Unarmed.Wrecked, rounds: 9 }))).toBe("its guns are wrecked");
     });
 
     it("says no more than that its core is out, when it is", () => {

@@ -39,8 +39,9 @@ export function outLine(standing: ShipStanding): string {
     const why = standing.unarmed === Unarmed.Unfitted && standing.armedAtLaunch ? "its guns were knocked off" : UNARMED[standing.unarmed];
     if (standing.unarmed === Unarmed.Gone || standing.unarmed === Unarmed.NoCore) return why;
     const parts = [why];
-    // Casings with nothing to fire them is the case worth spelling out.
-    if (standing.unarmed !== Unarmed.NoAmmunition && standing.rounds > 0) {
+    // Casings with nothing to fire them is the case worth spelling out; with its guns gone they are no use.
+    const firable = standing.unarmed === Unarmed.NoFuel || standing.unarmed === Unarmed.NoCharge;
+    if (firable && standing.rounds > 0) {
         const aboard = `casings for ${rounds(standing.rounds)} aboard`;
         // Fuel is a round's propellant and bursting charge, which is why a gun needs it at all.
         parts.push(standing.unarmed === Unarmed.NoFuel ? `${aboard}, but no fuel to fire them` : aboard);

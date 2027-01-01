@@ -8,12 +8,6 @@ import { useSmallScreen } from "~/features/layout/useSmallScreen";
 import { ToggleButton } from "~/ui/buttons/Button";
 import { useSampled } from "./useSampled";
 
-const Corner = styled.div`
-    position: absolute;
-    top: 0;
-    left: var(--strips-left, 0);
-`;
-
 const Card = styled.table`
     padding: 0.4rem 0.7rem;
     border: 1px solid var(--colour-border);
@@ -44,14 +38,14 @@ export function MotionKey({ rows }: { readonly rows: readonly MotionRow[] }) {
     const [open, setOpen] = useState(false);
     if (rows.length === 0) return null;
     return (
-        <Corner>
+        <div>
             {small && (
                 <ToggleButton id="motionKeyToggle" pressed={open} onPressedChange={setOpen}>
                     Arrows
                 </ToggleButton>
             )}
             {(!small || open) && <Table rows={rows} />}
-        </Corner>
+        </div>
     );
 }
 

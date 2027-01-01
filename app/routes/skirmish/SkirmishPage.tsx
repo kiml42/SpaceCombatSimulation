@@ -15,6 +15,7 @@ import { PauseMenu } from "~/features/menu/PauseMenu";
 import { Scrub } from "~/features/battle/Scrub";
 import { useSampled } from "~/features/battle/useSampled";
 import { AsteroidCard } from "~/features/battle/AsteroidCard";
+import { TopLeft } from "~/features/battle/TopLeft";
 import { DOCTRINE_KEY, DoctrinePanel } from "~/features/orders/DoctrinePanel";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
@@ -47,7 +48,7 @@ import { readLog, writeLog, type Logged } from "~/scenarios/commands";
 import { customBattle, DEFAULT_SETUP, tally, type BattleSetup, type CustomBattle } from "~/scenarios/customBattle";
 import { lightOf, lit, roundLight } from "~/scenarios/lights";
 import { Activity, mostRelevant, standings, type Decision, type ShipStanding } from "~/scenarios/decision";
-import { ableLine, outLine, quietLine } from "./standingText";
+import { ableLine, outLine, quietLine } from "~/features/battle/standingText";
 import { Unarmed } from "~/sim/index";
 import { GunTally, type Debrief as DebriefReport } from "~/scenarios/debrief";
 import { diagnoseLoss, type LossDiagnosis } from "~/skirmish/lossDiagnosis";
@@ -1518,7 +1519,9 @@ export function SkirmishPage() {
                             }}
                         />
                     )}
-                    <AsteroidCard contents={orders.asteroid} mining={orders.mining} />
+                    <TopLeft>
+                        <AsteroidCard contents={orders.asteroid} mining={orders.mining} />
+                    </TopLeft>
                     {view !== null && doctrineOpen && orders.side !== null && (
                         <DoctrinePanel view={view} state={orders} shown={() => shown.current} />
                     )}

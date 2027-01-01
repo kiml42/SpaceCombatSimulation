@@ -32,6 +32,8 @@ import { CUSTOM, sceneIndex, sceneParam, variantIndex, variantParam } from "./sc
 import { DEFAULT_FIELDS, fieldsOf, setupOf, slotsOf, type SetupFields, type Slot } from "./custom/customSetup";
 import { AddShip } from "./orders/AddShip";
 import { AsteroidCard } from "~/features/battle/AsteroidCard";
+import { ShipCard, usePickedCard } from "~/features/battle/ShipCard";
+import { TopLeft } from "~/features/battle/TopLeft";
 import { modalOpen } from "~/host/modal";
 import { useRefit } from "../ship/useRefit";
 import { canRecordClips, saveClip } from "~/host/clip";
@@ -172,6 +174,11 @@ export function BattlePage() {
         rememberShipSetups(storage, slots, fields);
     }, [storage, slots, fields]);
     const orders = useOrderState(view, () => shown.current);
+    const pickedCard = usePickedCard(
+        view,
+        () => shown.current,
+        () => battle.current,
+    );
     const motionRows = useMotionRows(view, () => shown.current);
     const [doctrineOpen, setDoctrineOpen] = useState(false);
     const help = useHelp(SIMULATOR_HELP_KEY, { auto: false });
@@ -455,9 +462,12 @@ export function BattlePage() {
                     onRunningChanged={setRunning}
                     onRewound={(rewound) => (battle.current = rewound)}
                 >
-                    <AsteroidCard contents={orders.asteroid} mining={orders.mining} />
+                    <TopLeft>
+                        <ShipCard card={pickedCard} />
+                        <AsteroidCard contents={orders.asteroid} mining={orders.mining} />
+                        <MotionKey rows={motionRows} />
+                    </TopLeft>
                     <ArcsNote view={view} />
-                    <MotionKey rows={motionRows} />
                     <Verdict lines={shownVerdict?.lines ?? null} colour={shownVerdict?.colour} />
                     {view !== null && doctrineOpen && orders.side !== null && (
                         <DoctrinePanel view={view} state={orders} shown={() => shown.current} />
