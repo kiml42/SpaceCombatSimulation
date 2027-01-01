@@ -4,9 +4,15 @@ import { DEFAULT_LIGHT, type Light } from "../render/light.js";
 import type { Sides } from "../render/teams.js";
 import {
     blueprintOf,
+    COMPANION_BULK,
     expandWithOrigins,
+    fittingOf,
+    isCompanionCore,
     moduleCentre,
     originOf,
+    ROBOT_LOAD,
+    ROBOT_VIEW_STRIDE,
+    shedShare,
     Snapshot,
     type ModuleSpec,
     type ShipView,
@@ -60,6 +66,65 @@ export interface ComingDown {
     readonly part: ModuleSpec;
     /** How much is left of it, 1 whole to 0 for wrecked. */
     readonly left: number;
+    /** What is standing of it, kg. */
+    readonly standing: number;
+    /** How much metal it holds, full, kg. */
+    readonly holds: number;
+}
+
+/** What a ship in a battle has for a refit to be made from. */
+export interface ShipMetal {
+    /** In its holds and its robots', kg. */
+    readonly aboard: number;
+    /** What is standing of each part it is built to, kg, by key: its walls and fittings, less what damage has shed. */
+    readonly standing: ReadonlyMap<string, number>;
+    /** How much metal each of those holds, full, kg, by key. */
+    readonly holds: ReadonlyMap<string, number>;
+    /** How much of what is aboard its robots carry, kg. */
+    readonly carried: number;
+    /** How many robots its bays have. */
+    readonly robots: number;
+}
+
+/** What is standing of module `m` of `ship`'s hull, kg. */
+function standingOf(ship: ShipView, m: number): number {
+    const { stats } = ship.currentStructure.modules[m]!;
+    const fitted = (ship.fitted?.[m] ?? 1) * fittingOf(stats);
+    const shed = shedShare(1 - (ship.integrity[m] ?? 1), 1) * (stats.structureMass + fittingOf(stats));
+    return Math.max(0, stats.structureMass + fitted - shed);
+}
+
+/** What `ship`'s robots have in their own holds, home and out, kg. */
+function carried(ship: ShipView): number {
+    const load = (companion: boolean): number => (companion ? COMPANION_BULK : 1) * ROBOT_LOAD;
+    let kg = 0;
+    const docked = ship.docked ?? [];
+    for (let k = 0; k < docked.length; k += 4)
+        kg += docked[k + 2]! * load(isCompanionCore(ship.currentStructure.modules[docked[k]!]!.spec));
+    const out = ship.robots ?? [];
+    for (let k = 0; k < out.length; k += ROBOT_VIEW_STRIDE) kg += out[k + 4]! * load(out[k + 5] === 1);
+    return kg;
+}
+
+/** The metal a ship in a battle has, in its holds, its robots' and its own hull. */
+export function shipMetal(ship: ShipView): ShipMetal {
+    const own = ownParts(ship);
+    const loads = carried(ship);
+    let aboard = loads;
+    let robots = 0;
+    ship.currentStructure.modules.forEach(({ spec, stats }, m) => {
+        if (!own(m)) return;
+        aboard += (ship.metal?.[m] ?? 0) * stats.metal;
+        if (!isCompanionCore(spec)) robots += ship.bayRobots?.[m] ?? 0;
+    });
+    const built = [...builtTo(ship)];
+    return {
+        aboard,
+        standing: new Map(built.map(([key, m]) => [key, m < 0 ? 0 : standingOf(ship, m)])),
+        holds: new Map(built.map(([key, m]) => [key, m < 0 ? 0 : ship.currentStructure.modules[m]!.stats.metal])),
+        carried: loads,
+        robots,
+    };
 }
 
 /** What a ship in a battle part way through a refit has still to take down. */
@@ -74,7 +139,8 @@ export function comingDown(ship: ShipView): ComingDown[] {
         const blueprint = blueprintOf(design);
         // From its own layout, to the last bit: a refit keeps only what is laid out the same.
         const part = blueprint && expandWithOrigins(blueprint).modules[design.modules[module]!.index];
-        if (part !== undefined) parts.push({ part, left: ship.integrity[m] ?? 0 });
+        if (part !== undefined)
+            parts.push({ part, left: ship.integrity[m] ?? 0, standing: standingOf(ship, m), holds: now.modules[m]!.stats.metal });
     });
     return parts;
 }
