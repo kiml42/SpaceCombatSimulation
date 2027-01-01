@@ -1,4 +1,5 @@
 import {
+    contactWidth,
     DISASSEMBLY_WASTE,
     firingPeriod,
     fittingOf,
@@ -9,6 +10,7 @@ import {
     ROBOT_MASS,
     sameWalls,
     workforce,
+    type ModuleSpec,
     type RefitPlan,
     type ShipDesign,
 } from "../sim/index.js";
@@ -37,7 +39,7 @@ export interface RefitMetal {
 /**
  * What it takes, and leaves, to refit a ship with `metal` to `design` as `plan` has it, in the order its robots do it:
  * what there is room for is built first, the rest once what stands in its place is down, and metal is only
- * kept while there is a hold to keep it in. Cores, bays and generators come down last.
+ * kept while there is a hold to keep it in, or a use for it at once. The outermost parts come down first, and cores, bays and generators last.
  */
 export function refitMetal(plan: RefitPlan, design: ShipDesign, metal: ShipMetal): RefitMetal {
     const { modules } = design;
@@ -48,6 +50,16 @@ export function refitMetal(plan: RefitPlan, design: ShipDesign, metal: ShipMetal
         const key = plan.takenDownKeys[d]!;
         return { spec, kg: metal.standing.get(key) ?? 0, holds: metal.holds.get(key) ?? 0, last: workforce(spec.kind) };
     });
+
+    // By how many joints out it is from what is kept: the furthest comes down first, as nothing hangs off it.
+    const out = new Map<(typeof down)[number], number>();
+    let edge: readonly ModuleSpec[] = modules.filter(({ index }) => !built.has(index)).map(({ spec }) => spec);
+    for (let far = 1; edge.length > 0; far++) {
+        const next = down.filter((part) => !out.has(part) && edge.some((spec) => contactWidth(part.spec, spec) > 0));
+        for (const part of next) out.set(part, far);
+        edge = next.map(({ spec }) => spec);
+    }
+    down.sort((a, b) => (out.get(b) ?? Infinity) - (out.get(a) ?? Infinity) || 0);
 
     // What is kept is mended, and what of it is part built gone on with.
     let berths = 0;
@@ -89,12 +101,8 @@ export function refitMetal(plan: RefitPlan, design: ShipDesign, metal: ShipMetal
     };
     const spend = (kg: number): void => {
         held -= kg * (1 + REPAIR_WASTE);
-        for (let part; held < 0 && (part = down.find(({ last }) => !last)) !== undefined;) {
-            const owing = held;
-            held = 0;
-            takeDown(part);
-            held += owing;
-        }
+        // What comes down is used as it comes off, wanting no room.
+        for (let part; held < 0 && (part = down.find(({ last }) => !last)) !== undefined;) takeDown(part);
         if (held < 0) short -= held;
         held = Math.max(0, held);
     };

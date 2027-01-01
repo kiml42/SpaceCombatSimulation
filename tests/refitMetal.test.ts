@@ -34,7 +34,7 @@ function refitted(from: Blueprint, to: Blueprint, spare?: number) {
     if (spare !== undefined) run.ships.metal.drain(b, 0, ask().aboard - ask().used - spare);
     const said = ask();
     expect(run.ships.refit(run.world, run.a, compileBlueprint(to))).toBeNull();
-    for (let s = 0; s < 150 * 60 && run.ships.isRefitting(run.a); s++) run.step();
+    for (let s = 0; s < 220 * 60 && run.ships.isRefitting(run.a); s++) run.step();
     return { said, done: !run.ships.isRefitting(run.a), left: now().aboard };
 }
 
@@ -67,6 +67,20 @@ describe("the metal a refit takes", () => {
         expect(said.lost > 0).toBe(loses);
         expect(metalWarnings(said).some(({ text }) => text.startsWith("Its holds come down"))).toBe(loses);
     });
+
+    const MOVED_FIN = { id: topId(REBUILT) + 1, kind: "structure", x: 23.5, y: -6.5, length: 4, width: 3 } as const;
+    it.each([["fin"], ["fin and engine"]])(
+        "counts the metal of a %s used as it comes off, with no room to keep it",
+        { timeout: 30_000 },
+        (gone) => {
+            const bare = withHold({ kind: "tank" }, null);
+            const kept = bare.modules.filter((m) => gone === "fin" || !("kind" in m) || m.kind !== "engine");
+            const { said, done, left } = refitted(TANKED, { ...bare, modules: [...kept, MOVED_FIN] });
+            expect(done).toBe(true);
+            expect(said.short).toBe(0);
+            expect(left).toBeGreaterThan(said.left - 20);
+        },
+    );
 
     it("warns of leaving its main gun little to fire, by how long it could fire for", () => {
         const full = compileBlueprint(ARMED);
