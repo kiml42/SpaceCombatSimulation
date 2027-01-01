@@ -1982,7 +1982,7 @@ so decisions are never under time pressure.
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was, one no worse than a claw's bite leaves it counting as untouched. Each kind takes its own
 number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. A gun knocked off whole is circled and can be grabbed by itself. A player who gets too little from them meets a raider low on fuel, to be outlasted and its gun taken; without that one either, the last two raiders come regardless, and whoever outlives them goes on to the FTL probe (`SceneStep.skips` leaves out the steps between). The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
-the companion, a ship out of control for a minute with an enemy still about, or an FTL probe that leaves without them, and can wind the battle back at any time, to the start of any
+the companion, or a ship out of control for a minute with an enemy still about, and can wind the battle back at any time, to the start of any
 step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
 and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
 few seconds, each save being the whole battle written out, so the player always carries on where they left off
@@ -2020,7 +2020,7 @@ The ship under control and close to the wreck with the claw, however fast, it te
 It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.
 
 The last of the prologue's raiders beaten, an FTL probe is seen coming, 500 m from whichever of their wrecks is least trouble to reach and drifting as that does, or from the player's ship if none is near: long enough off to strip the wreck.
-As it lands three raiders set out from 5 km away and a gunship from 8 km, and only the raiders are in range before it leaves, two and a half minutes later. The scene goes on in the bubble, against any raider that came along, and ends once it is safe; the player may stay, and fly, mend and redesign there.
+As it lands three raiders set out from 5 km away and a gunship from 8 km, and only the raiders are in range before it leaves, two and a half minutes later. The scene goes on in the bubble, against any raider that came along, and ends once it is safe; the player may stay, and fly, mend and redesign there. A player the probe leaves without plays on where they are, to fight the gunship if they like, and is told beside the timeline that they can go back. Beating it brings another probe, and another each time one goes without them.
 
 **An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
 may drift. As it comes, every module in or across its circle is gone, with no debris left of it, and so is any debris or fuel there already. As it leaves, every module across the edge is,

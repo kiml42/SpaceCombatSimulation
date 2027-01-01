@@ -18,7 +18,6 @@ const WORDS: Readonly<Record<Ended, { readonly title: string; readonly text: str
         title: "Your ship is beaten",
         text: "It's out of control, and the companion can't get it going again with the enemy still about.",
     },
-    behind: { title: "The FTL probe left without you", text: "It was the only way out, and the gunship is still coming." },
 };
 
 export interface EndingProps {

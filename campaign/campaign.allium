@@ -91,7 +91,7 @@ enum ModuleKind {
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
     waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | spinning | second_engine | both_engines | redesigning | closing_in | spotting_claw | taking_claw | bringing_claw | fitting_claw
-    | grabbing_wreck | claiming_loose_gun | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | still_unarmed | attacked | scavenging | leaving | in_bubble
+    | grabbing_wreck | claiming_loose_gun | claiming_gun_derelict | outlasting_raider | taking_raiders_gun | still_unarmed | attacked | scavenging | leaving | left_behind | leaving_later | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
@@ -162,6 +162,7 @@ entity Prologue {
     gun_derelict: Ship
     raider: Ship?
     probe: FtlProbe?
+    fleet_is_beaten: Boolean         -- nothing that came as the first probe landed can fight
     step: PrologueStep
     status: playing | lost | complete
 
@@ -202,6 +203,7 @@ entity Prologue {
     raiders_gun_lost: step = taking_raiders_gun and raider.is_out_of_guns and hull_gun not in campaign.unlocked_kinds
     raiders_outlived: step = still_unarmed and raider.is_stranded
     raider_beaten: step = attacked and not raider.can_fight
+    fleet_beaten: step = left_behind and fleet_is_beaten
     is_safe: step = in_bubble and not probe.has_enemy_aboard
 }
 
@@ -586,7 +588,42 @@ rule PlayerLeaves {
             if prologue.player_ship in probe.aboard and companion_aboard(probe, prologue.campaign.companion):
                 StepReached(prologue: prologue, next: in_bubble)
             else:
-                prologue.status = lost
+                StepReached(prologue: prologue, next: left_behind)
+
+    @guidance
+        -- Left behind, the player plays on: to fight the gunship, run from it or retry.
+}
+
+rule FleetBeaten {
+    when: prologue: Prologue.fleet_beaten
+    ensures:
+        prologue.probe = FtlProbe.created(
+            region: prologue.region,
+            arrives_at: now + config.arrival_warning,
+            departs_at: now + config.arrival_warning + config.probe_stay,
+            aboard: {},
+            status: arriving
+        )
+        StepReached(prologue: prologue, next: leaving_later)
+}
+
+-- However many go without them, there is always another.
+rule PlayerLeavesLater {
+    when: ProbeDeparted(probe)
+    for prologue in Prologue where step = leaving_later:
+        requires: prologue.probe = probe
+        requires: prologue.status = playing
+        ensures:
+            if prologue.player_ship in probe.aboard and companion_aboard(probe, prologue.campaign.companion):
+                StepReached(prologue: prologue, next: in_bubble)
+            else:
+                prologue.probe = FtlProbe.created(
+                    region: prologue.region,
+                    arrives_at: now + config.arrival_warning,
+                    departs_at: now + config.arrival_warning + config.probe_stay,
+                    aboard: {},
+                    status: arriving
+                )
 }
 
 rule BubbleIsSafe {
