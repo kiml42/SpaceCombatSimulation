@@ -13,6 +13,38 @@ export interface Solid3D {
     on(height: number): void;
     /** What is drawn from here on lies flat on the deck again. */
     flat(): void;
+    /**
+     * A flame, a cone from its root at (`x0`, `y0`) to its tip at (`x1`, `y1`) in
+     * the current transform (`Volumes.flame`), or only the `side` of it above its axis or below.
+     */
+    flame(
+        x0: number,
+        y0: number,
+        x1: number,
+        y1: number,
+        height: number,
+        half: number,
+        edge: readonly [number, number, number],
+        core: readonly [number, number, number],
+        cut: readonly [number, number, number],
+        side: -1 | 0 | 1,
+    ): void;
+    /** A puff of vapour round (`x`, `y`) in the current transform, `length` long the way it is going, its colour `0xrrggbb` (`Volumes.puff`). */
+    puff(
+        x: number,
+        y: number,
+        dirX: number,
+        dirY: number,
+        length: number,
+        radius: number,
+        height: number,
+        colour: number,
+        alpha: number,
+    ): void;
+    /** Every flame and puff is drawn here in the frame's order: over what has been drawn so far, and under what is drawn next. */
+    volumesHere(): void;
+    /** What is drawn from here on fades out as it goes behind what is in front of it, over `depth` metres; 0 for not at all. */
+    soften(depth: number): void;
     /** How high module `i`'s top is. */
     moduleTop(ship: ShipView, i: number): number;
     /** How high module `i`'s middle is. */

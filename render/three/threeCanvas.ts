@@ -31,6 +31,7 @@ import {
     type Clip,
 } from "../pixiCanvas.js";
 import type { Solid3D } from "../solid3d.js";
+import { type FlameHalf, Volumes } from "./volumes.js";
 
 /**
  * The parts of a Canvas2D context that canvas2d.ts draws with, drawn with
@@ -89,13 +90,16 @@ const ARC_LEAST_CHORDS = 6;
 const MITER_LIMIT = 4;
 const KEEP_STEPS = 4;
 /** Numbers an effect takes in `ThreeCanvas.effects`. */
-export const EFFECT_STRIDE = 6;
+export const EFFECT_STRIDE = 7;
 const KEPT_MOST = 4000;
 
 /** The effect what is being drawn is part of (`ThreeCanvas.along`), or -1. */
 let effectNow = -1;
 /** Whether what is being drawn is hidden by what is in front of it (`ThreeCanvas.on`). */
 let behindNow = false;
+
+/** How far behind what is in front of it what is being drawn fades out, metres (`ThreeCanvas.soften`). */
+let softNow = 0;
 
 /** Triangles of one kind, drawn in one call. */
 export class Batch {
@@ -111,6 +115,10 @@ export class Batch {
     pos = new Float32Array(3 * 1024);
     col = new Float32Array(4 * 1024);
     uv = new Float32Array(2 * 1024);
+    /** How softly each is hidden, metres, set as it is stood up. */
+    depths = new Float32Array(1024);
+    /** Whether it fades out behind the models, by its effects' softness. */
+    soft = false;
     /** Which of its canvas's `effects` each vertex is part of, or -1. */
     fx = new Int32Array(1024);
     count = 0;
@@ -121,6 +129,7 @@ export class Batch {
         this.additive = additive;
         this.scissor = scissor;
         this.behind = behindNow;
+        this.soft = softNow > 0;
         this.count = 0;
     }
 
@@ -137,6 +146,7 @@ export class Batch {
         this.pos = grow(this.pos, 3);
         this.col = grow(this.col, 4);
         this.uv = grow(this.uv, 2);
+        this.depths = new Float32Array(size);
         const fx = new Int32Array(size);
         fx.set(this.fx.subarray(0, this.count));
         this.fx = fx;
@@ -273,7 +283,7 @@ export class ThreeCanvas {
     deck = true;
     /** What canvas2d.ts stands up in 3D through, where the view draws in 3D (render/solid3d.ts). */
     solid3d: Solid3D | null = null;
-    /** Each effect's axis, canvas pixels, height, metres, and whether it lies flat: x0, y0, x1, y1, height, lying. */
+    /** Each effect's axis, canvas pixels, height, metres, whether it lies flat, and how softly it is hidden, metres: x0, y0, x1, y1, height, lying, soft. */
     readonly effects: number[] = [];
 
     /** What is drawn from here on is an effect along this axis, in the current transform, at `height` (`Solid3D.along`). */
@@ -288,19 +298,87 @@ export class ThreeCanvas {
             m.b * x1 + m.d * y1 + m.f,
             height,
             0,
+            softNow,
         );
+    }
+
+    soften(depth: number): void {
+        softNow = depth;
     }
 
     /** What is drawn from here on lies flat at `height`, hidden by what is in front of it (`Solid3D.on`). */
     on(height: number): void {
         effectNow = this.effects.length / EFFECT_STRIDE;
         behindNow = true;
-        this.effects.push(0, 0, 0, 0, height, 1);
+        this.effects.push(0, 0, 0, 0, height, 1, 0);
     }
 
     flat(): void {
         effectNow = -1;
         behindNow = false;
+    }
+
+    /** Flames and vapour, which fill space. */
+    readonly volumes = new Volumes();
+    /** How many batches are drawn before them. */
+    volumesAt = 0;
+
+    volumesHere(): void {
+        this.open = null;
+        this.volumesAt = this.batches.length;
+    }
+
+    flame(
+        x0: number,
+        y0: number,
+        x1: number,
+        y1: number,
+        height: number,
+        half: number,
+        edge: readonly [number, number, number],
+        core: readonly [number, number, number],
+        cut: readonly [number, number, number],
+        side: FlameHalf,
+    ): void {
+        const { m, globalAlpha } = this.state;
+        this.volumes.flame(
+            m.a * x0 + m.c * y0 + m.e,
+            m.b * x0 + m.d * y0 + m.f,
+            m.a * x1 + m.c * y1 + m.e,
+            m.b * x1 + m.d * y1 + m.f,
+            height,
+            half * this.scaleOf(),
+            globalAlpha,
+            edge,
+            core,
+            cut,
+            side,
+        );
+    }
+
+    puff(
+        x: number,
+        y: number,
+        dirX: number,
+        dirY: number,
+        length: number,
+        radius: number,
+        height: number,
+        colour: number,
+        alpha: number,
+    ): void {
+        const { m, globalAlpha } = this.state;
+        const [ax, ay] = [(dirX * length) / 2, (dirY * length) / 2];
+        this.volumes.puff(
+            m.a * (x - ax) + m.c * (y - ay) + m.e,
+            m.b * (x - ax) + m.d * (y - ay) + m.f,
+            m.a * (x + ax) + m.c * (y + ay) + m.e,
+            m.b * (x + ax) + m.d * (y + ay) + m.f,
+            height,
+            radius * this.scaleOf(),
+            alpha * globalAlpha,
+            [((colour >> 16) & 0xff) / 255, ((colour >> 8) & 0xff) / 255, (colour & 0xff) / 255],
+        );
     }
 
     private static fresh(): State {
@@ -333,6 +411,9 @@ export class ThreeCanvas {
 
     begin(): void {
         this.effects.length = 0;
+        this.volumes.clear();
+        this.volumesAt = Infinity;
+        softNow = 0;
         effectNow = -1;
         behindNow = false;
         this.onScreen = false;
@@ -805,6 +886,7 @@ export class ThreeCanvas {
             open.texture === texture &&
             open.additive === additive &&
             open.behind === behindNow &&
+            open.soft === softNow > 0 &&
             sameBox(open.scissor, scissor)
         ) {
             return open;
@@ -1135,6 +1217,9 @@ export class BatchMeshes {
     private readonly materials = new Map<string, MeshBasicMaterial>();
     private used = 0;
 
+    /** `soften` has a material fade out behind the models, over each vertex's `soft` metres. */
+    constructor(private readonly soften?: (material: MeshBasicMaterial) => void) {}
+
     begin(): void {
         this.used = 0;
     }
@@ -1164,7 +1249,7 @@ export class BatchMeshes {
     }
 
     private material(batch: Batch): MeshBasicMaterial {
-        const key = `${batch.textured ? batch.texture!.id : "-"}|${batch.additive}|${batch.behind}`;
+        const key = `${batch.textured ? batch.texture!.id : "-"}|${batch.additive}|${batch.behind}|${batch.soft}`;
         let material = this.materials.get(key);
         if (material === undefined) {
             material = new MeshBasicMaterial({
@@ -1178,6 +1263,7 @@ export class BatchMeshes {
                 map: batch.textured ? batch.texture : null,
                 blending: batch.additive ? AdditiveBlending : NormalBlending,
             });
+            if (batch.soft) this.soften?.(material);
             this.materials.set(key, material);
         }
         return material;
@@ -1193,6 +1279,7 @@ export function uploadBatch(mesh: Mesh, batch: Batch): void {
         geometry.setAttribute("position", new BufferAttribute(new Float32Array(size * 3), 3));
         geometry.setAttribute("color", new BufferAttribute(new Float32Array(size * 4), 4));
         geometry.setAttribute("uv", new BufferAttribute(new Float32Array(size * 2), 2));
+        geometry.setAttribute("soft", new BufferAttribute(new Float32Array(size), 1));
     }
     const put = (name: string, from: Float32Array, k: number): void => {
         const attribute = geometry.getAttribute(name) as BufferAttribute;
@@ -1204,6 +1291,7 @@ export function uploadBatch(mesh: Mesh, batch: Batch): void {
     put("position", batch.pos, 3);
     put("color", batch.col, 4);
     put("uv", batch.uv, 2);
+    if (batch.soft) put("soft", batch.depths, 1);
     geometry.setDrawRange(0, batch.count);
 }
 
