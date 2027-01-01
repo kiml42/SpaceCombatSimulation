@@ -4,9 +4,9 @@ import { weldDesigns, type ShipDesign, type DockAt } from "./blueprint.js";
 import { DamageEffect, DISASSEMBLY_WASTE } from "./damage.js";
 import { clamp, cos, max, min, sin } from "./math.js";
 import type { World } from "./world.js";
-import { type Contacts, CLAW_ALIGN, CLAW_GRIP_DEPTH, CLAW_STILL, CLAW_STRENGTH, OUTLET_A, OUTLET_B, Stab } from "./collision.js";
-import { clawReach, type ModuleSpec } from "./modules.js";
-import { CLAW_SPEED_MAX, workingClaw } from "./shipClaw.js";
+import { type Contacts, CLAW_ALIGN, CLAW_GRIP_DEPTH, CLAW_STILL, OUTLET_A, OUTLET_B, Stab } from "./collision.js";
+import { clawReach } from "./modules.js";
+import { workingClaw } from "./shipClaw.js";
 import * as shipRebuild from "./shipRebuild.js";
 import { type Ships, REST_SPEED, REST_TIME } from "./ships.js";
 import * as shipSupply from "./shipSupply.js";
@@ -27,9 +27,6 @@ export const CLAW_GRIP_RATE = 6;
 /** How hard a claw must be pressed in to close as readily as it can, newtons per metre of its width, and its share of `CLAW_GRIP_RATE` barely touching. */
 export const CLAW_FIRM = 2e4;
 export const CLAW_LOOSE = 0.3;
-
-/** A claw's share of `CLAW_GRIP_RATE` coming in as hard as its arms can stop. */
-export const CLAW_DRIVEN = 0.2;
 
 /** Seconds a pilot leans on a claw that is in, for it to close, before backing off to come again. */
 const CLAW_LEAN_TIME = 2;
@@ -56,26 +53,17 @@ export const CLAW_HEAT_ENERGY = 5e6;
  */
 export const WELD_SPEED = 2;
 
-/** How near a claw's arms must be to `CLAW_GRIP_DEPTH` to close there, as a share of it: slowing to it, they only near it. */
-const CLAW_DEEP_ENOUGH = 0.9;
-
 /**
- * How often, a second, a claw with its arms in closes on a module left at
- * `integrity`, pressed in with `force` newtons per metre of its width:
- * oftener the more torn the module, and the firmer it is pressed up to
- * `CLAW_FIRM`, but less the nearer it comes to driving its block home, which
- * it does at an `over` of 1. So one leant on takes hold, and one that bounces seldom does.
+ * How often, a second, a claw closes on a module left at `integrity`, its arms
+ * `depth` in as a share of `CLAW_GRIP_DEPTH`, pressed in with `force` newtons
+ * per metre of its width: oftener the more torn the module, the further in
+ * they are and the firmer they are pressed. So one leant on takes hold, and
+ * one that glances off, the more so the faster it came, seldom does.
  */
-export function clawRate(integrity: number, force: number, over: number): number {
+export function clawRate(integrity: number, depth: number, force: number): number {
     const worn = 1 - clamp(integrity, 0, 1);
     const firm = CLAW_LOOSE + (1 - CLAW_LOOSE) * min(1, force / CLAW_FIRM);
-    return CLAW_GRIP_RATE * (1 + worn) * firm * (1 - (1 - CLAW_DRIVEN) * min(1, over));
-}
-
-/** What a claw's arms have left to stop body `o` with, `depth` metres in, as a share of what is needed: at 1 its block is driven home. */
-function overshoot(bodies: Bodies, b: number, o: number, spec: ModuleSpec, depth: number, closing: number): number {
-    const left = CLAW_STRENGTH * spec.width * (clawReach(spec) - depth) * (bodies.invMass[b]! + bodies.invMass[o]!);
-    return left > 0 ? (0.5 * closing * closing) / left : 1;
+    return CLAW_GRIP_RATE * (1 + worn) * min(1, depth) * firm;
 }
 
 /** Note that ship `i`'s arms are in what it came for at `tick`, and say whether its pilot still leans on them. */
@@ -112,9 +100,8 @@ const PORT_ALIGN = 0.8660254037844386;
  * flying and fighting with what it brought, so they pull against each other.
  * A seam holds and tears like any weld, so a blow can part them again.
  *
- * **A claw closes on what its bow meets**, sound or torn, at up to
- * `CLAW_SPEED_MAX` and by chance (`clawRate`), and its seam holds
- * `DOCK_HOLD` times harder and carries a fuel line (`pump`).
+ * **A claw closes on what its bow meets**, sound or torn, by
+ * chance (`clawRate`), and its seam holds `DOCK_HOLD` times harder and carries a fuel line (`pump`).
  *
  * Every weld *removes* a body rather than holding two in a lasting contact.
  */
@@ -159,7 +146,7 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         const restA = rests(ships, bodies, world, k, contacts, a, i, b, j);
         const restB = rests(ships, bodies, world, k, contacts, b, j, a, i);
         const lodged = closing <= WELD_SPEED && (lodges(ships, a, i, j) || lodges(ships, b, j, i) || restA || restB);
-        if (stab !== Stab.A && stab !== Stab.B && !salvage && !lodged && (!(closing > 0) || closing > CLAW_SPEED_MAX)) continue;
+        if (stab !== Stab.A && stab !== Stab.B && !salvage && !lodged && !(closing > 0)) continue;
         if (i < 0 || j < 0 || joined?.has(i) === true || joined?.has(j) === true) continue;
         if (ships.partedAt[i]! > settled || ships.partedAt[j]! > settled) continue;
         if (ships.damage.isProtected(a) || ships.damage.isProtected(b)) continue;
@@ -177,9 +164,8 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         const force = contacts.impulse[k]! / world.dt;
         // Nor does a claw close on a barrel, a lens or another's arms.
         const outlet = contacts.outlet[k]!;
-        if (stab === Stab.A && (outlet & OUTLET_B) === 0 && grips(ships, world, a, ma, b, mb, nx, ny, depth, closing, force)) claw = "a";
-        else if (stab === Stab.B && (outlet & OUTLET_A) === 0 && grips(ships, world, b, mb, a, ma, -nx, -ny, depth, closing, force))
-            claw = "b";
+        if (stab === Stab.A && (outlet & OUTLET_B) === 0 && grips(ships, world, a, ma, b, mb, nx, ny, depth, force)) claw = "a";
+        else if (stab === Stab.B && (outlet & OUTLET_A) === 0 && grips(ships, world, b, mb, a, ma, -nx, -ny, depth, force)) claw = "b";
         // A barrel, a lens or a claw's arms do not tear in a way that hooks.
         if (claw === null && outlet !== 0) continue;
         // Two ports nudged face to face mate, when one ship was making for the other.
@@ -347,9 +333,8 @@ function clawsAt(ships: Ships, s: number, b: number, t: number): boolean {
 /**
  * Whether module `m` of body `b` is a claw that closes on module `mo` of
  * body `o`, met along `nx`, `ny` (pointing from the claw into what it met)
- * its arms `depth` in and sinking at `closing` m/s: once they are
- * `CLAW_GRIP_DEPTH` of their reach in, or have stopped short of it. Rolls for it every step they stay in (`clawRate`), so only a claw
- * that could take asks the battle's generator anything. Taking bites the module it closes on.
+ * its arms `depth` in, pressed with `force` newtons. Rolls for it every step
+ * they stay in (`clawRate`), so only a claw that could take asks the battle's generator anything. Taking bites the module it closes on.
  *
  * A claw goes for wrecks and enemies, never a friend still under control,
  * and only for fuel it has room for, or for a wreck its ship's robots could
@@ -365,14 +350,12 @@ export function grips(
     nx: number,
     ny: number,
     depth: number,
-    closing: number,
     force: number,
 ): boolean {
     const design = ships.hullDesign[b];
     if (design === null || design === undefined) return false;
     const spec = design.modules[m]!.spec;
     if (spec.kind !== "claw") return false;
-    if (depth < CLAW_DEEP_ENOUGH * CLAW_GRIP_DEPTH * clawReach(spec) && closing > CLAW_STILL) return false;
     if (!(ships.damage.remaining(b, m, DamageEffect.Grip) > 0)) return false;
     const bodies = world.bodies;
     const facing = bodies.angle[b]! + (spec.angle ?? 0);
@@ -396,8 +379,8 @@ export function grips(
     // One anchoring to build holds its ground: let go, it would only come back to the rock.
     if (!ships.sentTo(holder) && !shipBuild.wantsAnchor(ships, bodies, holder) && shipSupply.threatened(ships, bodies, holder, o, false))
         return false;
-    const over = overshoot(bodies, b, o, spec, depth, closing);
-    if (world.rng.nextFloat() >= clawRate(ships.damage.integrity(o, mo), force / spec.width, over) * world.dt) return false;
+    const deep = depth / (CLAW_GRIP_DEPTH * clawReach(spec));
+    if (world.rng.nextFloat() >= clawRate(ships.damage.integrity(o, mo), deep, force / spec.width) * world.dt) return false;
     const capacity = ships.damage.capacityLeft(o, mo) + ships.damage.absorbedAt(o, mo);
     ships.damage.absorb(o, mo, CLAW_BITE * capacity);
     ships.lettingGo[holder] = 0;
