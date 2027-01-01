@@ -65,6 +65,7 @@ import { exhaustObstruction, weaponPlumeReach, type PlumeSlice } from "./exhaust
 import type { TurretSpec } from "./turrets.js";
 import { padApproaches, type PadApproach } from "./padApproach.js";
 import { NONE } from "./none.js";
+import { madeAs, madeDifferently, withSettings } from "./refitSettings.js";
 
 /**
  * Blueprints: a layout of modules, and what a ship built to it turns out to be.
@@ -283,6 +284,8 @@ export interface RefitPlan {
     /** Where each of those is in that layout, and its key (`moduleKeys`). */
     readonly takenDownFrom: readonly number[];
     readonly takenDownKeys: readonly string[];
+    /** Those of `built` the ship has now made otherwise, and the fields in which they are. */
+    readonly rebuilt: ReadonlyMap<number, readonly (keyof ModuleSpec)[]>;
     /** Why a ship could not be refitted to it at all (`Ships.refit`), or null. */
     readonly refused: string | null;
     /** Whether the new design has a robot bay, without which a refit to it is never finished. */
@@ -291,8 +294,8 @@ export interface RefitPlan {
 
 /**
  * What a ship built to `from` would do refitted to `to`, as `Ships.refit`
- * matches them: a module of the one with the same key in the other, laid out
- * the same, is kept, the rest of `to` built, the rest of `from` taken down.
+ * matches them: a module of the one with the same key in the other, made
+ * the same (`madeAs`), is kept, the rest of `to` built, the rest of `from` taken down.
  * What the ship has `unbuilt` of `from` is still to be built, not kept, and
  * taken down if left out only where some of it is up.
  * Null where either cannot be laid out.
@@ -333,7 +336,12 @@ export function refitPlan(from: Blueprint, to: Blueprint, unbuilt: Unbuilt = NOT
             ? "it keeps nothing of the ship to build the rest against"
             : null;
     const takenDownKeys = takenDownFrom.map((m) => wasKeys[m]!);
-    return { built, takenDown, takenDownFrom, takenDownKeys, refused, bay: now.some(berthsRobots) };
+    const rebuilt = new Map<number, readonly (keyof ModuleSpec)[]>();
+    takenDownKeys.forEach((key, d) => {
+        const k = nowKeys.indexOf(key);
+        if (k >= 0 && !kept.has(k)) rebuilt.set(k, madeDifferently(takenDown[d]!, now[k]!));
+    });
+    return { built, takenDown, takenDownFrom, takenDownKeys, rebuilt, refused, bay: now.some(berthsRobots) };
 }
 
 /** Why a refit that would take down the player's core, or build one, is refused. */
@@ -360,7 +368,7 @@ export function refitShare(from: ShipDesign, to: ShipDesign): { kept: number; of
 
 /**
  * Which module of `now` each of `was` is kept as by a refit, or -1: the one
- * with its key, laid out the same, and failing that any left laid out the
+ * with its key, made the same (`madeAs`), and failing that any left made the
  * same, as when a placement is moved out of an assembly. A null in `was` is
  * kept as nothing.
  */
@@ -368,26 +376,29 @@ export function keptAs(
     was: readonly ({ key: string | undefined; spec: ModuleSpec } | null)[],
     now: readonly { key: string | undefined; spec: ModuleSpec }[],
 ): number[] {
+    const made = (module: { spec: ModuleSpec } | null): string => (module === null ? "" : JSON.stringify(madeAs(module.spec)));
+    const wasMade = was.map(made);
+    const nowMade = now.map(made);
     const byKey = new Map<string, number>();
     now.forEach((module, k) => module.key !== undefined && byKey.set(module.key, k));
     const taken = new Uint8Array(now.length);
-    const as = was.map((module) => {
+    const as = was.map((module, m) => {
         const k = module?.key === undefined ? undefined : byKey.get(module.key);
-        if (k === undefined || JSON.stringify(module!.spec) !== JSON.stringify(now[k]!.spec)) return -1;
+        if (k === undefined || wasMade[m] !== nowMade[k]) return -1;
         taken[k] = 1;
         return k;
     });
     const bySpec = new Map<string, number[]>();
-    now.forEach((module, k) => {
+    now.forEach((_, k) => {
         if (taken[k] === 1) return;
-        const spec = JSON.stringify(module.spec);
+        const spec = nowMade[k]!;
         const list = bySpec.get(spec);
         if (list === undefined) bySpec.set(spec, [k]);
         else list.push(k);
     });
     was.forEach((module, m) => {
         if (module === null || as[m]! >= 0) return;
-        const k = bySpec.get(JSON.stringify(module.spec))?.shift();
+        const k = bySpec.get(wasMade[m]!)?.shift();
         if (k !== undefined) as[m] = k;
     });
     return as;
@@ -3252,13 +3263,22 @@ export function seamedDesign(design: ShipDesign, more: readonly Seam[]): ShipDes
 /**
  * A design with the modules `origins` names said to be those modules of
  * another compiled design instead, and every other as it was: the same hull,
- * matched to a new version of what it is built to (a refit). Shells stay shells.
+ * matched to a new version of what it is built to (a refit), whose settings
+ * they take (`withSettings`). Shells stay shells.
  */
 export function remarkedDesign(design: ShipDesign, origins: readonly (Compiled | null)[]): ShipDesign {
     const marks = design.modules.map((_, m) => {
         const mark = markOf(design, m);
         const origin = origins[m];
         return origin === null || origin === undefined ? mark : { ...mark, origin };
+    });
+    // A module's settings change nothing of it but what its gun does.
+    const parts = design.modules.map(({ spec, stats, shell }, m) => {
+        const origin = origins[m];
+        if (origin === null || origin === undefined || shell !== undefined) return { spec, stats };
+        const to = origin.design.modules[origin.module]!;
+        const next = withSettings(spec, to.spec);
+        return next === spec ? { spec, stats } : { spec: next, stats: { ...stats, gun: to.stats.gun } };
     });
     const joins: Joins | undefined =
         design.pieces === undefined
@@ -3270,8 +3290,8 @@ export function remarkedDesign(design: ShipDesign, origins: readonly (Compiled |
               };
     return designFrom(
         design.name,
-        design.modules.map((module) => module.spec),
-        design.modules.map((module) => module.stats),
+        parts.map(({ spec }) => spec),
+        parts.map(({ stats }) => stats),
         design.modules.map((module) => module.index),
         design.doctrine,
         joins,

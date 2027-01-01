@@ -264,6 +264,38 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
     return out;
 }
 
+const Rebuilt = styled.p`
+    margin: 0 0 0.5rem;
+    color: var(--colour-warning);
+`;
+
+/** What the panel calls each field that is how a module is made, where not by its own name. */
+const FIELD_NAMES: Partial<Record<keyof ModuleSpec, string>> = {
+    x: "position",
+    y: "position",
+    angle: "facing",
+    vertices: "shape",
+    barrelCalibres: "barrel length",
+    turning: "turning gear",
+    magnetic: "magnetic nozzle",
+    thick: "thickness",
+    landingGear: "landing gear",
+    targetRate: "time to acquire targets",
+    fuelShare: "fuel share",
+    holdShare: "hold share",
+    generatorShare: "generator share",
+    batteryShare: "battery share",
+};
+
+/** The fields a module is made differently in, each once as the panel names it: its kind alone where that is one. */
+function changedFields(fields: readonly (keyof ModuleSpec)[]): string[] {
+    if (fields.includes("kind")) return ["kind"];
+    return [...new Set(fields.map((field) => FIELD_NAMES[field] ?? field))];
+}
+
+const inWords = (names: readonly string[]): string =>
+    names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
 const THICK_TITLE =
     "As deep as it is across, rather than a deck. Stands up into the weapons layer: cover for turrets and in their arcs, and in their reach. A bigger barrel or nozzle, and heavier walls. Structure of any width may be marked, and stands as high as the deepest module it is welded to.";
 
@@ -275,6 +307,8 @@ export interface ModuleFolds {
 export interface ModulePanelProps {
     readonly editing: ShipEditing;
     readonly spec: ModuleSpec;
+    /** Whether the design is of a ship in a battle, which has to rebuild a module made differently. */
+    readonly standing?: boolean;
     readonly library: Library<Blueprint>;
     readonly inFleet: DesignInFleet | null;
     readonly envelope: Envelopes | null;
@@ -303,6 +337,7 @@ const CORE_SHARE_TITLES = [
 export function ModulePanel({
     editing,
     spec,
+    standing = false,
     library,
     inFleet,
     allowed,
@@ -418,6 +453,7 @@ export function ModulePanel({
     // Solid shot has no burst to time or to size.
     const shells = firesShells(spec);
     const thickable = canThicken(spec) && !fighter;
+    const rebuilt = standing ? changedFields(doc.selectedModules().flatMap((m) => doc.refit?.rebuilt.get(m) ?? [])) : [];
     const origin = doc.selectedOrigin();
     const within = origin === null ? null : pickableInstanceOf(doc.blueprint, origin);
     // In mirror mode, a loose module on the ship's own list is mirrored by joining the mirror group.
@@ -497,6 +533,11 @@ export function ModulePanel({
     return (
         <section id="properties">
             <h2>Selected module</h2>
+            {rebuilt.length > 0 && (
+                <Rebuilt id="rebuilt" role="status">
+                    {`Your robots will have to rebuild this, because you changed its ${inWords(rebuilt)}.`}
+                </Rebuilt>
+            )}
             {side !== null && (
                 <Mirrored id="mirrorSide">
                     {side === "left"

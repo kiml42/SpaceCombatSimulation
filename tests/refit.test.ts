@@ -122,6 +122,53 @@ describe("a refit", () => {
         expect(run.ships.currentStructure(run.a).modules.map((m) => m.spec)).toEqual(before.modules.map((m) => m.spec));
     });
 
+    describe("of settings", () => {
+        const armed = (gun: object): Blueprint => ({
+            ...FROM,
+            modules: [...FROM.modules, { kind: "turret", x: 9, y: 3, length: 3, width: 3, id: 200, ...gun }],
+        });
+        const refitted = (to: Blueprint) => {
+            const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => ({
+                a: ships.spawn(world, { design: compileBlueprint(armed({})), x: 0, y: 0 }),
+            }));
+            const b = run.world.bodies.indexOf(run.ships.body(run.a));
+            const mass = run.world.bodies.mass[b]!;
+            expect(run.ships.refit(run.world, run.a, compileBlueprint(to))).toBeNull();
+            expect(run.world.bodies.mass[b]).toBeCloseTo(mass, 6);
+            return run;
+        };
+
+        it("makes them at once, on the modules as they stand", () => {
+            const to = armed({ targeting: { focusWeight: 9 }, main: false, priority: 7, fuse: 0.9, burstSpeed: 900, traverse: 0.5 });
+            const run = refitted(to);
+            expect(run.ships.isRefitting(run.a)).toBe(false);
+            const now = run.ships.currentStructure(run.a);
+            const [turret, want] = [now.turrets[0]!, compileBlueprint(to).turrets[0]!];
+            expect(turret.targeting).toEqual(want.targeting);
+            expect(turret.main).toBe(false);
+            expect(turret.gun).toEqual(want.gun);
+            expect(turret.mount.leftArc).toBe(want.mount.leftArc);
+            expect(now.modules[turret.module]!.spec.priority).toBe(7);
+            for (let s = 0; s < 120; s++) run.step();
+            expect(run.ships.isAlive(run.a)).toBe(true);
+            expect(refitPlan(armed({}), to)).toMatchObject({ built: [], takenDown: [] });
+        });
+
+        it("takes no account of one said to be what it is unsaid", () => {
+            expect(refitPlan(armed({}), armed({ bore: 1, barrels: 1, thick: false }))).toMatchObject({ built: [], takenDown: [] });
+        });
+
+        it("rebuilds a module made differently, and says in what", () => {
+            const to = armed({ bore: 1.5, targetRate: 2, priority: 7 });
+            const run = refitted(to);
+            expect(run.ships.isRefitting(run.a)).toBe(true);
+            const plan = refitPlan(armed({}), to)!;
+            expect(plan.rebuilt.get(plan.built[0]!)).toEqual(["bore", "targetRate"]);
+            // One new to the ship is not rebuilt.
+            expect(refitPlan(FROM, to)!.rebuilt.size).toBe(0);
+        });
+    });
+
     it("finishes one gun before it starts the next, however often a robot goes home from it", { timeout: 60_000 }, () => {
         const from: Blueprint = settleIds({
             name: "Unarmed",
