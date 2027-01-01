@@ -1021,19 +1021,21 @@ export function enemyMoored(ships: Ships, i: number, t: number): boolean {
     return false;
 }
 
-/** Whether ship `t` is nothing but salvage to ship `i`'s side: out of control, or an enemy that can neither move nor shoot. */
+/**
+ * Whether ship `t` is nothing but salvage to ship `i`'s side: out of control, or an enemy that cannot move.
+ * One that can still shoot counts, or a claw that took hold of it would have nothing to hold on for.
+ */
 export function isHulkTo(ships: Ships, i: number, t: number): boolean {
-    return !ships.hasControl(t) || (ships.hostile(i, t) && ships.isMissionKilled(t));
+    return !ships.hasControl(t) || (ships.hostile(i, t) && (ships.isMissionKilled(t) || ships.isStranded(t)));
 }
 
 /**
  * Whether ship `t` is worth ship `i`'s claw for its hull alone: wreckage, or, with no robots of its own to mend it,
- * a hulk or an enemy that can no longer move. One still able to shoot is taken apart only once it cannot (`isHulkTo`).
+ * a hulk (`isHulkTo`).
  */
 export function strippableWreck(ships: Ships, i: number, t: number): boolean {
     if (ships.derelict[t] === 1) return true;
-    const isStranded = ships.hostile(i, t) && ships.isStranded(t);
-    if (ships.hasControl(t) && !isStranded) return false;
+    if (!isHulkTo(ships, i, t)) return false;
     const bodies = ships.bodyStore;
     const tb = bodies === null ? -1 : bodies.indexOf(ships.bodyIds[t]!);
     return tb >= 0 && !shipRebuild.hasRobots(ships, tb, t);
