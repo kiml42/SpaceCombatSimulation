@@ -1168,7 +1168,7 @@ inside any one file is not contiguous.
   not gone for, nor one spinning so fast that being carried round with it at its gate would take more than
   half its thrust towards its jaws (`SPIN_HOLD`), the pull in that carries it round. **It goes for metal too**, with robots of its own, once its claw's piece of hull is down to
   `scavengeMetalBelow` of a full load of metal (zero, never, by default), until its holds are full: a wreck,
-  a hulk nobody is mending, or an enemy that can no longer move, is then worth what its robots would bring home of it as well, its mass less
+  a hulk nobody is mending, or an enemy that can no longer move, armed or not, is then worth what its robots would bring home of it as well, its mass less
   its fuel and `DISASSEMBLY_WASTE`, counted at `fuelPerMetal` kilograms of fuel a kilogram (one by default),
   since whether a tonne of metal is worth a tonne of fuel depends on which is scarce. The stock **Salvager**
   flies it: a claw on the bow, a robot bay, and two holds sent out empty, going for metal below nine tenths
@@ -1370,7 +1370,7 @@ inside any one file is not contiguous.
   complexity and a Catamaran's main engine almost all mass, so small parts are slow to replace without large
   repairs slowing much: it adds 7% to the `mending` scenario.
   **Robots take apart what is not their ship's own**, once nothing is left to mend or rebuild: hull on the
-  same body that nobody flies, that a ship with no control, or an enemy that can neither move nor shoot, flies and no robots of its own are mending, or a
+  same body that nobody flies, that a ship with no control, or an enemy that can no longer move, armed or not, flies and no robots of its own are mending, or a
   piece their own ship hooked on rather than set out with — never any other ship under control, friend or foe, nor
   one being built on a pad or slipway, which has no working core or robots of its own yet either, save a ship
   lodged on the rock a moored ship mines: an enemy's whatever it can still do, a friend's once it is mission
