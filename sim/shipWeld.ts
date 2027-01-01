@@ -2,13 +2,13 @@ import { TubeFlow } from "./clawTubes.js";
 import { Bodies } from "./bodies.js";
 import { weldDesigns, type ShipDesign, type DockAt } from "./blueprint.js";
 import { DamageEffect, DISASSEMBLY_WASTE } from "./damage.js";
-import { cos, max, min, sin } from "./math.js";
+import { clamp, cos, max, min, sin } from "./math.js";
 import type { World } from "./world.js";
-import { type Contacts, CLAW_ALIGN, CLAW_GRIP_DEPTH, CLAW_STILL, OUTLET_A, OUTLET_B, Stab } from "./collision.js";
-import { clawReach } from "./modules.js";
+import { type Contacts, CLAW_ALIGN, CLAW_GRIP_DEPTH, CLAW_STILL, CLAW_STRENGTH, OUTLET_A, OUTLET_B, Stab } from "./collision.js";
+import { clawReach, type ModuleSpec } from "./modules.js";
 import { CLAW_SPEED_MAX, workingClaw } from "./shipClaw.js";
 import * as shipRebuild from "./shipRebuild.js";
-import { type Ships, REST_SPEED, REST_TIME, CLAW_RETRY } from "./ships.js";
+import { type Ships, REST_SPEED, REST_TIME } from "./ships.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
@@ -21,8 +21,18 @@ import { ROBOT_SPENT } from "./shipRobots.js";
  * bow meets, become one body flown by both.
  */
 
-/** Chance a claw takes a sound module in its band. Certain on one spent. */
-export const CLAW_GRIP_CHANCE = 0.8;
+/** How often a claw with its arms in takes a sound module, a second, pressed as firmly as helps. */
+export const CLAW_GRIP_RATE = 6;
+
+/** How hard a claw must be pressed in to close as readily as it can, newtons per metre of its width, and its share of `CLAW_GRIP_RATE` barely touching. */
+export const CLAW_FIRM = 2e4;
+export const CLAW_LOOSE = 0.3;
+
+/** A claw's share of `CLAW_GRIP_RATE` coming in as hard as its arms can stop. */
+export const CLAW_DRIVEN = 0.2;
+
+/** Seconds a pilot leans on a claw that is in, for it to close, before backing off to come again. */
+const CLAW_LEAN_TIME = 2;
 
 /**
  * Seconds a hull that has just come apart must drift before it can hook
@@ -50,12 +60,35 @@ export const WELD_SPEED = 2;
 const CLAW_DEEP_ENOUGH = 0.9;
 
 /**
- * The chance a claw closing on a module left at `integrity` takes it: likelier
- * the more it has already been torn open.
+ * How often, a second, a claw with its arms in closes on a module left at
+ * `integrity`, pressed in with `force` newtons per metre of its width:
+ * oftener the more torn the module, and the firmer it is pressed up to
+ * `CLAW_FIRM`, but less the nearer it comes to driving its block home, which
+ * it does at an `over` of 1. So one leant on takes hold, and one that bounces seldom does.
  */
-export function clawChance(integrity: number): number {
-    const worn = integrity < 0 ? 1 : integrity > 1 ? 0 : 1 - integrity;
-    return CLAW_GRIP_CHANCE + (1 - CLAW_GRIP_CHANCE) * worn;
+export function clawRate(integrity: number, force: number, over: number): number {
+    const worn = 1 - clamp(integrity, 0, 1);
+    const firm = CLAW_LOOSE + (1 - CLAW_LOOSE) * min(1, force / CLAW_FIRM);
+    return CLAW_GRIP_RATE * (1 + worn) * firm * (1 - (1 - CLAW_DRIVEN) * min(1, over));
+}
+
+/** What a claw's arms have left to stop body `o` with, `depth` metres in, as a share of what is needed: at 1 its block is driven home. */
+function overshoot(bodies: Bodies, b: number, o: number, spec: ModuleSpec, depth: number, closing: number): number {
+    const left = CLAW_STRENGTH * spec.width * (clawReach(spec) - depth) * (bodies.invMass[b]! + bodies.invMass[o]!);
+    return left > 0 ? (0.5 * closing * closing) / left : 1;
+}
+
+/** Note that ship `i`'s arms are in what it came for at `tick`, and say whether its pilot still leans on them. */
+function leans(ships: Ships, i: number, tick: number, dt: number): boolean {
+    if (ships.clawInAt[i]! < tick - 1) ships.clawInFrom[i] = tick;
+    ships.clawInAt[i] = tick;
+    return tick - ships.clawInFrom[i]! < CLAW_LEAN_TIME / dt;
+}
+
+/** A claw driven in past the depth it closes at bends its arms: the work of stopping it from there is damage to it. */
+function bendArms(ships: Ships, b: number, m: number, depth: number, closing: number, impulse: number): void {
+    const spec = ships.hullDesign[b]!.modules[m]!.spec;
+    if (closing > CLAW_STILL && depth > CLAW_GRIP_DEPTH * clawReach(spec)) ships.damage.absorb(b, m, impulse * closing);
 }
 
 /** Share of a gripped module's capacity the jaws take as they close. */
@@ -80,7 +113,7 @@ const PORT_ALIGN = 0.8660254037844386;
  * A seam holds and tears like any weld, so a blow can part them again.
  *
  * **A claw closes on what its bow meets**, sound or torn, at up to
- * `CLAW_SPEED_MAX` and by chance (`clawChance`), and its seam holds
+ * `CLAW_SPEED_MAX` and by chance (`clawRate`), and its seam holds
  * `DOCK_HOLD` times harder and carries a fuel line (`pump`).
  *
  * Every weld *removes* a body rather than holding two in a lasting contact.
@@ -100,11 +133,15 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         const j = ships.shipAt(bodies, b);
         // Nothing takes hold of an FTL probe: it all bounces off.
         if (probe >= 0 && (i === probe || j === probe)) continue;
-        // A pilot pressed against its source has to stand off and come again,
-        // since leaning on it closes at nothing, but not while its claw is still going in.
-        const sinking = contacts.closing[k]! > CLAW_STILL ? contacts.stab[k]! : Stab.None;
-        if (i >= 0 && j >= 0 && ships.salvaging[i] === j && sinking !== Stab.A) ships.touchedSource[i] = world.tick;
-        if (i >= 0 && j >= 0 && ships.salvaging[j] === i && sinking !== Stab.B) ships.touchedSource[j] = world.tick;
+        // A pilot pressed against its source has to stand off and come again, but leans a while on a claw that is in.
+        const inA = contacts.stab[k] === Stab.A;
+        const inB = contacts.stab[k] === Stab.B;
+        if (i >= 0 && j >= 0 && ships.salvaging[i] === j && !(inA && leans(ships, i, world.tick, world.dt)))
+            ships.touchedSource[i] = world.tick;
+        if (i >= 0 && j >= 0 && ships.salvaging[j] === i && !(inB && leans(ships, j, world.tick, world.dt)))
+            ships.touchedSource[j] = world.tick;
+        if (inA) bendArms(ships, a, contacts.moduleA[k]!, contacts.depth[k]!, contacts.closing[k]!, contacts.impulse[k]!);
+        else if (inB) bendArms(ships, b, contacts.moduleB[k]!, contacts.depth[k]!, contacts.closing[k]!, contacts.impulse[k]!);
         // Pressed together, slowly: touching or drifting apart hooks nothing,
         // but for a claw stabbing in, which closes once its arms are deep enough or have stopped.
         const closing = contacts.closing[k]!;
@@ -137,10 +174,12 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         const ny = contacts.ny[k]!;
         let claw: "a" | "b" | null = null;
         const depth = contacts.depth[k]!;
+        const force = contacts.impulse[k]! / world.dt;
         // Nor does a claw close on a barrel, a lens or another's arms.
         const outlet = contacts.outlet[k]!;
-        if (stab === Stab.A && (outlet & OUTLET_B) === 0 && grips(ships, world, a, ma, b, mb, nx, ny, depth, closing)) claw = "a";
-        else if (stab === Stab.B && (outlet & OUTLET_A) === 0 && grips(ships, world, b, mb, a, ma, -nx, -ny, depth, closing)) claw = "b";
+        if (stab === Stab.A && (outlet & OUTLET_B) === 0 && grips(ships, world, a, ma, b, mb, nx, ny, depth, closing, force)) claw = "a";
+        else if (stab === Stab.B && (outlet & OUTLET_A) === 0 && grips(ships, world, b, mb, a, ma, -nx, -ny, depth, closing, force))
+            claw = "b";
         // A barrel, a lens or a claw's arms do not tear in a way that hooks.
         if (claw === null && outlet !== 0) continue;
         // Two ports nudged face to face mate, when one ship was making for the other.
@@ -309,9 +348,8 @@ function clawsAt(ships: Ships, s: number, b: number, t: number): boolean {
  * Whether module `m` of body `b` is a claw that closes on module `mo` of
  * body `o`, met along `nx`, `ny` (pointing from the claw into what it met)
  * its arms `depth` in and sinking at `closing` m/s: once they are
- * `CLAW_GRIP_DEPTH` of their reach in, or have stopped short of it. Rolls for it, so only a claw that could take asks the
- * battle's generator anything; a miss leaves the claw's ship waiting
- * `CLAW_RETRY`. Taking bites the module it closes on.
+ * `CLAW_GRIP_DEPTH` of their reach in, or have stopped short of it. Rolls for it every step they stay in (`clawRate`), so only a claw
+ * that could take asks the battle's generator anything. Taking bites the module it closes on.
  *
  * A claw goes for wrecks and enemies, never a friend still under control,
  * and only for fuel it has room for, or for a wreck its ship's robots could
@@ -328,6 +366,7 @@ export function grips(
     ny: number,
     depth: number,
     closing: number,
+    force: number,
 ): boolean {
     const design = ships.hullDesign[b];
     if (design === null || design === undefined) return false;
@@ -357,9 +396,8 @@ export function grips(
     // One anchoring to build holds its ground: let go, it would only come back to the rock.
     if (!ships.sentTo(holder) && !shipBuild.wantsAnchor(ships, bodies, holder) && shipSupply.threatened(ships, bodies, holder, o, false))
         return false;
-    if (world.tick - ships.clawTried[holder]! < CLAW_RETRY / world.dt) return false;
-    ships.clawTried[holder] = world.tick;
-    if (world.rng.nextFloat() >= clawChance(ships.damage.integrity(o, mo))) return false;
+    const over = overshoot(bodies, b, o, spec, depth, closing);
+    if (world.rng.nextFloat() >= clawRate(ships.damage.integrity(o, mo), force / spec.width, over) * world.dt) return false;
     const capacity = ships.damage.capacityLeft(o, mo) + ships.damage.absorbedAt(o, mo);
     ships.damage.absorb(o, mo, CLAW_BITE * capacity);
     ships.lettingGo[holder] = 0;

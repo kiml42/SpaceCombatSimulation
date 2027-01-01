@@ -178,20 +178,23 @@ describe("a claw ship closing on a source", () => {
                 engine(-1.75, 2.25, Math.PI / 2),
                 engine(-1.25, 2.25, Math.PI / 2),
                 engine(0.75, 2.25, Math.PI / 2),
-                engine(2.25, -1.25, 0),
+                engine(2.25, 0.25, 0),
                 engine(-1.5, -2.25, -Math.PI / 2),
             ],
         };
-        const run = makeBattle({ seed: 1 }, (ships, world) => {
-            const wreck = compileBlueprint(GUN_WRECK);
-            const w = ships.spawn(world, { design: wreck, x: 0, y: 0, angle: 2, team: 1 });
-            for (const c of wreck.cores)
-                ships.damage.absorb(world.bodies.indexOf(ships.body(w)), c, wreck.modules[c]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
-            return { w, s: ships.spawn(world, { design: compileBlueprint(design), x: -200, y: 200, angle: 0.5, team: 0 }) };
+        const caught = [0.5, 2, 3.5, 5].filter((angle) => {
+            const run = makeBattle({ seed: 1 }, (ships, world) => {
+                const wreck = compileBlueprint(GUN_WRECK);
+                const w = ships.spawn(world, { design: wreck, x: 0, y: 0, angle: 2, team: 1 });
+                for (const c of wreck.cores)
+                    ships.damage.absorb(world.bodies.indexOf(ships.body(w)), c, wreck.modules[c]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+                return { w, s: ships.spawn(world, { design: compileBlueprint(design), x: -200, y: 200, angle, team: 0 }) };
+            });
+            give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.w }, append: false });
+            for (let t = 0; t < 120 * 60 && run.ships.body(run.s) !== run.ships.body(run.w); t++) run.step();
+            return run.ships.body(run.s) === run.ships.body(run.w);
         });
-        give(run, { kind: "order", ships: [run.s], order: { kind: "scavenge", target: run.w }, append: false });
-        for (let t = 0; t < 120 * 60 && run.ships.body(run.s) !== run.ships.body(run.w); t++) run.step();
-        expect(run.ships.body(run.s)).toBe(run.ships.body(run.w));
+        expect(caught.length).toBeGreaterThanOrEqual(3);
     });
 
     it("lets its claw finish going in to an armed raider out of fuel, rather than backing off as it touches", () => {

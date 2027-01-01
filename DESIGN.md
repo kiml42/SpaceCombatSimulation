@@ -1135,9 +1135,12 @@ inside any one file is not contiguous.
   comes in ahead and draws in as it sinks among them, its point kept on the surface. It closes on whatever its arms meet within 45° — a
   wreck's or an enemy's module, sound or torn, never a friend still under control — once they have sunk
   `CLAW_GRIP_DEPTH` of their reach in (§4 Collision), or have stopped short of it, so a slow or light ship takes
-  hold too; by chance: certain on a spent module, `CLAW_GRIP_CHANCE` on a sound one
-  (`clawChance`). One going in too fast for its arms to stop hits with its block. A miss waits
-  `CLAW_RETRY`. Closing takes `CLAW_BITE` of the module's capacity, and the two become one body joined by a
+  hold too. **Whether it closes is rolled all the while its arms are in** (`clawRate`), up to `CLAW_GRIP_RATE` times a
+  second on a sound module and twice that on a spent one, so one that stays in contact takes hold and one that bounces
+  off seldom does. It closes most readily pressed in firmly, at `CLAW_FIRM` or more for each metre of its width: less so barely
+  touching, and less the nearer it comes to being more than its arms can stop. Driven past the depth it closes at, its
+  arms bend, which damages it, and one going in too fast for them to stop hits with its block. So a pilot leans on a
+  claw that is in, for `CLAW_LEAN_TIME`, before backing off to come again. Closing takes `CLAW_BITE` of the module's capacity, and the two become one body joined by a
   seam across the claw's whole jaw that holds `DOCK_HOLD` times a hook's. Where there is fuel to be had, tank or
   ice, a tube then goes out from the middle of its block, taking `CLAW_TUBE_REACH_TIME` to touch and
   `CLAW_TUBE_CUT_TIME` to cut through (`sim/clawTubes.ts`); nothing is pumped until it has, and it goes back in once
