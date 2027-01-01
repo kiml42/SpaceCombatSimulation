@@ -299,7 +299,8 @@ export interface Order {
      * what it grips, and `deliver` gives a friend all it can spare through its
      * port. `target` is the ship, or `NO_TARGET` for its doctrine to choose, one
      * after another until it is full or has nothing left to give. Ends once a
-     * dock or claw named has let go, or there was nothing to take or give.
+     * dock named has let go, or there was nothing to take or give; a wreck or
+     * rock named to scavenge is held until the ship is told otherwise.
      */
     errand?: Errand;
     /**
@@ -2425,7 +2426,8 @@ export class Ships {
     /** Whether moored ship `i` has been told to go: an order, or an errand to anything but the rock it is moored to. */
     sentAway(i: number): boolean {
         const given = shipOrders.getCurrentOrder(this, i);
-        return given !== undefined && (given.errand === undefined || given.target !== this.parkedOn[i]);
+        if (given === undefined || (given.errand === "scavenge" && given.target === NO_TARGET)) return false;
+        return given.errand === undefined || given.target !== this.parkedOn[i];
     }
 
     /** Whether ship `i` was told where to go on its errand, so armed enemies near it are not to put it off. */

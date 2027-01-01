@@ -96,6 +96,29 @@ describe("mining", () => {
         expect(run.ships.doingOf(run.scavenger)).toEqual({ kind: "scavenge", target: run.far });
     });
 
+    it.each([true, false])("keeps hold of the asteroid it was told to mine with its holds full: told %s", (told) => {
+        const design = compileBlueprint(asteroidBlueprint("Rock", { radius: 40, kernel: false, ore: 0.4, ice: 0.2 }, new Rng(2)));
+        const run = makeBattle({ seed: 3 }, (ships, world) => ({
+            rock: ships.spawn(world, { design, x: 0, y: 0, team: NEUTRAL_TEAM }),
+            scavenger: ships.spawn(world, { design: compileBlueprint(SCAVENGER), x: -150, y: 0, angle: 0, team: 0 }),
+        }));
+        const { ships } = run;
+        const i = run.scavenger;
+        if (told) give(run, { kind: "order", ships: [i], order: { kind: "scavenge", target: run.rock }, append: false });
+        for (let t = 0; t < 120 * 60 && !ships.isMoored(i); t++) run.step();
+        expect(ships.isMoored(i)).toBe(true);
+        for (let t = 0; t < 30 * 60; t++) {
+            const b = run.world.bodies.indexOf(ships.body(i));
+            const claw = ships.mooredClaw[i]!;
+            if (claw >= 0) {
+                ships.fuel.add(b, claw, ships.fuel.pieceRoom(b, claw));
+                ships.metal.add(b, claw, ships.metal.pieceRoom(b, claw));
+            }
+            run.step();
+        }
+        expect(ships.isMoored(i)).toBe(told);
+    });
+
     it("shows what is left in an asteroid, and less of it once mined", () => {
         const run = mining();
         const left = (): number => {

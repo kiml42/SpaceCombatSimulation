@@ -1189,8 +1189,13 @@ inside any one file is not contiguous.
   robots still taking the wreck apart, and carries on with that order after the rest. A gun the wreck is in front of does
   not fire, and the ship turns to one that bears. **It lets go for Stop, or for an order that holding on makes no sense
   with**: to flee, ram, dock, deliver or scavenge another wreck, an enemy near or not, once the companion is back across. After Stop, what
-  it does is its doctrine's, which may go for the same wreck again. It lets go too, as any claw does, full or with
-  nothing left to take. One it took by doctrine alone, never told to, it also drops for danger, as below. Only a blow parts them early: no push or turn of its own loads the grip. An order outranks scavenging, and a fighter closing on a source
+  it does is its doctrine's, which may go for the same wreck again. **Full holds
+  neither end the order nor put it off**: it goes for a wreck or rock it was told to with no room for any of it, and keeps it by
+  to draw on once a refit or its guns have used some. Knocked out of its claw, it goes back for it. With other orders queued
+  behind, it gets on with them once it can take no more, the wreck in tow on those it can be, though never a rock. Told to scavenge
+  anywhere, it holds on while there is more there than it has room for, and otherwise goes on to the next. What it took by
+  doctrine alone, never told to, it lets go of when full or with nothing left to take, and for danger, as below; a friend
+  still flying, once that is down to its reserve. Only a blow parts them early: no push or turn of its own loads the grip. An order outranks scavenging, and a fighter closing on a source
   commits as it does to ram. The stock **Scavenger** is built for it, its tank starting a fifth full, and `scavenge` has two of them drain
   three wrecks; evolution draws claws at a weight of one.
   **What a ship keeps for itself**: its doctrine's `fuelReserve`, `metalReserve` and `chargeReserve` (a
