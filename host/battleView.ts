@@ -51,6 +51,7 @@ import {
     selectionBounds,
     type Bounds,
     withProbe,
+    frameOpening,
     type Camera,
     type Covered,
     type JumpAnchor,
@@ -229,6 +230,8 @@ export interface BattleView {
     pick(ships: readonly number[]): void;
     /** Keep these ships framed too, by the simulation's index, while the view frames what is picked. */
     include(ships: readonly number[]): void;
+    /** Open the view out no faster than the player (`playAs`) comes to see, `metres` round their ship so far; null once they see everything. */
+    openTo(metres: number | null): void;
     /** Frame these ships, by the simulation's index, while none is picked, rather than everything. */
     frameOn(ships: readonly number[]): void;
     /**
@@ -423,6 +426,8 @@ export function battleView(
     let lookedAtProbe = -Infinity;
     /** Ships framed with the picked ones. */
     let included: readonly number[] = [];
+    /** How far round the player's ship the view has opened out (`openTo`). */
+    let opening: number | null = null;
     /** Ships framed while none is picked (`frameOn`). */
     let home: readonly number[] = [];
     /** The ship the player is (`playAs`). */
@@ -995,7 +1000,10 @@ export function battleView(
             const around = framePicked ? pickedBounds(view, [...followed, ...included]) : null;
             const framing = around === null ? view.ships.slice(0, view.shipCount) : followed.flatMap((i) => viewOf(view, i) ?? []);
             // Framed exactly across a jump, rather than eased there in real time.
-            frameClear(camera, withProbe(around ?? view, view, framing), canvas.width, canvas.height, clear, jumped ? 1 : undefined);
+            const bounds = withProbe(around ?? view, view, framing);
+            const player = opening === null || you === null ? null : viewOf(view, you);
+            if (player === null || jumped) frameClear(camera, bounds, canvas.width, canvas.height, clear, jumped ? 1 : undefined);
+            else frameOpening(camera, bounds, player.x, player.y, opening!, canvas.width, canvas.height, clear);
         }
 
         // Flashes fade on the battle's clock, so a paused battle holds them.
@@ -1231,6 +1239,9 @@ export function battleView(
         },
         include(ships) {
             included = [...ships];
+        },
+        openTo(metres) {
+            opening = metres;
         },
         playAs(ship) {
             you = ship;
