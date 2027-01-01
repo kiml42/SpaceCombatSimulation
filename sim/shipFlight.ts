@@ -2686,10 +2686,10 @@ const THEIR_CIRCLE: HitCircle = { x: 0, y: 0, vx: 0, vy: 0, r: 0 };
 /** The least turn `cornerSpeed` plans for at a corner, as twice the sine of half its angle: about six degrees. */
 const CORNER_FLOOR = 0.1;
 
-/** The corner a ship closing on its target makes for, when it has one. */
 /** How much faster than it means to touch down a pilot pushes on once its claw is in, m/s, to lean on it. */
 const CLAW_LEAN = 1;
 
+/** The corner a ship closing on its target makes for, when it has one. */
 const ROUTE: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
 
 /** Fly body `b` through `at` at `speed` relative to it, not stopping there, wanting it by `weight`. */
