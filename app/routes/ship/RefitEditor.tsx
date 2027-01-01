@@ -177,6 +177,7 @@ export function RefitEditor({
     const problem = doc.view.problems[0] ?? doc.refit?.refused ?? null;
     const { design } = doc.view;
     const spends = held && design !== null && doc.refit?.refused === null ? refitMetal(doc.refit, design, held) : null;
+    const showRefit = edits.engine?.showRefit ?? true;
     const warning = spends && metalWarning(spends);
     const damaged = [...integrity].some(([key, left]) => left < 1 && unbuilt?.has(key) !== true);
     // Sent back as it was, it is still to be built where any of it is not.
@@ -237,8 +238,10 @@ export function RefitEditor({
                         onShow={(modules) => edits.engine?.show(modules)}
                     />
                 </section>
-                <ShipRefit doc={doc} inBattle metal={spends} />
-                {(doc.refit?.takenDown.length ?? 0) > 0 && <Note id="refitKeep">Click a dashed module to keep it after all.</Note>}
+                <ShipRefit doc={doc} inBattle shown={showRefit} metal={spends} />
+                {showRefit && (doc.refit?.takenDown.length ?? 0) > 0 && (
+                    <Note id="refitKeep">Click a dashed module to keep it after all.</Note>
+                )}
                 {damaged && <Note id="refitDamage">Drawn as damaged as it is in the battle. Its robots mend it as they build.</Note>}
                 <section>
                     <h2>What it works out to</h2>

@@ -4,6 +4,7 @@ import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~
 import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
 import { outlook } from "~/editor/outlook";
 import type { RefitMetal } from "~/editor/refitMetal";
+import { MetalUsed } from "~/features/skirmish/BudgetTable";
 import { designWarnings, isIgnored } from "~/editor/warnings";
 import { Button } from "~/ui/buttons/Button";
 import { WarningList } from "~/ui/dialogs/WarningList";
@@ -305,30 +306,35 @@ export function metalWarning({ short, shells }: RefitMetal): string | null {
     return `This would leave metal for only ${shells.count} ${shells.count === 1 ? "shell" : "shells"}.`;
 }
 
-function MetalLine({ metal }: { readonly metal: RefitMetal }) {
-    const { aboard, needed, salvaged, left, short, shells } = metal;
-    const back = salvaged > 0 ? `, ${weight(salvaged)} back from what comes down` : "";
-    const after =
-        short > 0 ? "" : `, leaving ${weight(left)}${shells === null ? "" : `, or ${numbers(shells.count, 0)} shells for its biggest gun`}`;
-    return <p id="refitMetal">{`Metal: ${weight(aboard)} aboard, ${weight(needed)} to build and mend it${back}${after}.`}</p>;
+/** How many modules a refit adds and removes, and where the drawing shows them, how. */
+function changes(added: number, removed: number, shown: boolean): string {
+    const modules = (n: number): string => `${n} ${n === 1 ? "module" : "modules"}`;
+    const parts: string[] = [];
+    if (added > 0) parts.push(`${modules(added)} added${shown ? " (green)" : ""}`);
+    if (removed > 0) parts.push(`${added > 0 ? removed : modules(removed)} removed${shown ? " (dashed)" : ""}`);
+    return parts.join(", ");
 }
 
 export interface ShipRefitProps {
     readonly doc: EditorDocument;
     readonly inBattle?: boolean;
+    /** Whether the drawing shows it. */
+    readonly shown: boolean;
     /** What it does to the metal of the ship it is for; null where that is not known. */
     readonly metal?: RefitMetal | null;
 }
 
-export function ShipRefit({ doc, inBattle = false, metal = null }: ShipRefitProps) {
+export function ShipRefit({ doc, inBattle = false, shown, metal = null }: ShipRefitProps) {
     const refit = doc.refit;
     if (refit === null) return null;
     return (
         <section id="refitSection">
             <h2>Refit</h2>
             <div id="refit">
-                <p>{`${inBattle ? "From the ship as it is now" : "A ship built as it was opened, refitted to this"}: ${refit.built.length} built (green), ${refit.takenDown.length} taken down (dashed).`}</p>
-                {refit.refused === null && metal !== null && <MetalLine metal={metal} />}
+                <p>{`${inBattle ? "" : "Since it was opened: "}${changes(refit.built.length, refit.takenDown.length, shown)}`}</p>
+                {refit.refused === null && metal !== null && (
+                    <MetalUsed id="refitMetal" used={metal.needed - metal.salvaged} of={metal.aboard} over={metal.short > 0} />
+                )}
                 {refit.refused !== null ? (
                     <Warn>
                         <p>{`It could not be refitted: ${refit.refused}.`}</p>
