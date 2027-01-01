@@ -26,6 +26,9 @@ const FLAME_SAMPLES = 6;
 /** As render/sprites.ts has a flame: how far its hot core reaches, and how wide it is, as shares of the flame's. */
 const CORE_REACH = 0.55;
 const CORE_WIDTH = 0.45;
+/** How much thicker the gas in a bell is at its throat than at its exit, and how soon looking into it is looking at nothing else. */
+const BELL_THICK = 3;
+const BELL_FILL = 3;
 
 /** Which half of a flame is burning: that above its axis, that below, or both. */
 export type FlameHalf = -1 | 0 | 1;
@@ -78,6 +81,10 @@ export class Volumes {
      * `alpha` opaque there through its middle, its edge `edge` and its hot core
      * `core` in colour. `cut` is how far down it each third across it reaches
      * before it lands on something, as a share of its length: 1 or more where it does not.
+     *
+     * With `throat`, it is the gas filling a burning bell instead, from its throat
+     * to its exit, `half` wide at the exit and that share of it at the throat,
+     * where it is hottest and thickest.
      */
     flame(
         x0: number,
@@ -91,11 +98,13 @@ export class Volumes {
         core: readonly [number, number, number],
         cut: readonly [number, number, number],
         side: FlameHalf,
+        throat = 0,
     ): void {
         const o = this.push(true, x0, y0, x1, y1, height, half, alpha, edge);
         this.data[o + 11] = side;
         this.data.set(core, o + 12);
         this.data.set(cut, o + 16);
+        this.data[o + 19] = throat;
     }
 
     /** A puff `radius` round its middle, but reaching from (`x0`, `y0`) to (`x1`, `y1`) the way it is going, `alpha` opaque through its middle. */
@@ -321,10 +330,14 @@ void main()
     // Half of it, above its axis or below.
     if (fCore.w > 0.5) within(o.z, v.z, t0, t1);
     else if (fCore.w < -0.5) within(-o.z, -v.z, t0, t1);
-    // Inside a cone as wide as 1 at the root and nothing at the tip.
-    float w0 = 1.0 - o.x;
-    float a = dot(v.yz, v.yz) - v.x * v.x;
-    float b = dot(o.yz, v.yz) + w0 * v.x;
+    // Inside a cone: as wide as 1 at the root and nothing at the tip, or, for a bell, its throat's width and then 1.
+    bool bell = fCut.w > 0.0;
+    float wide = bell ? fCut.w : 1.0;
+    float widens = bell ? 1.0 - fCut.w : -1.0;
+    float w0 = wide + widens * o.x;
+    float w1 = widens * v.x;
+    float a = dot(v.yz, v.yz) - w1 * w1;
+    float b = dot(o.yz, v.yz) - w0 * w1;
     float c = dot(o.yz, o.yz) - w0 * w0;
     float disc = b * b - a * c;
     if (abs(a) < 1e-9) {
@@ -338,7 +351,7 @@ void main()
     } else if (disc > 0.0) {
         // Looking nearly along it: inside from one side of the cone on, or up to it.
         float root = sqrt(disc);
-        if (v.x > 0.0) t1 = min(t1, (-b + root) / a);
+        if (w1 < 0.0) t1 = min(t1, (-b + root) / a);
         else t0 = max(t0, (-b - root) / a);
     }
     if (t1 <= t0) discard;
@@ -348,16 +361,28 @@ void main()
     float heat = 0.0;
     for (int k = 0; k < ${FLAME_SAMPLES}; k++) {
         vec3 p = o + v * (t0 + (float(k) + 0.5) * each);
-        float left = max(1.0 - p.x, 1e-3);
+        float left = max(wide + widens * p.x, 1e-3);
         // Each third across is stopped where it lands.
         float third = p.y < -1.0 / 3.0 ? fCut.x : p.y > 1.0 / 3.0 ? fCut.z : fCut.y;
         if (p.x > third) continue;
         float w = length(p.yz) / left;
+        if (bell) {
+            // Thickest and hottest at the throat, and as hot as the flame's own core at the exit.
+            float deep = (1.0 - p.x) * (1.0 - p.x);
+            float thick = (1.0 + ${BELL_THICK.toFixed(1)} * deep) * each / (2.0 * half_);
+            through += thick;
+            heat += thick * max(deep, max(0.0, 1.0 - w * w));
+            continue;
+        }
         // As shares of the way through its root, so it thins to nothing at its tip, and is solid seen along it.
         through += each / (2.0 * half_);
         heat += each / (2.0 * half_) * max(0.0, 1.0 - p.x / ${CORE_REACH.toFixed(2)}) * max(0.0, 1.0 - w * w / ${(CORE_WIDTH * CORE_WIDTH).toFixed(4)});
     }
     if (through <= 0.0) discard;
+    if (bell) {
+        gl_FragColor = vec4(mix(fColour.rgb, fCore.rgb, min(1.0, heat / through)), fColour.w * (1.0 - exp(-${BELL_FILL.toFixed(1)} * through)));
+        return;
+    }
     // Its core fills under half the way through, so its share there is brought up to all.
     float hot = min(1.0, heat / through / ${CORE_WIDTH.toFixed(2)} * 1.5);
     gl_FragColor = vec4(mix(fColour.rgb, fCore.rgb, hot), fColour.w * min(through, 1.0));

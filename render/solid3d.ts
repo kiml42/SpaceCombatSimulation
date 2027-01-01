@@ -1,5 +1,8 @@
 import type { ShipView } from "../sim/index.js";
 
+/** How much narrower an engine bell is inside than outside at its throat, as a share of the throat. */
+export const BELL_WALL = 0.25;
+
 /**
  * What a context that draws the battle in 3D offers canvas2d.ts, so what it
  * draws flat can stand at the height it belongs at: a flame, a round or a
@@ -16,6 +19,7 @@ export interface Solid3D {
     /**
      * A flame, a cone from its root at (`x0`, `y0`) to its tip at (`x1`, `y1`) in
      * the current transform (`Volumes.flame`), or only the `side` of it above its axis or below.
+     * With `throat`, the gas in a bell from its throat to its exit, that share as wide at its throat.
      */
     flame(
         x0: number,
@@ -28,6 +32,7 @@ export interface Solid3D {
         core: readonly [number, number, number],
         cut: readonly [number, number, number],
         side: -1 | 0 | 1,
+        throat?: number,
     ): void;
     /** A puff of vapour round (`x`, `y`) in the current transform, `length` long the way it is going, its colour `0xrrggbb` (`Volumes.puff`). */
     puff(
