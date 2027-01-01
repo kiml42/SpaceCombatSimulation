@@ -866,7 +866,10 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "beating_both",
         skips: isUnarmed,
-        says: ["We've knocked them both out. Looks like we might be okay after all."],
+        says: [
+            "We've knocked them both out. Looks like we might be okay after all.",
+            "It would probably be a good idea to scavenge the wrecks for some extra metal.",
+        ],
         goal: () => true,
     },
     {
@@ -876,7 +879,6 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "Hold on. There's something coming that isn't here yet. The sensors are quite sure about both halves of that.",
             "It's an FTL probe! They're older than anyone. They jump from place to place, and take along whatever is round them when they go.",
             "It lands in the middle of that white ring, and there'll be nothing left of anything already in there. Keep us out until it's down.",
-            "It would probably be a good idea to scavenge the wrecks for some extra metal.",
         ],
         begins: callProbe,
         hints: [
