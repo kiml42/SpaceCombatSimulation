@@ -1534,8 +1534,13 @@ export function stripOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
 
 /** Send a robot with a full load straight to what wants mending or building with it, or home if nothing does. */
 function bringIn(ships: Ships, b: number, design: ShipDesign, robots: Robot[], robot: Robot, owner: number): void {
+    const { target } = robot;
     sendOut(ships, b, design, robots, robot, owner);
-    if (robot.target < 0) sendHome(ships, b, design, robot, owner);
+    if (robot.target >= 0) return;
+    // Still its own to come back to: the others leave it room there.
+    robot.target = target;
+    robot.strip = true;
+    sendHome(ships, b, design, robot, owner);
 }
 
 export function walkScratch(ships: Ships, n: number): { dist: Float64Array; prev: Int32Array } {
