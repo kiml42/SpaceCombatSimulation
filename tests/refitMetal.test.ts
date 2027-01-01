@@ -11,6 +11,18 @@ import { capture, compileBlueprint, firingPeriod, refitPlan, settleIds, Snapshot
 const GUN = { kind: "hullGun", x: -1.25, y: -2.25, angle: Math.PI, length: 1, width: 0.5, id: topId(CLAWED) + 1 } as const;
 const ARMED: Blueprint = { ...CLAWED, name: "Armed", modules: [...CLAWED.modules, GUN] };
 
+/** The Rebuilder with its hold changed, and its fin, which hangs off it, left off or changed. */
+const REBUILT = settleIds(REBUILDER);
+const withHold = (hold: object, fin: object | null): Blueprint => ({
+    ...REBUILT,
+    modules: REBUILT.modules.flatMap((m): Blueprint["modules"][number][] => {
+        if (!("kind" in m)) return [m];
+        if (m.kind === "hold") return [{ ...m, ...hold }];
+        return m.y !== 6.5 ? [m] : fin === null ? [] : [{ ...m, ...fin }];
+    }),
+});
+const TANKED = withHold({ kind: "tank" }, {});
+
 /** A ship built to `from` and sent to be refitted to `to`, with `spare` kg more than that takes, or as it sets out. */
 function refitted(from: Blueprint, to: Blueprint, spare?: number) {
     const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => ({
@@ -19,7 +31,7 @@ function refitted(from: Blueprint, to: Blueprint, spare?: number) {
     const now = (): ShipMetal => shipMetal(capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells).ships[0]!);
     const ask = (): RefitMetal => refitMetal(refitPlan(from, to)!, compileBlueprint(to), now());
     const b = run.world.bodies.indexOf(run.ships.body(run.a));
-    if (spare !== undefined) run.ships.metal.drain(b, 0, ask().aboard - ask().needed - spare);
+    if (spare !== undefined) run.ships.metal.drain(b, 0, ask().aboard - ask().used - spare);
     const said = ask();
     expect(run.ships.refit(run.world, run.a, compileBlueprint(to))).toBeNull();
     for (let s = 0; s < 150 * 60 && run.ships.isRefitting(run.a); s++) run.step();
@@ -30,7 +42,6 @@ describe("the metal a refit takes", () => {
     it("is what a battle takes for it, with a part taken down and one refitted in place", { timeout: 30_000 }, () => {
         const { said, done, left } = refitted(settleIds(REBUILDER), REFITTED);
         expect(done).toBe(true);
-        expect(said.salvaged).toBeGreaterThan(0);
         expect(Math.abs(left - said.left)).toBeLessThan(20);
     });
 
@@ -45,13 +56,26 @@ describe("the metal a refit takes", () => {
         if (finishes) expect(left).toBeCloseTo(said.left, 0);
     });
 
+    it.each([
+        ["its hold lengthened", REBUILT, withHold({ length: 5, x: 24 }, null), true],
+        ["its hold shortened", REBUILT, withHold({ length: 2, x: 22.5 }, null), true],
+        ["a fin changed with no hold to put the old one in", TANKED, withHold({ kind: "tank" }, { length: 3.5 }), false],
+    ])("counts on no metal there is no room to keep, with %s", { timeout: 30_000 }, (_, from, to, loses) => {
+        const { said, done } = refitted(from, to);
+        expect(done).toBe(false);
+        expect(said.short).toBeGreaterThan(0);
+        expect(said.lost > 0).toBe(loses);
+        expect(metalWarnings(said).some(({ text }) => text.startsWith("Its holds come down"))).toBe(loses);
+    });
+
     it("warns of leaving its main gun little to fire, by how long it could fire for", () => {
         const full = compileBlueprint(ARMED);
         const standing = new Map([["all", compileBlueprint(CLAWED).modules.reduce((kg, { stats }) => kg + stats.structureMass, 0)]]);
         const plan = refitPlan(CLAWED, ARMED)!;
-        const { needed } = refitMetal(plan, full, { aboard: 0, standing, robots: 0 });
+        const ship = { standing, holds: new Map([["all", 1e6]]), carried: 0, robots: 0 };
+        const { short: needed } = refitMetal(plan, full, { ...ship, aboard: 0 });
         const warned = (spare: number) =>
-            metalWarnings(refitMetal(plan, full, { aboard: needed + spare, standing, robots: 0 })).map(({ text }) => text);
+            metalWarnings(refitMetal(plan, full, { ...ship, aboard: needed + spare })).map(({ text }) => text);
         const { gun } = full.turrets[0]!;
         const shotsIn = (seconds: number) => seconds / firingPeriod(gun);
         expect(warned(-100)).toEqual([expect.stringMatching(/^Not enough metal to finish this: 100 kg short/)]);

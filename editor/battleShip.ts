@@ -68,6 +68,8 @@ export interface ComingDown {
     readonly left: number;
     /** What is standing of it, kg. */
     readonly standing: number;
+    /** How much metal it holds, full, kg. */
+    readonly holds: number;
 }
 
 /** What a ship in a battle has for a refit to be made from. */
@@ -76,6 +78,10 @@ export interface ShipMetal {
     readonly aboard: number;
     /** What is standing of each part it is built to, kg, by key: its walls and fittings, less what damage has shed. */
     readonly standing: ReadonlyMap<string, number>;
+    /** How much metal each of those holds, full, kg, by key. */
+    readonly holds: ReadonlyMap<string, number>;
+    /** How much of what is aboard its robots carry, kg. */
+    readonly carried: number;
     /** How many robots its bays have. */
     readonly robots: number;
 }
@@ -103,14 +109,22 @@ function carried(ship: ShipView): number {
 /** The metal a ship in a battle has, in its holds, its robots' and its own hull. */
 export function shipMetal(ship: ShipView): ShipMetal {
     const own = ownParts(ship);
-    let aboard = carried(ship);
+    const loads = carried(ship);
+    let aboard = loads;
     let robots = 0;
     ship.currentStructure.modules.forEach(({ spec, stats }, m) => {
         if (!own(m)) return;
         aboard += (ship.metal?.[m] ?? 0) * stats.metal;
         if (!isCompanionCore(spec)) robots += ship.bayRobots?.[m] ?? 0;
     });
-    return { aboard, standing: new Map([...builtTo(ship)].map(([key, m]) => [key, m < 0 ? 0 : standingOf(ship, m)])), robots };
+    const built = [...builtTo(ship)];
+    return {
+        aboard,
+        standing: new Map(built.map(([key, m]) => [key, m < 0 ? 0 : standingOf(ship, m)])),
+        holds: new Map(built.map(([key, m]) => [key, m < 0 ? 0 : ship.currentStructure.modules[m]!.stats.metal])),
+        carried: loads,
+        robots,
+    };
 }
 
 /** What a ship in a battle part way through a refit has still to take down. */
@@ -125,7 +139,8 @@ export function comingDown(ship: ShipView): ComingDown[] {
         const blueprint = blueprintOf(design);
         // From its own layout, to the last bit: a refit keeps only what is laid out the same.
         const part = blueprint && expandWithOrigins(blueprint).modules[design.modules[module]!.index];
-        if (part !== undefined) parts.push({ part, left: ship.integrity[m] ?? 0, standing: standingOf(ship, m) });
+        if (part !== undefined)
+            parts.push({ part, left: ship.integrity[m] ?? 0, standing: standingOf(ship, m), holds: now.modules[m]!.stats.metal });
     });
     return parts;
 }

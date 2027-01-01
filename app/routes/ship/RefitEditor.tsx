@@ -120,6 +120,7 @@ export function RefitEditor({
             metal && {
                 ...metal,
                 standing: new Map([...metal.standing, ...doc.leftOnKeys.map((key, i) => [key, leftOn[i]!.standing] as const)]),
+                holds: new Map([...metal.holds, ...doc.leftOnKeys.map((key, i) => [key, leftOn[i]!.holds] as const)]),
             },
     );
     /** Whether the battle is what is seen: before its view has swung to the ship, and once this is done with. */

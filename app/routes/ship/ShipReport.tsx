@@ -328,7 +328,7 @@ export function ShipRefit({ doc, inBattle = false, shown, metal = null }: ShipRe
             <div id="refit">
                 <p>{`${inBattle ? "" : "Since it was opened: "}${changes(refit.built.length, refit.takenDown.length, shown)}`}</p>
                 {refit.refused === null && metal !== null && (
-                    <MetalUsed id="refitMetal" used={metal.needed - metal.salvaged} of={metal.aboard} over={metal.short > 0} />
+                    <MetalUsed id="refitMetal" used={metal.used} of={metal.aboard} over={metal.short > 0} />
                 )}
                 {refit.refused !== null ? (
                     <Warn>
