@@ -166,7 +166,7 @@ const DRY_RAIDER: Blueprint = {
 };
 
 /** Armoured all over, its gun and engines too, so that a small gun takes too long to stop it. */
-const HEAVY_RAIDER: Blueprint = {
+export const HEAVY_RAIDER: Blueprint = {
     name: "Heavy Raider",
     modules: [
         { kind: "core", x: 0, y: 0, length: 2, width: 2, reinforcement: 4 },
