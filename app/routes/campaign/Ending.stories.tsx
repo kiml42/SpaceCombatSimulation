@@ -28,5 +28,3 @@ export const CoreLost: Story = { args: { ended: "core" } };
 export const CompanionLost: Story = { args: { ended: "companion" } };
 
 export const ShipBeaten: Story = { args: { ended: "ship" } };
-
-export const LeftBehind: Story = { args: { ended: "behind" } };

@@ -4,7 +4,6 @@ import {
     isCompanionCore,
     NEUTRAL_TEAM,
     NO_TARGET,
-    ProbeState,
     Snapshot,
     type Blueprint,
     type ShipModuleKind,
@@ -82,6 +81,8 @@ export interface SceneStep {
     readonly fetch?: Fetch;
     /** What else happens as it begins, once who arrives is there. */
     readonly begins?: Orders;
+    /** What else happens while it is played, asked each time the battle is looked at: nothing, most of the time. */
+    readonly keeps?: Orders;
     readonly goal: Goal;
 }
 
@@ -225,8 +226,8 @@ export const shipIn = (seen: Snapshot, ship: number): ShipView | undefined => {
     return undefined;
 };
 
-/** What was lost: `behind` is an FTL probe leaving without the player's ship. */
-export type Loss = "core" | "companion" | "ship" | "behind";
+/** What was lost. */
+export type Loss = "core" | "companion" | "ship";
 
 /** Whether the player's ship is out of control with an enemy able to fight about. */
 function isDown(player: ShipView | undefined, seen: Snapshot): boolean {
@@ -348,13 +349,16 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) {
                 const player = look(this);
                 this.down = isDown(player, seen) ? this.down + LOOK_EVERY : 0;
-                const isBehind = this.probe.state === ProbeState.Gone && !this.probe.along;
                 watchCircling(scene, this, player);
                 if (step.watchesHandling === true && player !== undefined)
                     this.handling = handlingOf(this.handling, player, spentOn(this), this.circling);
-                this.lost = lossOf(player) ?? (isBehind ? "behind" : this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
+                this.lost = lossOf(player) ?? (this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
             }
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) fetchBack(this);
+            if (step?.keeps !== undefined && this.ran % LOOK_EVERY === 0) {
+                const player = look(this);
+                if (player !== undefined) for (const command of step.keeps(player, seen)) give(this, command);
+            }
             if (step === undefined || !met(step.goal, this)) return;
             goOn(this);
             this.begin();
