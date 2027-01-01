@@ -163,10 +163,10 @@ describe("wrecks in the strips", () => {
         ]);
     });
 
-    it("share tiles by design before the lightest are left out", () => {
+    it("share tiles by design, and none is left out however many", () => {
         const fleet = [ship(1, 1), ship(2, 1), ship(3, 1)];
         expect(bodies([...fleet, wreck(4, 10), wreck(5, 20, 9), wreck(6, 20, 9)])).toEqual([1, 2, 3, 5, 4]);
-        expect(bodies([...fleet, wreck(4, 10), wreck(5, 20), wreck(6, 30)])).toEqual([1, 2, 3, 6, 5]);
+        expect(bodies([...fleet, wreck(4, 10), wreck(5, 20), wreck(6, 30)])).toEqual([1, 2, 3, 6, 5, 4]);
     });
 
     it("are those adrift with something left to take apart, and only where asked for", () => {
@@ -182,6 +182,23 @@ describe("wrecks in the strips", () => {
         expect(listed(0)).toEqual([wrecks[1]!.body, wrecks[0]!.body]);
         wrecks[1]!.isDerelict = true;
         expect(listed(0)).toEqual([wrecks[0]!.body]);
+    });
+
+    it("leave no gap before them: a ship out of the fight but still under control stays listed", () => {
+        const run = salvageRun();
+        run.step();
+        const picture = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams);
+        const ships = picture.ships.slice(0, picture.shipCount);
+        const disarmed = ships.find((each) => each.hasControl && each.team >= 0)!;
+        disarmed.isMissionKilled = true;
+        const listed = (salvager: number | null): number[] => {
+            const { left, right } = fleetStrips(picture, 1000, 600, 1, new StripLosses(), salvager);
+            return [...left.tiles, ...right.tiles].flatMap((tile) => tile.bodies);
+        };
+        expect(listed(null)).not.toContain(disarmed.body);
+        expect(listed(0)).toContain(disarmed.body);
+        disarmed.hasControl = false;
+        expect(listed(0)).toContain(disarmed.body);
     });
 });
 
