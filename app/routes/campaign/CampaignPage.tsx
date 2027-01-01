@@ -168,6 +168,9 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number, s
 /** The step the player may redesign their ship from. */
 const REDESIGNS_FROM = PROLOGUE.steps.findIndex(({ name }) => name === PROLOGUE.redesignsFrom);
 
+/** The step the introduction is over at. */
+const INTRODUCED_BY = PROLOGUE.steps.findIndex(({ name }) => name === PROLOGUE.introducedBy);
+
 /** Whether the companion is off its ship and has to be gone for. */
 const isAstray = (player: ShipView | undefined): boolean => player?.leap?.at === "adrift" || player?.leap?.at === "stranded";
 
@@ -399,6 +402,12 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         const carryOn = pauseView(() => view)();
         setAsking(() => carryOn);
     };
+    const skipIntroduction = (): void => {
+        // What is still to be read of it would hold the battle.
+        if (talk.waits === "reading") talk.play();
+        view?.issue({ kind: "skipIntroduction" });
+        view?.setRunning(true);
+    };
     const onDrawn = (seen: Snapshot): void => {
         shown.current = seen;
         const play = view?.battle as ScenePlay | null | undefined;
@@ -439,6 +448,16 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     title="Paused"
                     pause={pauseView(() => view)}
                     actions={[
+                        ...(at.step < INTRODUCED_BY
+                            ? [
+                                  {
+                                      id: "menuSkip",
+                                      label: "Skip the introduction",
+                                      title: "Go straight to where you can move and redesign your ship",
+                                      onSelect: skipIntroduction,
+                                  },
+                              ]
+                            : []),
                         {
                             id: "menuExport",
                             label: "Export to a file",

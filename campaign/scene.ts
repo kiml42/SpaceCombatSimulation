@@ -35,6 +35,8 @@ export interface Scene {
     readonly circling?: { readonly says: readonly string[]; readonly from: string; readonly until: string };
     /** What can go badly wrong short of losing, for the page to say then that the player can go back: nobody in the story knows of that. */
     readonly mishaps?: readonly { readonly name: string; readonly when: (player: ShipView, seen: Snapshot) => boolean }[];
+    /** The step its introduction ends at, by name: a player who has seen it may go straight there. */
+    readonly introducedBy?: string;
     /** The step from which the player may redesign their ship, by name. */
     readonly redesignsFrom?: string;
     /** The kinds whose learning its own words tell of, so it is no news. */
@@ -129,6 +131,7 @@ export interface ScenePlay extends Battle {
     ran: number;
     /** Whether the player has read on since the step began. */
     readOn: boolean;
+    skipping: boolean;
     /** What the player lost first, for good: a core at nothing may yet be patched, but not to fly again. */
     lost: Loss | null;
     /** Steps in a row the player's ship has been out of control with an enemy able to fight still about. */
@@ -327,6 +330,7 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         finished: [],
         ran: 0,
         readOn: false,
+        skipping: false,
         lost: null,
         down: 0,
         recovering: false,
@@ -345,6 +349,18 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
             advance.call(this);
             this.ran++;
             if (crashesIn(this) > crashes && touched(this, body)) this.crashedAt = this.ran;
+            if (this.skipping) {
+                this.skipping = false;
+                const to = scene.steps.findIndex(({ name }) => name === scene.introducedBy);
+                if (this.playing < to) {
+                    while (this.playing < to) {
+                        this.finished.push(this.ran);
+                        this.playing++;
+                    }
+                    this.begin();
+                    return;
+                }
+            }
             const step = scene.steps[this.playing];
             if (step !== undefined && this.lost === null && this.ran % LOOK_EVERY === 0) {
                 const player = look(this);

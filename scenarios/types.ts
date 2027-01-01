@@ -88,6 +88,8 @@ export interface Battle {
     carried: Battle | null;
     /** Whether the player has read on since a scene's step began; absent outside a scene (campaign/scene.ts). */
     readOn?: boolean;
+    /** Whether the player has asked to skip a scene's introduction, until it is; absent outside a scene. */
+    skipping?: boolean;
     step(): void;
     /** The same as it was made, without what a scene has added to `step`: how what a probe carries off is stepped. */
     plainStep: () => void;
