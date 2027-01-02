@@ -1358,8 +1358,9 @@ inside any one file is not contiguous.
   down empties its fuel and metal into what stays whenever that has room, from the moment the refit is ordered, and a
   module coming down first pours the rest of what it holds, charge too, into the other stores on its
   piece of hull, as far as they have room (`Store.spill`), and what its robots bring home that the holds
-  have no room for is thrown away. A refit leaves the working guns on that piece the metal to go on firing for
-  `AMMO_KEPT`, 10 seconds, or one shot if that is more (`ammoReserve`): its robots build only with what is over that, and with
+  have no room for is thrown away. A refit leaves the working guns on that piece the metal each is to go on firing
+  with, all of them added up: its `ammoReserve` in seconds, 10 unless the gun says otherwise (`AMMO_RESERVE`), a shot at the
+  least, and none at 0. Its robots build only with what is over that, and with
   nothing to salvage it waits part built. Mending may still use it. A module whose walls, shape, place and mass, are those of one the new
   design builds there is refitted in place instead: its fittings come out and the new ones go in, so a
   turret that could not come down without cutting loose what is built on beyond it becomes a beam turret.

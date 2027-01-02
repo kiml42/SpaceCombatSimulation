@@ -475,10 +475,21 @@ describe("the editor in a browser", () => {
             await page.dispatchEvent("#propFragments", "change");
             expect(await page.isDisabled("#propFuse")).toBe(true);
             expect(await page.isDisabled("#propBurstSpeed")).toBe(true);
+            // What a refit keeps back for it, none of it at zero.
+            expect(Number(await page.inputValue("#propAmmoReserve"))).toBe(10);
+            expect(await page.textContent("#ammoReserveFigures")).toMatch(/\d+ shots?, [\d.]+ kg/);
+            await page.fill("#propAmmoReserve", "0");
+            await page.dispatchEvent("#propAmmoReserve", "change");
+            expect(await page.locator("#ammoReserveFigures").count()).toBe(0);
             await addModule(page, "beamTurret");
             // Left open for the next module picked.
             expect(await page.locator("#settingsMore").getAttribute("open")).not.toBeNull();
             expect(await page.isVisible("#shellRow")).toBe(false);
+            expect(await page.isVisible("#ammoReserveRow")).toBe(false);
+            // A rail gun has no shell, but loads metal.
+            await addModule(page, "railGun");
+            expect(await page.isVisible("#shellRow")).toBe(false);
+            expect(await page.isVisible("#ammoReserveRow")).toBe(true);
         }));
 
     it("lets an engine be thick only once its nozzle is wider than a deck", async () => {

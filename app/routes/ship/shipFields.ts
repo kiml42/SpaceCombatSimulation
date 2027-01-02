@@ -14,6 +14,7 @@ import {
     type CoreShareKey,
     DEFAULT_BURST_SPEED,
     DEFAULT_FRAGMENTS,
+    ammoReserveOf,
     drainPriorityOf,
     DEFAULT_WARHEAD_FRAGMENTS,
     warheadSpread,
@@ -165,6 +166,7 @@ export type ModuleNumberField =
     | "spread"
     | "sealing"
     | "drainPriority"
+    | "ammoReserve"
     | "priority"
     | "fill"
     | "computing"
@@ -197,6 +199,7 @@ export function moduleField(spec: ModuleSpec, key: ModuleNumberField): number {
     // Millimetres on the panel, metres in the layout.
     if (key === "sealing") return tidy((spec.sealing ?? 0) * 1000);
     if (key === "drainPriority") return drainPriorityOf(spec);
+    if (key === "ammoReserve") return ammoReserveOf(spec);
     if (key === "priority") return partPriority(spec);
     // Per cent on the panel, a share in the layout.
     if (key === "fill") return tidy((spec.fill ?? 1) * 100);

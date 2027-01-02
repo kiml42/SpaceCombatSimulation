@@ -40,6 +40,7 @@ import {
     readsReach,
     readsReady,
     readsFragments,
+    readsAmmoReserve,
     readsFuse,
     readsWeapon,
     readsMain,
@@ -155,6 +156,7 @@ const MODULE_KEYS: readonly string[] = [
     "ready",
     "sealing",
     "drainPriority",
+    "ammoReserve",
     "priority",
     "fill",
     "computing",
@@ -425,6 +427,7 @@ function moduleShapeProblem(value: Record<string, unknown>, where: string): stri
         optionalBooleanProblem(value["ready"], `${where}: ready`) ??
         optionalNumberProblem(value["sealing"], `${where}: sealing`) ??
         optionalNumberProblem(value["drainPriority"], `${where}: drainPriority`) ??
+        optionalNumberProblem(value["ammoReserve"], `${where}: ammoReserve`) ??
         optionalNumberProblem(value["priority"], `${where}: priority`) ??
         optionalNumberProblem(value["fill"], `${where}: fill`) ??
         optionalNumberProblem(value["computing"], `${where}: computing`) ??
@@ -472,6 +475,7 @@ function moduleReads(kind: ModuleKind): readonly string[] {
         if (key === "turning") return readsTurning(kind);
         if (key === "fragments") return readsFragments(kind);
         if (key === "fuse" || key === "burstSpeed") return readsFuse(kind);
+        if (key === "ammoReserve") return readsAmmoReserve(kind);
         if (key === "spread") return kind === "warhead";
         if (key === "weapon") return readsWeapon(kind);
         if (key === "main") return readsMain(kind);
@@ -769,6 +773,7 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (read("ready")) spec.ready = raw["ready"] as boolean;
         if (read("sealing")) spec.sealing = raw["sealing"] as number;
         if (read("drainPriority")) spec.drainPriority = raw["drainPriority"] as number;
+        if (read("ammoReserve")) spec.ammoReserve = raw["ammoReserve"] as number;
         if (read("priority")) spec.priority = raw["priority"] as number;
         if (read("fill")) spec.fill = raw["fill"] as number;
         if (read("computing")) spec.computing = raw["computing"] as number;
@@ -1012,6 +1017,7 @@ function serialisePlacement(placement: Placement): Record<string, unknown> {
     if (placement.drainPriority !== undefined && readsDrainPriority(placement.kind)) {
         raw["drainPriority"] = placement.drainPriority;
     }
+    if (placement.ammoReserve !== undefined && readsAmmoReserve(placement.kind)) raw["ammoReserve"] = placement.ammoReserve;
     if (placement.priority !== undefined && readsPriority(placement.kind)) raw["priority"] = placement.priority;
     if (placement.fill !== undefined && readsFill(placement.kind)) raw["fill"] = placement.fill;
     if (placement.computing !== undefined && readsComputing(placement.kind)) raw["computing"] = placement.computing;

@@ -1523,6 +1523,7 @@ function place(
         if (placement.ice !== undefined) spec.ice = placement.ice;
         if (placement.sealing !== undefined) spec.sealing = placement.sealing;
         if (placement.drainPriority !== undefined) spec.drainPriority = placement.drainPriority;
+        if (placement.ammoReserve !== undefined) spec.ammoReserve = placement.ammoReserve;
         if (placement.priority !== undefined) spec.priority = placement.priority;
         if (placement.fill !== undefined) spec.fill = placement.fill;
         if (placement.computing !== undefined) spec.computing = placement.computing;
