@@ -5,6 +5,11 @@ import type { Battle } from "~/scenarios/types";
 import type { Snapshot } from "~/sim/index";
 
 const Stage = styled.div`
+    /* Firefox opens its own menu on a greyed-out control without telling the page, which could not stop it. */
+    & :disabled {
+        pointer-events: none;
+    }
+
     position: relative;
     flex: 1;
     min-width: 0;
