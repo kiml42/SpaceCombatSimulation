@@ -102,7 +102,7 @@ export function refitMetal(plan: RefitPlan, design: ShipDesign, metal: ShipMetal
     };
     // Its robots leave the guns that are up something to fire: `ammoKept`.
     const ammoFor = (up: (m: number) => boolean): number =>
-        total(design.turrets.filter(({ module }) => up(module)).map(({ gun }) => ammoKept(gun)));
+        total(design.turrets.filter(({ module }) => up(module)).map(({ gun, module }) => ammoKept(gun, design.modules[module]!.spec)));
     const spend = (kg: number, kept: number): void => {
         held -= kg * (1 + REPAIR_WASTE);
         // What comes down is used as it comes off, wanting no room.

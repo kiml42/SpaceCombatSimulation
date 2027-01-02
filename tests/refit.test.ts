@@ -139,7 +139,15 @@ describe("a refit", () => {
         };
 
         it("makes them at once, on the modules as they stand", () => {
-            const to = armed({ targeting: { focusWeight: 9 }, main: false, priority: 7, fuse: 0.9, burstSpeed: 900, traverse: 0.5 });
+            const to = armed({
+                targeting: { focusWeight: 9 },
+                main: false,
+                priority: 7,
+                ammoReserve: 30,
+                fuse: 0.9,
+                burstSpeed: 900,
+                traverse: 0.5,
+            });
             const run = refitted(to);
             expect(run.ships.isRefitting(run.a)).toBe(false);
             const now = run.ships.currentStructure(run.a);
@@ -149,6 +157,7 @@ describe("a refit", () => {
             expect(turret.gun).toEqual(want.gun);
             expect(turret.mount.leftArc).toBe(want.mount.leftArc);
             expect(now.modules[turret.module]!.spec.priority).toBe(7);
+            expect(now.modules[turret.module]!.spec.ammoReserve).toBe(30);
             for (let s = 0; s < 120; s++) run.step();
             expect(run.ships.isAlive(run.a)).toBe(true);
             expect(refitPlan(armed({}), to)).toMatchObject({ built: [], takenDown: [] });

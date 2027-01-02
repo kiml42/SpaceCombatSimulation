@@ -12,6 +12,7 @@ import {
     firingArc,
     firingPeriod,
     shotFuel,
+    ammoKept,
     barrelHalfWidth,
     braceMass,
     readsBarrelCalibres,
@@ -125,6 +126,8 @@ export interface TurretReadout {
     roundMass: number;
     /** Fuel each round burns, kg: its propellant and any bursting charge. */
     shotFuel: number;
+    /** The metal a refit in battle leaves for it, kg (`ammoKept`). */
+    ammoReserve: number;
     /** Charge each shot draws, J. */
     shotEnergy: number;
     /** How far a plasma lance reaches, metres; zero for anything else. */
@@ -403,6 +406,7 @@ export function designStats(design: ShipDesign, envelope: Envelopes): DesignStat
                 barrels: gun.barrelCount,
                 roundMass: gun.roundMass,
                 shotFuel: shotFuel(gun),
+                ammoReserve: ammoKept(gun, design.modules[turret.module]!.spec),
                 shotEnergy: gun.shotEnergy,
                 plasmaReach: gun.plasmaReach,
                 beamPower: gun.beamPower,
@@ -832,6 +836,7 @@ export function moduleReadout(
                       barrels: gun.barrelCount,
                       roundMass: gun.roundMass,
                       shotFuel: shotFuel(gun),
+                      ammoReserve: ammoKept(gun, spec),
                       shotEnergy: gun.shotEnergy,
                       plasmaReach: gun.plasmaReach,
                       beamPower: gun.beamPower,

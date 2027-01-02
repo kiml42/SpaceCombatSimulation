@@ -15,6 +15,7 @@ const SETTINGS: readonly (keyof ModuleSpec)[] = [
     "ready",
     "priority",
     "drainPriority",
+    "ammoReserve",
     "fill",
     "docked",
     "keep",

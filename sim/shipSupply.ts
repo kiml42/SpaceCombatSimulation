@@ -578,11 +578,12 @@ export function metalReserve(ships: Ships, b: number, m: number): number {
 export function ammoReserve(ships: Ships, owner: number, b: number, m: number): number {
     if (ships.refitting[owner] !== 1) return 0;
     const pieces = ships.hullDesign[b]!.pieces;
+    const { modules, turrets } = ships.designs[owner]!;
     let kg = 0;
-    for (const { gun, module } of ships.designs[owner]!.turrets) {
+    for (const { gun, module } of turrets) {
         if (!ships.ownsAt(owner, b, module) || (pieces !== undefined && pieces[module] !== pieces[m])) continue;
         if (ships.damage.unbuiltAt(b, module) > 0 || !(ships.damage.remaining(b, module, DamageEffect.FireRate) > 0)) continue;
-        kg += ammoKept(gun);
+        kg += ammoKept(gun, modules[module]!.spec);
     }
     return kg;
 }

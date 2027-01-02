@@ -52,6 +52,7 @@ import {
     readsCraft,
     readsCraftAngle,
     readsDocked,
+    AMMO_RESERVE,
     readsDrainPriority,
     readsPriority,
     readsTargetRate,
@@ -251,6 +252,13 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
                       ? { name: "Energy a shot", value: `${numbers(gun.shotEnergy / 1e6, 1)} MJ`, more: true }
                       : { name: "Fuel a shot", value: `${numbers(gun.shotFuel, 1)} kg`, more: true },
               ];
+    if (gun.ammoReserve > 0) {
+        out.push({
+            name: "Kept for it in a refit",
+            value: `${numbers(gun.ammoReserve, gun.ammoReserve < 10 ? 1 : 0)} kg`,
+            under: "ammoReserve",
+        });
+    }
     out.push({
         name: "Arc",
         under: "traverse",
@@ -966,6 +974,25 @@ export function ModulePanel({
                         </Field>
                     </Shell>
                 )}
+                {readsFuse(spec.kind) && (
+                    <Field id="ammoReserveRow">
+                        <label htmlFor="propAmmoReserve">ammo reserve s</label>
+                        {box(
+                            "ammoReserve",
+                            {
+                                step: 5,
+                                min: 0,
+                                title: `How long a refit in battle leaves this gun the metal to go on firing for, seconds. Its ship keeps back what all its working guns want between them, and its robots build only with the rest; mending may still use it. Zero leaves it none, as for a gun it can do without. ${AMMO_RESERVE} by default.`,
+                            },
+                            (seconds) =>
+                                update((placement) => {
+                                    const { ammoReserve: _, ...rest } = placement as ModuleSpec;
+                                    return (seconds === AMMO_RESERVE ? rest : { ...rest, ammoReserve: Math.max(seconds, 0) }) as Placement;
+                                }, true),
+                        )}
+                    </Field>
+                )}
+                {readsFuse(spec.kind) && notes("ammoReserve")}
                 {readsReady(spec.kind) && (
                     <Field id="readyRow">
                         <label htmlFor="propReady">keep charged</label>

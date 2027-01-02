@@ -1951,6 +1951,13 @@ export interface ModuleSpec {
     drainPriority?: number;
 
     /**
+     * How long a refit leaves this gun the metal to go on firing for, s: its
+     * robots build only with what is over what every working gun is left. Zero
+     * leaves it none; `AMMO_RESERVE` when absent. A gun that fires rounds only.
+     */
+    ammoReserve?: number;
+
+    /**
      * How soon this part gets its ship's fuel, metal and charge when there is
      * not enough to go round, and how soon it is mended: a higher priority is
      * served in full before a lower one gets any. A whole number; absent, its
@@ -2178,13 +2185,19 @@ export function firingPeriod(gun: GunStats): number {
     return (charging > gun.cycleTime ? charging : gun.cycleTime) / gun.barrelCount;
 }
 
-/** How long a refit leaves a ship's guns the metal to go on firing for, s. */
-export const AMMO_KEPT = 10;
+/** How long a refit leaves a gun the metal to go on firing for where it does not say (`ModuleSpec.ammoReserve`), s. */
+export const AMMO_RESERVE = 10;
 
-/** The metal a refit leaves for `gun`, kg: `AMMO_KEPT` of firing, or one shot of a gun slower than that. */
-export function ammoKept(gun: GunStats): number {
+/** Seconds of firing a refit leaves this gun the metal for (`ModuleSpec.ammoReserve`). */
+export function ammoReserveOf(spec: ModuleSpec): number {
+    return spec.ammoReserve ?? AMMO_RESERVE;
+}
+
+/** The metal a refit leaves for a gun made to `spec`, kg: at least a shot's, unless it is to be left none. */
+export function ammoKept(gun: GunStats, spec: ModuleSpec): number {
     const shot = shotMetal(gun);
-    return shot > 0 ? max(shot, (AMMO_KEPT * gun.casing) / firingPeriod(gun)) : 0;
+    const seconds = ammoReserveOf(spec);
+    return shot > 0 && seconds > 0 ? max(shot, (seconds * gun.casing) / firingPeriod(gun)) : 0;
 }
 
 /** Everything the scaling laws derive from a module's geometry. */
@@ -2428,6 +2441,9 @@ export function moduleProblem(spec: ModuleSpec): string | null {
     }
     if (spec.drainPriority !== undefined && !Number.isInteger(spec.drainPriority)) {
         return `${spec.kind}: drain priority must be a whole number, got ${spec.drainPriority}`;
+    }
+    if (spec.ammoReserve !== undefined && !(spec.ammoReserve >= 0 && spec.ammoReserve < Infinity)) {
+        return `${spec.kind}: ammo reserve must be at least 0 seconds, got ${spec.ammoReserve}`;
     }
     if (
         spec.targetRate !== undefined &&
