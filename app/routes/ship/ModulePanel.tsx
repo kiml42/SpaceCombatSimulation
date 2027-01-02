@@ -254,8 +254,8 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
               ];
     if (gun.ammoReserve > 0) {
         out.push({
-            name: "Kept for it in a refit",
-            value: `${numbers(gun.ammoReserve, gun.ammoReserve < 10 ? 1 : 0)} kg`,
+            name: "Keeps",
+            value: `${numbers(gun.reserveShots, 0)} ${gun.reserveShots === 1 ? "shot" : "shots"}, ${numbers(gun.ammoReserve, gun.ammoReserve < 10 ? 1 : 0)} kg`,
             under: "ammoReserve",
         });
     }

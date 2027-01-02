@@ -128,6 +128,8 @@ export interface TurretReadout {
     shotFuel: number;
     /** The metal a refit in battle leaves for it, kg (`ammoKept`). */
     ammoReserve: number;
+    /** The whole shots that metal makes. */
+    reserveShots: number;
     /** Charge each shot draws, J. */
     shotEnergy: number;
     /** How far a plasma lance reaches, metres; zero for anything else. */
@@ -307,6 +309,11 @@ export function roundsAboard(design: ShipDesign, module: number): number {
     return Math.floor(metal / casing + 1e-9);
 }
 
+/** The whole shots `gun` has in the metal a refit leaves for it (`ammoKept`). */
+function reserveShots(gun: GunStats, spec: ModuleSpec): number {
+    return gun.casing > 0 ? Math.floor(ammoKept(gun, spec) / gun.casing + 1e-9) : 0;
+}
+
 /**
  * Seconds to turn `angle` from rest and stop, speeding up at `start` and
  * slowing at `stop`: the swing splits where the two meet, at a top rate of
@@ -407,6 +414,7 @@ export function designStats(design: ShipDesign, envelope: Envelopes): DesignStat
                 roundMass: gun.roundMass,
                 shotFuel: shotFuel(gun),
                 ammoReserve: ammoKept(gun, design.modules[turret.module]!.spec),
+                reserveShots: reserveShots(gun, design.modules[turret.module]!.spec),
                 shotEnergy: gun.shotEnergy,
                 plasmaReach: gun.plasmaReach,
                 beamPower: gun.beamPower,
@@ -837,6 +845,7 @@ export function moduleReadout(
                       roundMass: gun.roundMass,
                       shotFuel: shotFuel(gun),
                       ammoReserve: ammoKept(gun, spec),
+                      reserveShots: reserveShots(gun, spec),
                       shotEnergy: gun.shotEnergy,
                       plasmaReach: gun.plasmaReach,
                       beamPower: gun.beamPower,

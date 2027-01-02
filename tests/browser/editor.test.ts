@@ -477,7 +477,7 @@ describe("the editor in a browser", () => {
             expect(await page.isDisabled("#propBurstSpeed")).toBe(true);
             // What a refit keeps back for it, none of it at zero.
             expect(Number(await page.inputValue("#propAmmoReserve"))).toBe(10);
-            expect(await page.textContent("#ammoReserveFigures")).toMatch(/[\d.]+ kg/);
+            expect(await page.textContent("#ammoReserveFigures")).toMatch(/\d+ shots?, [\d.]+ kg/);
             await page.fill("#propAmmoReserve", "0");
             await page.dispatchEvent("#propAmmoReserve", "change");
             expect(await page.locator("#ammoReserveFigures").count()).toBe(0);
