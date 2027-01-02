@@ -40,6 +40,7 @@ import {
     readsReach,
     readsReady,
     readsFragments,
+    readsAmmoReserve,
     readsFuse,
     readsWeapon,
     readsMain,
@@ -473,7 +474,8 @@ function moduleReads(kind: ModuleKind): readonly string[] {
         if (key === "traverse") return isWeaponMount(kind);
         if (key === "turning") return readsTurning(kind);
         if (key === "fragments") return readsFragments(kind);
-        if (key === "fuse" || key === "burstSpeed" || key === "ammoReserve") return readsFuse(kind);
+        if (key === "fuse" || key === "burstSpeed") return readsFuse(kind);
+        if (key === "ammoReserve") return readsAmmoReserve(kind);
         if (key === "spread") return kind === "warhead";
         if (key === "weapon") return readsWeapon(kind);
         if (key === "main") return readsMain(kind);
@@ -1015,7 +1017,7 @@ function serialisePlacement(placement: Placement): Record<string, unknown> {
     if (placement.drainPriority !== undefined && readsDrainPriority(placement.kind)) {
         raw["drainPriority"] = placement.drainPriority;
     }
-    if (placement.ammoReserve !== undefined && readsFuse(placement.kind)) raw["ammoReserve"] = placement.ammoReserve;
+    if (placement.ammoReserve !== undefined && readsAmmoReserve(placement.kind)) raw["ammoReserve"] = placement.ammoReserve;
     if (placement.priority !== undefined && readsPriority(placement.kind)) raw["priority"] = placement.priority;
     if (placement.fill !== undefined && readsFill(placement.kind)) raw["fill"] = placement.fill;
     if (placement.computing !== undefined && readsComputing(placement.kind)) raw["computing"] = placement.computing;

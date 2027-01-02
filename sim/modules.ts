@@ -3300,6 +3300,11 @@ export function readsFuse(kind: ModuleKind): boolean {
     return kind === "turret" || kind === "hullGun";
 }
 
+/** Whether `ammoReserve` means anything on this kind: a gun that loads metal, a rail gun's slugs among it. */
+export function readsAmmoReserve(kind: ModuleKind): boolean {
+    return readsFuse(kind) || kind === "railGun";
+}
+
 /** Whether this kind trains a weapon, and so carries gear to train it with. */
 export function isWeaponMount(kind: ModuleKind): boolean {
     return kind === "turret" || kind === "beamTurret" || isHullMount(kind);

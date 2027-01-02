@@ -61,6 +61,7 @@ import {
     MAX_TARGET_RATE,
     defaultPriority,
     readsFill,
+    readsAmmoReserve,
     readsFuse,
     readsSealing,
     WARHEAD_DRAIN_PRIORITY,
@@ -974,7 +975,7 @@ export function ModulePanel({
                         </Field>
                     </Shell>
                 )}
-                {readsFuse(spec.kind) && (
+                {readsAmmoReserve(spec.kind) && (
                     <Field id="ammoReserveRow">
                         <label htmlFor="propAmmoReserve">ammo reserve s</label>
                         {box(
@@ -992,7 +993,7 @@ export function ModulePanel({
                         )}
                     </Field>
                 )}
-                {readsFuse(spec.kind) && notes("ammoReserve")}
+                {readsAmmoReserve(spec.kind) && notes("ammoReserve")}
                 {readsReady(spec.kind) && (
                     <Field id="readyRow">
                         <label htmlFor="propReady">keep charged</label>

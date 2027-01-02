@@ -4,7 +4,6 @@ import {
     ammoKept,
     blueprintProblem,
     parseBlueprint,
-    readsFuse,
     serialiseBlueprint,
     shotMetal,
     capture,
@@ -21,7 +20,7 @@ import {
 import { shipMetal } from "../editor/battleShip.js";
 import { refitMetal } from "../editor/refitMetal.js";
 import { makeBattle } from "../scenarios/battle.js";
-import { SALVAGER } from "../scenarios/blueprints.js";
+import { RAIL_CORVETTE, SALVAGER } from "../scenarios/blueprints.js";
 import { give } from "../scenarios/commands.js";
 import { RAIDER_SHIP } from "../scenarios/prologue.js";
 
@@ -80,14 +79,16 @@ describe("a gun's ammo reserve", () => {
         expect(left(0)).toBe(0);
     });
 
-    it("is kept in a file, on a gun only, and refused below zero", () => {
-        const gunOnly = (ammoReserve: number): Blueprint => ({
-            ...RAIDER_SHIP,
-            modules: RAIDER_SHIP.modules.map((m) => ({ ...m, ammoReserve }) as Placement),
+    it.each([RAIDER_SHIP, RAIL_CORVETTE])("is kept in a file, on every gun that loads metal and nothing else: $name", (ship) => {
+        const saying = (ammoReserve: number): Blueprint => ({
+            ...ship,
+            modules: ship.modules.map((m) => ("kind" in m ? { ...m, ammoReserve } : m)),
         });
-        const back = parseBlueprint(serialiseBlueprint(gunOnly(0)));
-        for (const { spec: read } of compileBlueprint(back).modules) expect(read.ammoReserve).toBe(readsFuse(read.kind) ? 0 : undefined);
-        expect(blueprintProblem(gunOnly(-1))).toContain("ammo reserve");
+        const back = compileBlueprint(parseBlueprint(serialiseBlueprint(saying(0))));
+        const loads = new Set(back.turrets.filter((turret) => shotMetal(turret.gun) > 0).map((turret) => turret.module));
+        expect(loads.size).toBeGreaterThan(0);
+        back.modules.forEach((m, i) => expect(m.spec.ammoReserve).toBe(loads.has(i) ? 0 : undefined));
+        expect(blueprintProblem(saying(-1))).toContain("ammo reserve");
     });
 });
 

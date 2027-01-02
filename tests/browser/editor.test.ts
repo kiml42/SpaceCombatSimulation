@@ -486,6 +486,10 @@ describe("the editor in a browser", () => {
             expect(await page.locator("#settingsMore").getAttribute("open")).not.toBeNull();
             expect(await page.isVisible("#shellRow")).toBe(false);
             expect(await page.isVisible("#ammoReserveRow")).toBe(false);
+            // A rail gun has no shell, but loads metal.
+            await addModule(page, "railGun");
+            expect(await page.isVisible("#shellRow")).toBe(false);
+            expect(await page.isVisible("#ammoReserveRow")).toBe(true);
         }));
 
     it("lets an engine be thick only once its nozzle is wider than a deck", async () => {

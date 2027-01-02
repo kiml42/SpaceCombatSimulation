@@ -163,6 +163,7 @@ export {
     readsMain,
     readsThick,
     readsFragments,
+    readsAmmoReserve,
     readsFuse,
     readsMagnetic,
     isMagnetic,
